@@ -1,0 +1,142 @@
+from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from bookings.models import Booking, BookingStatus, BookingStatusHistory
+from electricians.models import ElectricianProfile
+from invoices.models import Invoice, InvoiceStatus, Payment, PaymentMethod, PaymentStatus
+from accounts.models import Notification
+from rest_framework.test import APIClient
+
+User = get_user_model()
+
+class PaymentBusinessLogicTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = User.objects.create_user(
+            email='customer_pay@test.com',
+            password='password123',
+            name='Payment Customer',
+            role='CUSTOMER',
+            phone='01711223344'
+        )
+        self.electrician_user = User.objects.create_user(
+            email='electrician_pay@test.com',
+            password='password123',
+            name='Electrician Pro',
+            role='ELECTRICIAN',
+            phone='01811223344'
+        )
+        self.electrician_profile = ElectricianProfile.objects.create(
+            user=self.electrician_user,
+            hourlyRate=350.0,
+            city='Dhaka'
+        )
+        self.booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Power tripping in main breaker box',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 7, Dhanmondi',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone='01711223344',
+            status=BookingStatus.IN_PROGRESS
+        )
+
+    def test_mobile_banking_bkash_payment(self):
+        self.client.force_authenticate(user=self.customer)
+        response = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 385.0,
+            'method': 'BKASH',
+            'provider': 'bKash',
+            'accountNumber': '01799223344',
+            'transactionId': 'BKASH9K2J3L'
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['data']['receipt']['method'], 'BKASH')
+        self.assertEqual(data['data']['receipt']['transactionId'], 'BKASH9K2J3L')
+
+        # Verify Booking Status transition to COMPLETED
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, BookingStatus.COMPLETED)
+
+        # Verify auto-generated invoice
+        self.assertIsNotNone(self.booking.invoice)
+        self.assertEqual(self.booking.invoice.status, InvoiceStatus.PAID)
+
+        # Verify Payment record
+        payment = Payment.objects.filter(booking=self.booking).first()
+        self.assertIsNotNone(payment)
+        self.assertEqual(payment.method, 'BKASH')
+        self.assertEqual(payment.currency, 'BDT')
+        self.assertEqual(payment.transactionId, 'BKASH9K2J3L')
+
+        # Verify Notifications created
+        notifs = Notification.objects.filter(entityId=str(self.booking.id))
+        self.assertGreaterEqual(notifs.count(), 2)
+
+    def test_card_payment_with_metadata(self):
+        self.client.force_authenticate(user=self.customer)
+        response = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 500.0,
+            'method': 'CARD',
+            'cardBrand': 'Visa',
+            'cardLast4': '4242',
+            'cardHolder': 'SUMON MIAH'
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, BookingStatus.COMPLETED)
+
+        payment = Payment.objects.filter(booking=self.booking).first()
+        self.assertEqual(payment.method, 'CARD')
+        self.assertEqual(payment.metadata['cardBrand'], 'Visa')
+        self.assertEqual(payment.metadata['cardLast4'], '4242')
+
+    def test_cash_on_delivery_payment(self):
+        self.client.force_authenticate(user=self.customer)
+        response = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 350.0,
+            'method': 'COD'
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, BookingStatus.COMPLETED)
+
+        payment = Payment.objects.filter(booking=self.booking).first()
+        self.assertEqual(payment.method, 'COD')
+        self.assertTrue(payment.transactionId.startswith('TXN-COD-'))
+
+    def test_electrician_earnings_api(self):
+        # Pay booking first
+        self.client.force_authenticate(user=self.customer)
+        pay_res = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 350.0,
+            'method': 'BKASH',
+            'transactionId': 'BKASH12345'
+        }, format='json')
+        self.assertEqual(pay_res.status_code, 201)
+
+        # Authenticate as electrician
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_res = self.client.get('/api/payments/earnings')
+        self.assertEqual(earn_res.status_code, 200)
+
+        earn_data = earn_res.json()['data']
+        self.assertIn('totalNet', earn_data)
+        self.assertIn('totalEarnings', earn_data)
+        self.assertIn('completedPayouts', earn_data)
+        self.assertIn('completedJobs', earn_data)
+        self.assertIn('availableBalance', earn_data)
+        self.assertGreater(earn_data['totalNet'], 0)
+        self.assertGreaterEqual(earn_data['completedPayouts'], 1)

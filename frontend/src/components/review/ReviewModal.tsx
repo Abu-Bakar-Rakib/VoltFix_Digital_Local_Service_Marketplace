@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StarRating } from '../common/StarRating';
 import { reviewService } from '../../services/review.service';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { X, CheckCircle2, AlertTriangle, MessageSquareQuote } from 'lucide-react';
 
 interface ReviewModalProps {
@@ -18,6 +19,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { t } = useLanguage();
   const [rating, setRating] = useState<number>(5);
   const [comment, setComment] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -28,7 +30,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!comment.trim() || comment.length < 5) {
-      setError('Please provide a comment with at least 5 characters.');
+      setError(t('commentMinLengthError'));
       return;
     }
 
@@ -45,11 +47,26 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     } catch (err: any) {
       setError(
         err.response?.data?.error?.message ||
-          err.message ||
-          'Failed to submit review.'
+        err.message ||
+        t('reviewSubmitFailed')
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const getRatingFeedback = (val: number) => {
+    switch (val) {
+      case 5:
+        return t('rating5');
+      case 4:
+        return t('rating4');
+      case 3:
+        return t('rating3');
+      case 2:
+        return t('rating2');
+      default:
+        return t('rating1');
     }
   };
 
@@ -62,8 +79,8 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               <MessageSquareQuote className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">Leave a Verified Review</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">For electrician: {electricianName}</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{t('reviewModalTitle')}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">{t('forSpecialist', { name: electricianName })}</p>
             </div>
           </div>
           <button
@@ -84,7 +101,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
           {/* Rating picker */}
           <div className="text-center p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Overall Rating</p>
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('overallRatingLabel')}</p>
             <div className="flex justify-center">
               <StarRating
                 rating={rating}
@@ -93,29 +110,21 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 onChange={(r) => setRating(r)}
               />
             </div>
-            <p className="text-xs font-bold text-volt-600 dark:text-volt-400 mt-2">
-              {rating === 5
-                ? '⭐ Excellent service!'
-                : rating === 4
-                ? '👍 Very good experience'
-                : rating === 3
-                ? '👌 Satisfactory'
-                : rating === 2
-                ? '⚠️ Needs improvement'
-                : '❌ Poor experience'}
+            <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-2">
+              {getRatingFeedback(rating)}
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-              Review Details
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              {t('reviewDetailsLabel')}
             </label>
             <textarea
               rows={4}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="How was the punctuality, electrical expertise, and neatness of the installation?"
-              className="w-full rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-volt-500"
+              placeholder={t('reviewCommentPlaceholder')}
+              className="w-full rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
 
@@ -125,14 +134,14 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              Cancel
+              {t('cancel')}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-xl bg-volt-600 text-white text-xs font-bold hover:bg-volt-500 flex items-center gap-2 shadow-glow-volt disabled:opacity-50"
+              className="btn-primary !py-2.5 !px-6"
             >
-              {isSubmitting ? 'Publishing...' : 'Publish Review'}
+              {isSubmitting ? t('submittingReview') : t('submitReviewBtn')}
               <CheckCircle2 className="w-4 h-4" />
             </button>
           </div>

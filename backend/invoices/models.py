@@ -1,0 +1,86 @@
+import uuid
+import random
+from django.db import models
+from django.conf import settings
+from bookings.models import Booking
+from electricians.models import ElectricianProfile
+
+class InvoiceStatus(models.TextChoices):
+    ISSUED = 'ISSUED', 'Issued'
+    APPROVED = 'APPROVED', 'Approved'
+    PAID = 'PAID', 'Paid'
+    DISPUTED = 'DISPUTED', 'Disputed'
+
+class PaymentMethod(models.TextChoices):
+    CASH = 'CASH', 'Cash on Service'
+    COD = 'COD', 'Cash on Delivery'
+    MOBILE_BANKING = 'MOBILE_BANKING', 'Mobile Banking (MFS)'
+    BKASH = 'BKASH', 'bKash'
+    NAGAD = 'NAGAD', 'Nagad'
+    ROCKET = 'ROCKET', 'Rocket'
+    CARD = 'CARD', 'Credit / Debit Card'
+    ONLINE_SANDBOX = 'ONLINE_SANDBOX', 'Online Sandbox'
+    WALLET = 'WALLET', 'Digital Wallet'
+
+class PaymentStatus(models.TextChoices):
+    PENDING = 'PENDING', 'Pending'
+    COMPLETED = 'COMPLETED', 'Completed'
+    FAILED = 'FAILED', 'Failed'
+    REFUNDED = 'REFUNDED', 'Refunded'
+
+def generate_invoice_number():
+    return f"INV-2026-{random.randint(100, 999)}"
+
+class Invoice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoiceNumber = models.CharField(max_length=50, unique=True, default=generate_invoice_number)
+    booking = models.OneToOneField(Booking, on_delete=models.CASCADE, related_name='invoice')
+    electrician = models.ForeignKey(ElectricianProfile, on_delete=models.RESTRICT, related_name='invoices')
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, related_name='customerInvoices')
+    laborCost = models.FloatField(default=0.0)
+    partsCost = models.FloatField(default=0.0)
+    tax = models.FloatField(default=0.0)
+    platformFee = models.FloatField(default=0.0)
+    totalAmount = models.FloatField()
+    items = models.JSONField(blank=True, null=True)
+    notes = models.TextField(blank=True, null=True)
+    status = models.CharField(max_length=20, choices=InvoiceStatus.choices, default=InvoiceStatus.ISSUED)
+    approvedAt = models.DateTimeField(blank=True, null=True)
+    createdAt = models.DateTimeField(auto_now_add=True)
+    updatedAt = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'invoices'
+        verbose_name = 'Invoice'
+        verbose_name_plural = 'Invoices'
+        ordering = ['-createdAt']
+
+    def __str__(self):
+        return f"{self.invoiceNumber} (${self.totalAmount}) - {self.status}"
+
+class Payment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='payments')
+    invoice = models.ForeignKey(Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name='payments')
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, related_name='payments')
+    amount = models.FloatField()
+    currency = models.CharField(max_length=10, default='BDT')
+    method = models.CharField(max_length=30, choices=PaymentMethod.choices, default=PaymentMethod.CASH)
+    status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
+    transactionId = models.CharField(max_length=100, blank=True, null=True)
+    idempotencyKey = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    receiptUrl = models.CharField(max_length=500, blank=True, null=True)
+    metadata = models.JSONField(blank=True, null=True)
+    acknowledgedAt = models.DateTimeField(blank=True, null=True)
+    acknowledgedBy = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='acknowledgedPayments')
+    createdAt = models.DateTimeField(auto_now_add=True)
+    updatedAt = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'payments'
+        verbose_name = 'Payment'
+        verbose_name_plural = 'Payments'
+        ordering = ['-createdAt']
+
+    def __str__(self):
+        return f"Payment ${self.amount} ({self.status}) for {self.booking.bookingNumber}"

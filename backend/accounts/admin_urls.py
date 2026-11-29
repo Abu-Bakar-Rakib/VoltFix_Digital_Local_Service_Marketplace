@@ -1,0 +1,16 @@
+from django.urls import path
+from . import views
+from reviews import views as review_views
+
+urlpatterns = [
+    path('analytics', views.admin_analytics_view),
+    path('users', views.admin_users_list),
+    path('users/<uuid:id>/status', views.admin_toggle_user_status),
+    path('verifications', review_views.admin_verifications_queue),
+    path('verifications/<uuid:profileId>', review_views.admin_review_verification),
+    path('disputes', review_views.admin_disputes_list),
+    path('disputes/<uuid:id>/resolve', review_views.admin_resolve_dispute),
+    path('audit-logs', views.admin_audit_logs),
+    path('avatar', views.admin_update_avatar),
+]
+

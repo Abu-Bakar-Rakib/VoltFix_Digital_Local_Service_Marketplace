@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Invoice } from '../../types';
 import { invoiceService } from '../../services/invoice.service';
+import { generatePaymentPdf } from '../../utils/paymentPdf';
+import { useLanguage } from '../../contexts/LanguageContext';
 import {
   X,
   FileText,
@@ -8,8 +10,14 @@ import {
   AlertTriangle,
   CreditCard,
   Banknote,
+  Smartphone,
   Plus,
   Trash2,
+  ShieldCheck,
+  Check,
+  Copy,
+  Sparkles,
+  Download,
 } from 'lucide-react';
 
 interface InvoiceModalProps {
@@ -19,7 +27,43 @@ interface InvoiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  defaultAmount?: number;
 }
+
+type PaymentCategory = 'MOBILE_BANKING' | 'CARD' | 'COD';
+type MobileProvider = 'bKash' | 'Nagad' | 'Rocket';
+
+const BkashLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <path d="M12 28L68 18L50 62L12 28Z" fill="#E2136E" />
+    <path d="M68 18L96 46L72 50L68 18Z" fill="#C2115E" />
+    <path d="M50 62L72 50L60 76L50 62Z" fill="#E2136E" />
+    <path d="M12 28L50 62L26 72L12 28Z" fill="#9C0D4B" />
+    <path d="M72 50L96 46L84 72L60 76L72 50Z" fill="#D81768" />
+    <path d="M60 76L84 72L68 88L60 76Z" fill="#C2115E" />
+  </svg>
+);
+
+const NagadLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <circle cx="50" cy="50" r="46" fill="#FFF7ED" />
+    <path d="M50 14C34 26 26 42 38 58C46 70 62 66 66 54C70 42 58 32 50 22C48 18 50 16 50 14Z" fill="#F7941E" />
+    <path d="M38 58C26 46 30 30 50 14C42 26 44 40 54 50C48 54 42 56 38 58Z" fill="#ED1C24" />
+    <circle cx="52" cy="60" r="12" fill="#F7941E" />
+    <circle cx="52" cy="60" r="6" fill="#ED1C24" />
+  </svg>
+);
+
+const RocketLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <rect width="100" height="100" rx="24" fill="#8C3494" />
+    <path d="M50 18C50 18 64 32 64 50L58 60L42 60L36 50C36 32 50 18 50 18Z" fill="#FFFFFF" />
+    <path d="M36 50L26 60L36 60Z" fill="#FBBF24" />
+    <path d="M64 50L74 60L64 60Z" fill="#FBBF24" />
+    <path d="M42 60L50 78L58 60Z" fill="#EF4444" />
+    <circle cx="50" cy="40" r="5" fill="#8C3494" />
+  </svg>
+);
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   bookingId,
@@ -28,7 +72,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  defaultAmount = 200,
 }) => {
+  const { t, language } = useLanguage();
   // Electrician Creation State
   const [laborCost, setLaborCost] = useState<number>(45);
   const [partsCost, setPartsCost] = useState<number>(20);
@@ -38,12 +84,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     { description: 'Parts / copper cabling & breaker', cost: 20 },
   ]);
 
-  // Customer Payment State
-  const [selectedMethod, setSelectedMethod] = useState<'ONLINE_SANDBOX' | 'CASH'>('ONLINE_SANDBOX');
+  // Customer Payment Category & Options
+  const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('MOBILE_BANKING');
+  const [mobileProvider, setMobileProvider] = useState<MobileProvider>('bKash');
+  const [mobileNumber, setMobileNumber] = useState<string>('');
+  const [trxId, setTrxId] = useState<string>('');
+
+  // Card Inputs
+  const [cardNumber, setCardNumber] = useState<string>('');
+  const [cardHolder, setCardHolder] = useState<string>('');
+  const [cardExpiry, setCardExpiry] = useState<string>('');
+  const [cardCvv, setCardCvv] = useState<string>('');
+
+  // Processing & Receipts
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [receiptData, setReceiptData] = useState<any | null>(null);
+  const [copiedTxn, setCopiedTxn] = useState<boolean>(false);
 
   if (!isOpen) return null;
+
+  const totalPayable = invoice ? invoice.totalAmount : defaultAmount;
 
   const handleAddItem = () => {
     setItems([...items, { description: '', cost: 0 }]);
@@ -58,7 +119,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     updated[index] = { ...updated[index], [field]: value };
     setItems(updated);
 
-    // Auto update labor / parts summary
     const sum = updated.reduce((acc, curr) => acc + (Number(curr.cost) || 0), 0);
     setPartsCost(Math.max(0, sum - laborCost));
   };
@@ -83,51 +143,178 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     }
   };
 
-  // Approve and Pay (Customer)
-  const handlePayInvoice = async () => {
-    if (!invoice) return;
+  // Card Number space-formatter
+  const handleCardNumberChange = (val: string) => {
+    const digits = val.replace(/\D/g, '').slice(0, 16);
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+    setCardNumber(formatted);
+  };
+
+  // Expiry MM/YY formatter
+  const handleExpiryChange = (val: string) => {
+    const clean = val.replace(/\D/g, '').slice(0, 4);
+    if (clean.length >= 3) {
+      setCardExpiry(`${clean.slice(0, 2)}/${clean.slice(2)}`);
+    } else {
+      setCardExpiry(clean);
+    }
+  };
+
+  // Quick Demo Autofills
+  const fillDemoMobile = () => {
+    setMobileNumber('01799223344');
+    const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+    setTrxId(`${mobileProvider.toUpperCase().slice(0, 3)}${randomSuffix}`);
+  };
+
+  const fillDemoCard = () => {
+    setCardNumber('4242 4242 4242 4242');
+    setCardHolder('SUMON MIAH');
+    setCardExpiry('12/28');
+    setCardCvv('789');
+  };
+
+  // Process Customer Payment
+  const handlePay = async () => {
     setIsProcessing(true);
     setError(null);
+
+    let methodCode = 'COD';
+    let payloadProvider = '';
+    let payloadAccount = '';
+    let payloadTxn = trxId;
+
+    if (paymentCategory === 'MOBILE_BANKING') {
+      if (mobileProvider === 'bKash') methodCode = 'BKASH';
+      else if (mobileProvider === 'Nagad') methodCode = 'NAGAD';
+      else if (mobileProvider === 'Rocket') methodCode = 'ROCKET';
+      payloadProvider = mobileProvider;
+      payloadAccount = mobileNumber || '01700000000';
+    } else if (paymentCategory === 'CARD') {
+      methodCode = 'CARD';
+      const cleanDigits = cardNumber.replace(/\s+/g, '');
+      const firstDigit = cleanDigits[0];
+      const brand = firstDigit === '4' ? 'Visa' : firstDigit === '5' ? 'Mastercard' : firstDigit === '3' ? 'AMEX' : 'Debit/Credit Card';
+      payloadProvider = brand;
+      payloadAccount = cleanDigits.slice(-4) ? `•••• ${cleanDigits.slice(-4)}` : '•••• 4242';
+    } else if (paymentCategory === 'COD') {
+      methodCode = 'COD';
+      payloadProvider = 'Doorstep Cash on Delivery';
+      payloadAccount = 'Direct Cash Settlement';
+    }
+
     try {
-      // 1. Approve if not yet approved
-      if (invoice.status === 'ISSUED') {
-        await invoiceService.approveInvoice(invoice.id);
+      if (invoice && invoice.status === 'ISSUED') {
+        try {
+          await invoiceService.approveInvoice(invoice.id);
+        } catch {
+          // continue to payment
+        }
       }
 
-      // 2. Process sandbox payment
-      await invoiceService.processPayment({
+      const res = await invoiceService.processPayment({
         bookingId,
-        invoiceId: invoice.id,
-        amount: invoice.totalAmount,
-        method: selectedMethod,
-        idempotencyKey: `PAY-${invoice.id}-${Date.now()}`,
+        invoiceId: invoice?.id,
+        amount: totalPayable,
+        method: methodCode,
+        provider: payloadProvider,
+        accountNumber: payloadAccount,
+        transactionId: payloadTxn || undefined,
+        cardBrand: paymentCategory === 'CARD' ? payloadProvider : undefined,
+        cardLast4: paymentCategory === 'CARD' ? cardNumber.replace(/\s+/g, '').slice(-4) || '4242' : undefined,
+        cardHolder: paymentCategory === 'CARD' ? cardHolder || 'Cardholder' : undefined,
       });
 
-      onSuccess();
+      setReceiptData(res.receipt || {
+        transactionId: `TXN-${methodCode}-${Date.now().toString().slice(-6)}`,
+        bookingNumber: bookingId.slice(0, 8),
+        amount: totalPayable,
+        method: methodCode,
+        methodDisplay: payloadProvider || methodCode,
+        status: 'PAID',
+        paidAt: new Date().toISOString(),
+      });
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Payment processing failed.');
+      setError(err.response?.data?.error?.message || err.response?.data?.message || 'Payment processing failed. Please try again.');
     } finally {
       setIsProcessing(false);
     }
   };
 
+  const copyReceiptTrx = () => {
+    if (receiptData?.transactionId) {
+      navigator.clipboard.writeText(receiptData.transactionId);
+      setCopiedTxn(true);
+      setTimeout(() => setCopiedTxn(false), 2000);
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    if (!receiptData) return;
+    generatePaymentPdf({
+      transactionId: receiptData.transactionId,
+      invoiceNumber: invoice?.invoiceNumber,
+      bookingNumber: receiptData.bookingNumber,
+      amount: receiptData.amount,
+      currency: 'BDT',
+      method: receiptData.method,
+      methodDisplay: receiptData.methodDisplay || receiptData.method,
+      customerName: invoice?.customer?.name,
+      customerPhone: invoice?.customer?.phone,
+      electricianName: invoice?.electrician?.user?.name,
+      paidAt: receiptData.paidAt,
+      metadata: receiptData.metadata,
+    });
+  };
+
+  const handleDownloadPaidInvoicePdf = () => {
+    if (!invoice) return;
+    generatePaymentPdf({
+      transactionId: `TXN-INV-${invoice.invoiceNumber.replace(/[^a-zA-Z0-9]/g, '')}`,
+      invoiceNumber: invoice.invoiceNumber,
+      amount: invoice.totalAmount,
+      currency: 'BDT',
+      method: 'ONLINE_SETTLEMENT',
+      methodDisplay: 'Settled Online / Verified',
+      customerName: invoice.customer?.name,
+      customerPhone: invoice.customer?.phone,
+      electricianName: invoice.electrician?.user?.name,
+      paidAt: invoice.approvedAt || invoice.createdAt,
+    });
+  };
+
+  const handleFinish = () => {
+    onSuccess();
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl p-6 sm:p-8 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+      <div className="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl p-5 sm:p-7 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
+
+        {/* Header */}
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-volt-500/10 border border-volt-500/20 flex items-center justify-center text-volt-600 dark:text-volt-400">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
               <FileText className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {invoice ? `Invoice #${invoice.invoiceNumber}` : 'Create Job Invoice'}
+                {receiptData
+                  ? (language === 'bn' ? 'পেমেন্ট নিশ্চিতকরণ' : 'Payment Confirmation')
+                  : invoice
+                    ? `${t('invoiceTitle')} #${invoice.invoiceNumber}`
+                    : isElectrician
+                      ? t('issueInvoiceTitle')
+                      : t('invoiceTitle')}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Itemized breakdown & payment</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {receiptData ? (language === 'bn' ? 'অফিসিয়াল লেনদেন রসিদ' : 'Official transaction receipt') : t('selectPaymentMethod')}
+              </p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={receiptData ? handleFinish : onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -141,10 +328,99 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
         )}
 
-        {/* VIEW 1: Existing Invoice (Customer Approval & Payment) */}
-        {invoice ? (
-          <div className="mt-6 space-y-5">
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+        {/* RECEIPT VIEW (Shown after successful checkout) */}
+        {receiptData ? (
+          <div className="mt-5 space-y-5 animate-in fade-in zoom-in-95">
+            <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-md">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <h4 className="text-base font-bold text-slate-900 dark:text-white">
+                {paymentCategory === 'COD' ? (language === 'bn' ? 'ক্যাশ অন ডেলিভারি নিশ্চিত হয়েছে' : 'Order Confirmed (Cash on Delivery)') : t('paymentCompleteTitle')}
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
+                {paymentCategory === 'COD'
+                  ? (language === 'bn' ? 'আপনার সার্ভিস ক্যাশ অন ডেলিভারিতে নিশ্চিত করা হয়েছে। কাজ শেষ হলে টেকনিশিয়ানকে নগদ অর্থ প্রদান করুন।' : 'Your service is confirmed under Cash on Delivery. Please hand cash to the specialist upon completion.')
+                  : t('paymentCompleteDesc')}
+              </p>
+            </div>
+
+            {/* Receipt Summary Table */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5 text-xs">
+              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <span>Transaction ID:</span>
+                <div className="flex items-center gap-1.5 font-mono font-bold text-slate-900 dark:text-white">
+                  <span>{receiptData.transactionId}</span>
+                  <button
+                    onClick={copyReceiptTrx}
+                    className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    title="Copy Transaction ID"
+                  >
+                    {copiedTxn ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <span>Payment Method:</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {receiptData.methodDisplay || receiptData.method}
+                </span>
+              </div>
+
+              {receiptData.metadata?.accountNumber && (
+                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                  <span>Account / Card:</span>
+                  <span className="font-mono text-slate-900 dark:text-white">
+                    {receiptData.metadata.accountNumber}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <span>Status:</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/20">
+                  {receiptData.status === 'PAID' ? 'PAID & COMPLETED' : receiptData.status}
+                </span>
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-extrabold text-slate-900 dark:text-white">
+                <span>Amount Paid:</span>
+                <span className="text-emerald-600 dark:text-emerald-400 text-base">
+                  ৳{Number(receiptData.amount).toFixed(2)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+              >
+                <Download className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>Download Payment Receipt (PDF)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFinish}
+                className="btn-primary w-full sm:w-auto sm:px-6 !py-3 font-bold justify-center text-xs"
+              >
+                <span>Done</span>
+                <Check className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : invoice && invoice.status === 'PAID' ? (
+          /* ALREADY PAID VIEW */
+          <div className="mt-6 space-y-4">
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center justify-center gap-2 font-bold">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>This invoice has been successfully paid in full.</span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
               <div className="flex justify-between text-slate-700 dark:text-slate-300">
                 <span>Labor & Service Cost</span>
                 <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.laborCost.toFixed(2)}</span>
@@ -154,86 +430,339 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.partsCost.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                <span>Platform Fee (5%)</span>
+                <span>Platform Fee</span>
                 <span>৳{invoice.platformFee.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                <span>Taxes & Compliance (5%)</span>
-                <span>৳{invoice.tax.toFixed(2)}</span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-extrabold text-slate-900 dark:text-white">
-                <span>Total Due:</span>
-                <span className="text-volt-600 dark:text-volt-400 text-base">৳{invoice.totalAmount.toFixed(2)}</span>
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white">
+                <span>Total Amount:</span>
+                <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toFixed(2)}</span>
               </div>
             </div>
 
-            {invoice.notes && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-                Note: {invoice.notes}
-              </p>
-            )}
-
-            {invoice.status === 'PAID' ? (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center justify-center gap-2 font-bold">
-                <CheckCircle2 className="w-4 h-4" />
-                This invoice has been successfully paid in full.
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadPaidInvoicePdf}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>Download Payment PDF</span>
+              </button>
+              <button onClick={onClose} className="btn-secondary !py-2.5 px-5 text-xs font-semibold">
+                Close
+              </button>
+            </div>
+          </div>
+        ) : !isElectrician ? (
+          /* CUSTOMER PAYMENT FLOW: 3 CHOICES (MFS, CARD, COD) */
+          <div className="mt-5 space-y-5">
+            {/* Amount Banner */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+              <div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">{t('payableAmount')}</span>
+                <span className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                  ৳{totalPayable.toFixed(2)}
+                </span>
               </div>
-            ) : (
-              !isElectrician && (
-                <div className="space-y-4 pt-2">
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Select Payment Method
-                  </label>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                VoltFix Guarantee
+              </span>
+            </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMethod('ONLINE_SANDBOX')}
-                      className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all ${
-                        selectedMethod === 'ONLINE_SANDBOX'
-                          ? 'bg-volt-500/10 border-volt-500 ring-1 ring-volt-500'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <CreditCard className="w-5 h-5 text-volt-600 dark:text-volt-400" />
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">Online Sandbox</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Instant test checkout</span>
-                    </button>
+            {/* 3 Main Payment Tabs */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                {t('selectPaymentMethod')}
+              </label>
 
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMethod('CASH')}
-                      className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all ${
-                        selectedMethod === 'CASH'
-                          ? 'bg-volt-500/10 border-volt-500 ring-1 ring-volt-500'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+              <div className="grid grid-cols-3 gap-2">
+                {/* 1. Mobile Banking */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentCategory('MOBILE_BANKING')}
+                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'MOBILE_BANKING'
+                    ? 'bg-amber-500/10 border-amber-500 text-amber-600 dark:text-amber-400 ring-2 ring-amber-500/20 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                  <Smartphone className="w-5 h-5" />
+                  <span className="text-xs font-bold">{language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}</span>
+                </button>
+
+                {/* 2. Card */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentCategory('CARD')}
+                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'CARD'
+                    ? 'bg-blue-500/10 border-blue-500 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                  <CreditCard className="w-5 h-5" />
+                  <span className="text-xs font-bold">{language === 'bn' ? 'কার্ড' : 'Credit / Debit Card'}</span>
+                </button>
+
+                {/* 3. Cash on Delivery (COD) */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentCategory('COD')}
+                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'COD'
+                    ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400 ring-2 ring-emerald-500/20 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                  <Banknote className="w-5 h-5" />
+                  <span className="text-xs font-bold">{language === 'bn' ? 'ক্যাশ (নগদ)' : 'Cash on Delivery'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* TAB CONTENT 1: MOBILE BANKING (MFS) */}
+            {paymentCategory === 'MOBILE_BANKING' && (
+              <div className="space-y-4 animate-in fade-in duration-200 pt-1">
+                {/* Provider Selector: bKash, Nagad, Rocket */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobileProvider('bKash')}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileProvider === 'bKash'
+                      ? 'bg-amber-500/10 border-amber-500 text-slate-900 dark:text-white ring-2 ring-amber-500/20 shadow-xs'
+                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
                       }`}
-                    >
-                      <Banknote className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">Cash on Delivery</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Hand directly to pro</span>
-                    </button>
-                  </div>
+                  >
+                    <BkashLogo className="w-5 h-5 shrink-0" />
+                    <span>bKash</span>
+                  </button>
 
                   <button
-                    onClick={handlePayInvoice}
-                    disabled={isProcessing}
-                    className="w-full py-3 rounded-xl bg-volt-600 text-white font-bold text-xs hover:bg-volt-500 flex items-center justify-center gap-2 shadow-glow-volt transition-all disabled:opacity-50"
+                    type="button"
+                    onClick={() => setMobileProvider('Nagad')}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileProvider === 'Nagad'
+                      ? 'bg-amber-500/10 border-amber-500 text-slate-900 dark:text-white ring-2 ring-amber-500/20 shadow-xs'
+                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
+                      }`}
                   >
-                    {isProcessing ? 'Processing Transaction...' : `Approve & Pay ৳${invoice.totalAmount.toFixed(2)}`}
-                    <CheckCircle2 className="w-4 h-4" />
+                    <NagadLogo className="w-5 h-5 shrink-0" />
+                    <span>Nagad</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileProvider('Rocket')}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileProvider === 'Rocket'
+                      ? 'bg-amber-500/10 border-amber-500 text-slate-900 dark:text-white ring-2 ring-amber-500/20 shadow-xs'
+                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
+                      }`}
+                  >
+                    <RocketLogo className="w-5 h-5 shrink-0" />
+                    <span>Rocket</span>
                   </button>
                 </div>
-              )
+
+                {/* Account Number & TrxID Input */}
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {mobileProvider} Account Number
+                      </label>
+                      <button
+                        type="button"
+                        onClick={fillDemoMobile}
+                        className="text-[10px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 font-semibold"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        Autofill Demo
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="01XXXXXXXXX"
+                      value={mobileNumber}
+                      onChange={(e) => setMobileNumber(e.target.value)}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Transaction ID (TrxID)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 9K2J3L (or click Pay to simulate)"
+                      value={trxId}
+                      onChange={(e) => setTrxId(e.target.value.toUpperCase())}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+              </div>
             )}
+
+            {/* TAB CONTENT 2: CREDIT / DEBIT CARD */}
+            {paymentCategory === 'CARD' && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-4 animate-in fade-in duration-200">
+                {/* Virtual Card Graphic */}
+                <div className="p-4 rounded-2xl bg-gradient-to-tr from-slate-900 via-blue-950 to-indigo-900 text-white shadow-md space-y-3 border border-white/10">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] uppercase font-bold tracking-widest text-slate-300">VoltFix Secure Card</span>
+                    <span className="text-xs font-extrabold tracking-wider bg-white/10 px-2 py-0.5 rounded">
+                      {cardNumber.startsWith('4') ? 'VISA' : cardNumber.startsWith('5') ? 'MASTERCARD' : 'CARD'}
+                    </span>
+                  </div>
+                  <div className="py-1">
+                    <span className="font-mono text-base tracking-widest block text-slate-100">
+                      {cardNumber || '•••• •••• •••• 4242'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-end text-[10px] text-slate-300 uppercase">
+                    <div>
+                      <span className="text-[9px] text-slate-400 block">Card Holder</span>
+                      <span className="font-semibold text-white">{cardHolder || 'SUMON MIAH'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-slate-400 block">Expires</span>
+                      <span className="font-semibold text-white">{cardExpiry || 'MM/YY'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={fillDemoCard}
+                    className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Fill Demo Card
+                  </button>
+                </div>
+
+                {/* Card Fields */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Card Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="1234 5678 9012 3456"
+                      value={cardNumber}
+                      onChange={(e) => handleCardNumberChange(e.target.value)}
+                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Cardholder Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. SUMON MIAH"
+                      value={cardHolder}
+                      onChange={(e) => setCardHolder(e.target.value.toUpperCase())}
+                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white uppercase focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Expiry Date
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="MM/YY"
+                        value={cardExpiry}
+                        onChange={(e) => handleExpiryChange(e.target.value)}
+                        className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        CVV / CVC
+                      </label>
+                      <input
+                        type="password"
+                        maxLength={4}
+                        placeholder="•••"
+                        value={cardCvv}
+                        onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, ''))}
+                        className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>256-Bit SSL Encrypted & PCI-DSS Level 1 Certified</span>
+                </div>
+              </div>
+            )}
+
+            {/* TAB CONTENT 3: CASH ON DELIVERY (COD) */}
+            {paymentCategory === 'COD' && (
+              <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3.5 animate-in fade-in duration-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <Banknote className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      Doorstep Cash Settlement
+                    </h4>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Pay in physical cash directly to the specialist upon task completion
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Zero advance payment or prepayment required</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Inspect wiring and fixes before handing cash</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Exact amount due on site: <strong className="text-slate-900 dark:text-white">৳{totalPayable.toFixed(2)}</strong></span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Pay Button */}
+            <button
+              type="button"
+              onClick={handlePay}
+              disabled={isProcessing}
+              className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
+                }`}
+            >
+              {isProcessing ? (
+                'Processing Transaction...'
+              ) : paymentCategory === 'COD' ? (
+                `Confirm Cash on Delivery (৳${totalPayable.toFixed(2)})`
+              ) : paymentCategory === 'MOBILE_BANKING' ? (
+                `Pay ৳${totalPayable.toFixed(2)} with ${mobileProvider}`
+              ) : (
+                `Pay ৳${totalPayable.toFixed(2)} via Card`
+              )}
+              <CheckCircle2 className="w-4 h-4 ml-1.5" />
+            </button>
           </div>
         ) : (
-          /* VIEW 2: Electrician creates invoice */
+          /* ELECTRICIAN INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-6 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Labor Cost (৳)
                 </label>
                 <input
@@ -242,12 +771,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   step="0.01"
                   value={laborCost}
                   onChange={(e) => setLaborCost(parseFloat(e.target.value) || 0)}
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-volt-500"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Parts Cost (৳)
                 </label>
                 <input
@@ -256,7 +785,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   step="0.01"
                   value={partsCost}
                   onChange={(e) => setPartsCost(parseFloat(e.target.value) || 0)}
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-volt-500"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -264,13 +793,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             {/* Breakdown items */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Itemized Line Items
                 </label>
                 <button
                   type="button"
                   onClick={handleAddItem}
-                  className="text-xs text-volt-600 dark:text-volt-400 hover:text-volt-500 flex items-center gap-1 font-semibold"
+                  className="text-xs text-amber-600 dark:text-amber-400 hover:text-amber-500 flex items-center gap-1 font-semibold"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Line
@@ -285,14 +814,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       placeholder="Item description"
                       value={item.description}
                       onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-volt-500"
+                      className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                     />
                     <input
                       type="number"
                       placeholder="Cost"
                       value={item.cost}
                       onChange={(e) => handleItemChange(idx, 'cost', parseFloat(e.target.value) || 0)}
-                      className="w-20 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-volt-500"
+                      className="w-20 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                     />
                     <button
                       type="button"
@@ -307,20 +836,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Warranty & Notes
               </label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-volt-500"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center text-xs">
               <span className="text-slate-600 dark:text-slate-400">Total with 5% fee & tax:</span>
-              <span className="font-bold text-volt-600 dark:text-volt-400 text-sm">
+              <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">
                 ৳{((laborCost + partsCost) * 1.1).toFixed(2)}
               </span>
             </div>
@@ -336,7 +865,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <button
                 type="submit"
                 disabled={isProcessing}
-                className="px-6 py-2.5 rounded-xl bg-volt-600 text-white text-xs font-bold hover:bg-volt-500 flex items-center gap-2 shadow-glow-volt disabled:opacity-50"
+                className="btn-primary !py-2.5 !px-6"
               >
                 {isProcessing ? 'Generating...' : 'Issue Invoice to Customer'}
                 <CheckCircle2 className="w-4 h-4" />

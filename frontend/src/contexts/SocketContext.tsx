@@ -28,7 +28,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     if (user) {
       notificationService.getNotifications()
         .then((items) => setNotifications(items))
-        .catch(() => {});
+        .catch(() => { });
     } else {
       setNotifications([]);
     }
@@ -36,11 +36,18 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   // Manage Socket.io connection lifecycle
   useEffect(() => {
-    const token = localStorage.getItem('voltfix_token');
+    const token = sessionStorage.getItem('voltfix_token') || localStorage.getItem('voltfix_token');
     const socketInstance = io(window.location.origin, {
       path: '/socket.io',
       auth: { token },
-      transports: ['websocket', 'polling'],
+      transports: ['polling'],
+      autoConnect: false,
+      reconnection: false,
+    });
+
+    socketInstance.on('connect_error', () => {
+      // Gracefully handle offline or HTTP-only backend
+      setIsConnected(false);
     });
 
     socketInstance.on('connect', () => {

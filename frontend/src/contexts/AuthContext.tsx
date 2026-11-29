@@ -5,8 +5,8 @@ import { authService } from '../services/auth.service';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (data: { email: string; password: string }) => Promise<void>;
-  register: (data: any) => Promise<void>;
+  login: (data: { email: string; password: string; nidNumber?: string }) => Promise<User>;
+  register: (data: any) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   isCustomer: boolean;
@@ -17,52 +17,24 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  // Initial state is restored ONLY from active sessionStorage if user explicitly signed in.
+  // Guest visits and new windows/tabs are strictly null (Guest).
   const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('voltfix_user');
-    if (!saved) return null;
+    const saved = sessionStorage.getItem('voltfix_user');
+    const token = sessionStorage.getItem('voltfix_token');
+    if (!saved || !token) return null;
     try {
-      const parsed = JSON.parse(saved);
-      if (parsed && (parsed.role === 'ADMIN' || parsed.email === 'admin@voltfix.com')) {
-        parsed.name = 'Abu Bakar Rakib';
-        if (!parsed.avatarUrl || parsed.avatarUrl.includes('unsplash')) {
-          parsed.avatarUrl = '/avatar-rakib.png';
-        }
-      }
-      return parsed;
+      return JSON.parse(saved);
     } catch {
       return null;
     }
   });
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const refreshUser = async () => {
-    try {
-      const token = localStorage.getItem('voltfix_token');
-      if (!token) {
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-      const me = await authService.getMe();
-      if (me && (me.role === 'ADMIN' || me.email === 'admin@voltfix.com')) {
-        me.name = 'Abu Bakar Rakib';
-        if (!me.avatarUrl || me.avatarUrl.includes('unsplash')) {
-          me.avatarUrl = '/avatar-rakib.png';
-        }
-      }
-      setUser(me);
-      localStorage.setItem('voltfix_user', JSON.stringify(me));
-    } catch {
-      setUser(null);
-      localStorage.removeItem('voltfix_token');
-      localStorage.removeItem('voltfix_user');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Proactively wipe out persistent localStorage so no background or automated auto-login occurs
   useEffect(() => {
-    refreshUser();
+    localStorage.removeItem('voltfix_token');
+    localStorage.removeItem('voltfix_user');
 
     const handleLogoutEvent = () => {
       setUser(null);
@@ -72,24 +44,36 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => window.removeEventListener('voltfix_auth_logout', handleLogoutEvent);
   }, []);
 
-  const login = async (credentials: { email: string; password: string }) => {
-    const result = await authService.login(credentials);
-    if (result.user && (result.user.role === 'ADMIN' || result.user.email === 'admin@voltfix.com')) {
-      result.user.name = 'Abu Bakar Rakib';
-      if (!result.user.avatarUrl || result.user.avatarUrl.includes('unsplash')) {
-        result.user.avatarUrl = '/avatar-rakib.png';
-      }
+  const refreshUser = async () => {
+    if (!sessionStorage.getItem('voltfix_token')) return;
+    try {
+      const me = await authService.getMe();
+      sessionStorage.setItem('voltfix_user', JSON.stringify(me));
+      setUser(me);
+    } catch {
+      // Keep existing session on transient errors; explicit 401 is handled by API interceptor
     }
-    localStorage.setItem('voltfix_token', result.accessToken);
-    localStorage.setItem('voltfix_user', JSON.stringify(result.user));
-    setUser(result.user);
   };
 
-  const register = async (data: any) => {
-    const result = await authService.register(data);
-    localStorage.setItem('voltfix_token', result.accessToken);
-    localStorage.setItem('voltfix_user', JSON.stringify(result.user));
+  useEffect(() => {
+    if (sessionStorage.getItem('voltfix_token')) {
+      refreshUser();
+    }
+  }, []);
+
+  const login = async (credentials: { email: string; password: string; nidNumber?: string }): Promise<User> => {
+    const result = await authService.login(credentials);
+    sessionStorage.setItem('voltfix_token', result.accessToken);
+    sessionStorage.setItem('voltfix_user', JSON.stringify(result.user));
     setUser(result.user);
+    return result.user;
+  };
+
+  const register = async (data: any): Promise<User> => {
+    const result = await authService.register(data);
+    // Automatic login is disabled: do NOT auto-login or store credentials on register.
+    // The user must explicitly sign in using their email and password.
+    return result.user;
   };
 
   const logout = async () => {
@@ -98,9 +82,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {
       // Ignore network errors on logout
     } finally {
+      sessionStorage.removeItem('voltfix_token');
+      sessionStorage.removeItem('voltfix_user');
       localStorage.removeItem('voltfix_token');
       localStorage.removeItem('voltfix_user');
       setUser(null);
+      window.dispatchEvent(new Event('voltfix_auth_logout'));
     }
   };
 

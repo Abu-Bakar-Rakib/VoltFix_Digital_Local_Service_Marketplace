@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
-import { ElectricianProfile, Category } from '../types';
-import { StarRating } from '../components/common/StarRating';
+import { Category } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { TypewriterSearchInput } from '../components/common/TypewriterSearchInput';
+import { HeroDispatchIllustration } from '../components/home/HeroDispatchIllustration';
+import { getLocalizedCategoryName } from '../utils/categoryLabel';
 import {
   Zap,
   Search,
@@ -15,32 +17,111 @@ import {
   CheckCircle2,
   ArrowRight,
   Sparkles,
-  Wrench,
-  Cpu,
-  Home,
-  Sun,
-  BatteryCharging,
-  ArrowUpRight,
-  Layers,
-  MessageSquare,
   Navigation,
-  Check,
+  Droplets,
+  Wind,
+  Tv,
+  Hammer,
+  Paintbrush,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
   const { t, language } = useLanguage();
   const [categories, setCategories] = useState<Category[]>([]);
-  const [topElectricians, setTopElectricians] = useState<ElectricianProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [activeCategoryFilter, setActiveCategoryFilter] = useState<'all' | 'residential' | 'emergency' | 'greentech' | 'commercial'>('all');
+  const [activeStep, setActiveStep] = useState(0);
+  const [isStepHovered, setIsStepHovered] = useState(false);
+  const carouselRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
-    electricianService.getCategories().then(setCategories).catch(() => {});
-    electricianService.search({ sort: 'rating_desc', limit: 4 }).then((res) => {
-      setTopElectricians(res.electricians);
-    }).catch(() => {});
+    if (isStepHovered) return;
+    const timer = setInterval(() => {
+      setActiveStep((prev) => (prev + 1) % 3);
+    }, 2400);
+    return () => clearInterval(timer);
+  }, [isStepHovered]);
+
+  const isDraggingRef = useRef(false);
+  const startXRef = useRef(0);
+  const scrollLeftStartRef = useRef(0);
+  const dragDistanceRef = useRef(0);
+  const isHoveredRef = useRef(false);
+
+  useEffect(() => {
+    let animationId: number;
+    const step = () => {
+      const el = carouselRef.current;
+      if (el && !isDraggingRef.current && !isHoveredRef.current) {
+        el.scrollLeft += 0.6;
+        const halfWidth = el.scrollWidth / 2;
+        if (halfWidth > 0 && el.scrollLeft >= halfWidth) {
+          el.scrollLeft -= halfWidth;
+        }
+      }
+      animationId = requestAnimationFrame(step);
+    };
+    animationId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(animationId);
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      isDraggingRef.current = false;
+    };
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+  }, []);
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    isDraggingRef.current = true;
+    startXRef.current = e.pageX - el.offsetLeft;
+    scrollLeftStartRef.current = el.scrollLeft;
+    dragDistanceRef.current = 0;
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    const el = carouselRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const x = e.pageX - el.offsetLeft;
+    const walk = x - startXRef.current;
+    dragDistanceRef.current = Math.abs(walk);
+    let newScrollLeft = scrollLeftStartRef.current - walk;
+    const halfWidth = el.scrollWidth / 2;
+    if (halfWidth > 0) {
+      while (newScrollLeft >= halfWidth) {
+        newScrollLeft -= halfWidth;
+        scrollLeftStartRef.current -= halfWidth;
+      }
+      while (newScrollLeft < 0) {
+        newScrollLeft += halfWidth;
+        scrollLeftStartRef.current += halfWidth;
+      }
+    }
+    el.scrollLeft = newScrollLeft;
+  };
+
+  const handleMouseUpOrLeave = () => {
+    isDraggingRef.current = false;
+  };
+
+  const handleMouseEnter = () => {
+    isHoveredRef.current = true;
+  };
+
+  const handleMouseLeave = () => {
+    isDraggingRef.current = false;
+    isHoveredRef.current = false;
+  };
+
+  useEffect(() => {
+    electricianService.getCategories().then(setCategories).catch(() => { });
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -51,142 +132,58 @@ export const HomePage: React.FC = () => {
     navigate(`/search?${params.toString()}`);
   };
 
-  const categoryMeta: Record<string, {
-    badge: { en: string; bn: string };
-    priceTag: { en: string; bn: string };
-    group: 'emergency' | 'residential' | 'greentech' | 'commercial';
-    icon: any;
-    image: string;
-    symptom: { en: string; bn: string };
-  }> = {
-    'emergency-repairs': {
-      badge: { en: '24/7 Priority Emergency', bn: '২৪/৭ জরুরি রেসপন্স' },
-      priceTag: { en: '৳450', bn: '৳৪৫০' },
-      group: 'emergency',
-      icon: Zap,
-      image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Sparking / Outage / Short Circuit', bn: 'স্পার্কিং / বিদ্যুৎ বিভ্রাট / শর্ট সার্কিট' },
-    },
-    'residential-wiring': {
-      badge: { en: 'Most Requested', bn: 'সর্বাধিক জনপ্রিয়' },
-      priceTag: { en: '৳350', bn: '৳৩৫০' },
-      group: 'residential',
-      icon: Home,
-      image: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Full House Wiring & Switchboards', bn: 'সম্পূর্ণ ওয়্যারিং ও সুইচবোর্ড' },
-    },
-    'panel-breaker-upgrades': {
-      badge: { en: 'Safety Code Certified', bn: 'নিরাপত্তা সার্টিফাইড' },
-      priceTag: { en: '৳800', bn: '৳৮০০' },
-      group: 'residential',
-      icon: Cpu,
-      image: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Frequent Tripping / Modern RCBO', bn: 'বারবার ব্রেকার ট্রিপ / আধুনিক আরসিবিও' },
-    },
-    'lighting-ceiling-fans': {
-      badge: { en: 'Architectural & Fixtures', bn: 'ফিক্সচার ও লাইটিং' },
-      priceTag: { en: '৳300', bn: '৳৩০০' },
-      group: 'residential',
-      icon: Sun,
-      image: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Chandeliers, LED & Ceiling Fans', bn: 'ঝাড়বাতি, এলইডি ও সিলিং ফ্যান' },
-    },
-    'ev-charger-installation': {
-      badge: { en: 'Tesla & Level 2 Fast EV', bn: 'লেভেল ২ ফাস্ট ইভি' },
-      priceTag: { en: '৳1,200', bn: '৳১,২০০' },
-      group: 'greentech',
-      icon: BatteryCharging,
-      image: 'https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Dedicated High-Amp Wall Connector', bn: 'উচ্চ ক্ষমতাসম্পন্ন ওয়াল চার্জার' },
-    },
-    'solar-inverter-setup': {
-      badge: { en: 'Hybrid Solar & IPS', bn: 'আইপিএস ও সোলার' },
-      priceTag: { en: '৳1,500', bn: '৳১,৫০০' },
-      group: 'greentech',
-      icon: ShieldCheck,
-      image: 'https://images.unsplash.com/photo-1559302504-64aae6ca6b6d?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Battery Backup & Transfer Switch', bn: 'ব্যাটারি ব্যাংক ও চেঞ্জওভার' },
-    },
-    'appliance-hvac-circuits': {
-      badge: { en: 'Heavy Appliance Lines', bn: 'এসি ও ভারী যন্ত্রপাতি' },
-      priceTag: { en: '৳500', bn: '৳৫০০' },
-      group: 'residential',
-      icon: Wrench,
-      image: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'AC Compressor, Geyser & Induction', bn: 'এসি কম্প্রেসর, গিজার ও ইন্ডাকশন' },
-    },
-    'commercial-industrial': {
-      badge: { en: '3-Phase Heavy Duty', bn: '৩-ফেজ ইন্ডাস্ট্রিয়াল' },
-      priceTag: { en: '৳1,000', bn: '৳১,০০০' },
-      group: 'commercial',
-      icon: Layers,
-      image: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80',
-      symptom: { en: 'Factory Wiring & Load Balancing', bn: 'ফ্যাক্টরি ওয়্যারিং ও ব্যালেন্সিং' },
-    },
-  };
-
-  const filteredCategories = categories.filter((cat) => {
-    if (activeCategoryFilter === 'all') return true;
-    const meta = categoryMeta[cat.slug];
-    return meta?.group === activeCategoryFilter;
-  });
-
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080C14] text-slate-900 dark:text-slate-100 overflow-x-hidden transition-colors">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0B0D14] text-slate-900 dark:text-slate-100 overflow-x-hidden transition-colors">
       {/* 1. HERO SECTION */}
-      <section className="relative pt-12 pb-24 md:pt-20 md:pb-32 px-4 sm:px-6 lg:px-10 overflow-hidden w-full bg-grid-pattern">
-        {/* Glow ambient backgrounds */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[380px] bg-amber-500/12 blur-[140px] rounded-full pointer-events-none" />
-        <div className="absolute top-1/3 left-1/4 w-[450px] h-[320px] bg-cyan-500/10 blur-[130px] rounded-full pointer-events-none" />
-
-        <div className="w-full max-w-6xl mx-auto text-center relative z-10">
+      <section className="relative pt-8 pb-14 md:pt-12 md:pb-20 px-4 sm:px-6 lg:px-8 w-full border-b border-slate-200/80 dark:border-white/[0.08]">
+        <div className="w-full max-w-5xl mx-auto text-center relative z-10">
           {/* Emergency badge */}
           <Link
             to="/search?emergencyOnly=true"
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-black mb-6 hover:bg-amber-500/20 transition-all hover:scale-105 shadow-md shadow-amber-500/10"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
           >
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
             <span>{t('heroBadge')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
 
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold font-heading tracking-tight text-slate-900 dark:text-white leading-[1.15] mb-6">
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
             {t('heroTitlePrefix')}{' '}
-            <span className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 dark:from-amber-400 dark:via-yellow-300 dark:to-cyan-300 bg-clip-text text-transparent">
+            <span className="text-amber-500 dark:text-amber-400">
               {t('heroTitleHighlight')}
             </span>
           </h1>
 
-          <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed font-medium">
+          <p className="text-sm sm:text-base text-slate-950 dark:text-slate-100 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
             {t('heroSubtitle')}
           </p>
 
           {/* Search Form Card */}
           <form
             onSubmit={handleSearchSubmit}
-            className="p-3 sm:p-4 rounded-3xl glass-panel glow-dual-border w-full max-w-4xl mx-auto shadow-2xl flex flex-col md:flex-row gap-3 items-center"
+            className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col md:flex-row gap-2.5 items-center"
           >
-            <div className="flex-1 flex items-center gap-2.5 px-3 py-2 w-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700/60">
-              <Search className="w-5 h-5 text-amber-500 dark:text-amber-400 shrink-0" />
-              <input
-                type="text"
+            <div className="flex-1 flex items-center gap-2.5 px-3 py-1.5 w-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+              <TypewriterSearchInput
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('heroSearchPlaceholder')}
-                className="w-full bg-transparent text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                onChange={setSearchQuery}
+                language={language}
+                fallbackPlaceholder={t('heroSearchPlaceholder')}
+                className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
               />
             </div>
 
-            <div className="w-full md:w-56 px-3 py-2 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700/60">
+            <div className="w-full md:w-52 px-3 py-1.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full bg-transparent text-sm text-slate-800 dark:text-slate-300 focus:outline-none cursor-pointer"
+                className="w-full bg-transparent text-xs sm:text-sm text-slate-800 dark:text-slate-300 focus:outline-none cursor-pointer"
               >
                 <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t('allCategories')}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                    {c.name}
+                    {getLocalizedCategoryName(c, language)}
                   </option>
                 ))}
               </select>
@@ -194,7 +191,7 @@ export const HomePage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full md:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm shadow-glow-volt flex items-center justify-center gap-2 transition-all shrink-0 cursor-pointer"
+              className="btn-primary w-full md:w-auto !py-2.5 !px-6"
             >
               <span>{t('heroFindButton')}</span>
               <ArrowRight className="w-4 h-4 text-slate-950" />
@@ -202,669 +199,399 @@ export const HomePage: React.FC = () => {
           </form>
 
           {/* Social Proof chips */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-600 dark:text-slate-300 font-medium">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               {t('footerGuar1Title')}
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              <CheckCircle2 className="w-4 h-4 text-amber-500" />
               {t('footerGuar3Title')}
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-cyan-500 dark:text-cyan-400" />
+              <CheckCircle2 className="w-4 h-4 text-cyan-500" />
               {t('footerGuar2Title')}
             </span>
           </div>
         </div>
       </section>
 
-      {/* 2. VERIFIED ELECTRICAL SERVICES SECTION */}
-      <section className="relative py-20 px-4 sm:px-6 lg:px-10 w-full overflow-hidden">
-        {/* Soft Ambient Background Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[850px] h-[400px] bg-gradient-to-r from-amber-500/5 via-cyan-500/5 to-amber-500/5 blur-[140px] rounded-full pointer-events-none" />
+      {/* ANIMATED DISPATCH ILLUSTRATION */}
+      <HeroDispatchIllustration />
 
-        {/* Section Header */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between mb-8 gap-6 relative z-10">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-black tracking-wide mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>{t('navCategories')}</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
+      {/* 2. HOUSEHOLD & TRADE SERVICES CATALOG */}
+      <section className="py-10 sm:py-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 dark:border-white/[0.08] transition-colors w-full">
+        <div className="w-full max-w-6xl mx-auto">
+          {/* Header Row with Centered Title & View All Link */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-3 mb-6">
+            <div className="hidden sm:block" />
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white text-center">
               {t('topCategories')}
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-2xl font-medium">
-              {t('topCategoriesSub')}
-            </p>
+            <div className="flex items-center justify-center sm:justify-end shrink-0">
+              <Link
+                to="/search"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+              >
+                <span>{t('viewAllServices')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
 
-          <Link
-            to="/search"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-amber-500 text-slate-800 hover:text-slate-950 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-amber-500 dark:hover:text-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-extrabold transition-all shadow-sm hover:shadow-glow-volt group shrink-0"
+          {/* Continuous Nonstop Service Carousel (Auto-scrolls & Drag-to-scroll) */}
+          <div
+            ref={carouselRef}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUpOrLeave}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+            className="flex gap-3.5 overflow-x-auto pb-2 select-none cursor-grab active:cursor-grabbing [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-            <span>{t('viewAllServices')}</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </Link>
-        </div>
-
-        {/* Quick Issue Diagnoser Bar */}
-        <div className="mb-8 p-4 sm:p-5 rounded-3xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/90 shadow-md relative z-10">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-3.5">
-            <div className="flex items-center gap-2.5">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
-              </span>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                {t('symptomsTitle')}
-              </span>
-            </div>
-
-            {/* Trust credentials badges in header */}
-            <div className="hidden lg:flex items-center gap-6 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span>{t('licensedGuarantee')}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-cyan-500" />
-                <span>{t('avgResponseTime')}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-amber-500" />
-                <span>{t('straightforwardPricing')}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Diagnostic Symptom Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
             {[
-              { label: t('symptomBreaker'), query: 'breaker', icon: Cpu },
-              { label: t('symptomSpark'), query: 'spark', icon: Zap },
-              { label: t('symptomLighting'), query: 'lighting', icon: Sun },
-              { label: t('symptomSwitchboard'), query: 'wiring', icon: Home },
-              { label: t('symptomEV'), query: 'ev', icon: BatteryCharging },
-              { label: t('symptomSolar'), query: 'solar', icon: ShieldCheck },
-              { label: t('symptomAC'), query: 'ac', icon: Wrench },
-              { label: t('symptomCommercial'), query: 'commercial', icon: Layers },
-            ].map((symptom, idx) => {
-              const SymptomIcon = symptom.icon;
+              ...[
+                {
+                  slug: 'electrical-services',
+                  name: language === 'bn' ? 'ইলেকট্রিক্যাল ওয়্যারিং' : 'Electrical Wiring',
+                  desc: language === 'bn' ? 'ব্রেকার, ওয়্যারিং ও শর্ট সার্কিট' : 'Breakers, wiring & short circuits',
+                  icon: Zap,
+                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
+                  topBorder: 'border-t-amber-500',
+                  iconStyle: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 group-hover:bg-amber-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-amber-500/50',
+                },
+                {
+                  slug: 'plumbing-sanitary',
+                  name: language === 'bn' ? 'প্লাম্বিং ও স্যানিটারি' : 'Plumbing & Sanitary',
+                  desc: language === 'bn' ? 'পাইপ লিক, ট্যাপ ও মোটর পাম্প' : 'Pipe leaks, taps & water pumps',
+                  icon: Droplets,
+                  price: language === 'bn' ? '৳৩০০ থেকে' : 'from ৳300',
+                  topBorder: 'border-t-sky-500',
+                  iconStyle: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 group-hover:bg-sky-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-sky-500/50',
+                },
+                {
+                  slug: 'ac-refrigeration',
+                  name: language === 'bn' ? 'এসি ও রেফ্রিজারেশন' : 'AC & Refrigeration',
+                  desc: language === 'bn' ? 'জেট ওয়াশ সার্ভিসিং ও গ্যাস রিফিল' : 'Jet wash servicing & gas refill',
+                  icon: Wind,
+                  price: language === 'bn' ? '৳৫০০ থেকে' : 'from ৳500',
+                  topBorder: 'border-t-cyan-500',
+                  iconStyle: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20 group-hover:bg-cyan-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-cyan-500/50',
+                },
+                {
+                  slug: 'appliance-repair',
+                  name: language === 'bn' ? 'হোম অ্যাপ্লায়েন্স মেরামত' : 'Appliance Repair',
+                  desc: language === 'bn' ? 'ওয়াশিং মেশিন, ওভেন ও গিজার' : 'Washing machine, oven & geysers',
+                  icon: Tv,
+                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
+                  topBorder: 'border-t-indigo-500',
+                  iconStyle: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 group-hover:bg-indigo-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-indigo-500/50',
+                },
+                {
+                  slug: 'carpentry-woodwork',
+                  name: language === 'bn' ? 'কার্পেন্ট্রি ও কাঠমিস্ত্রি' : 'Carpentry & Woodwork',
+                  desc: language === 'bn' ? 'তালা, কব্জা, ড্রয়ার ও আসবাব' : 'Locks, hinges, doors & furniture',
+                  icon: Hammer,
+                  price: language === 'bn' ? '৳৪০০ থেকে' : 'from ৳400',
+                  topBorder: 'border-t-orange-500',
+                  iconStyle: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20 group-hover:bg-orange-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-orange-500/50',
+                },
+                {
+                  slug: 'painting-wall-care',
+                  name: language === 'bn' ? 'পেইন্টিং ও ড্যাম প্রুফ' : 'Painting & Wall Care',
+                  desc: language === 'bn' ? 'ওয়াল পুটি, কালার ও ওয়াটারপ্রুফ' : 'Wall putty, paints & waterproofing',
+                  icon: Paintbrush,
+                  price: language === 'bn' ? '৳৬০০ থেকে' : 'from ৳600',
+                  topBorder: 'border-t-pink-500',
+                  iconStyle: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/20 group-hover:bg-pink-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-pink-500/50',
+                },
+                {
+                  slug: 'house-cleaning',
+                  name: language === 'bn' ? 'ডিপ হোম ক্লিনিং' : 'Deep Home Cleaning',
+                  desc: language === 'bn' ? 'ফুল ফ্ল্যাট ও কিচেন ডিপ ক্লিন' : 'Full apartment & kitchen cleaning',
+                  icon: Sparkles,
+                  price: language === 'bn' ? '৳১,২০০ থেকে' : 'from ৳1,200',
+                  topBorder: 'border-t-emerald-500',
+                  iconStyle: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-emerald-500/50',
+                },
+                {
+                  slug: 'emergency-repairs',
+                  name: language === 'bn' ? '২৪/৭ জরুরি রিপেয়ার' : '24/7 Emergency Repairs',
+                  desc: language === 'bn' ? '৩০ মিনিটে অগ্রাধিকার ডিসপ্যাচ' : 'Priority rapid dispatch in 30m',
+                  icon: AlertTriangle,
+                  price: language === 'bn' ? '৳৪৫০ থেকে' : 'from ৳450',
+                  topBorder: 'border-t-rose-500',
+                  iconStyle: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25 group-hover:bg-rose-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-rose-500/60',
+                  isEmergency: true,
+                },
+              ],
+              ...[
+                {
+                  slug: 'electrical-services-dup',
+                  name: language === 'bn' ? 'ইলেকট্রিক্যাল ওয়্যারিং' : 'Electrical Wiring',
+                  desc: language === 'bn' ? 'ব্রেকার, ওয়্যারিং ও শর্ট সার্কিট' : 'Breakers, wiring & short circuits',
+                  icon: Zap,
+                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
+                  topBorder: 'border-t-amber-500',
+                  iconStyle: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 group-hover:bg-amber-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-amber-500/50',
+                },
+                {
+                  slug: 'plumbing-sanitary-dup',
+                  name: language === 'bn' ? 'প্লাম্বিং ও স্যানিটারি' : 'Plumbing & Sanitary',
+                  desc: language === 'bn' ? 'পাইপ লিক, ট্যাপ ও মোটর পাম্প' : 'Pipe leaks, taps & water pumps',
+                  icon: Droplets,
+                  price: language === 'bn' ? '৳৩০০ থেকে' : 'from ৳300',
+                  topBorder: 'border-t-sky-500',
+                  iconStyle: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 group-hover:bg-sky-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-sky-500/50',
+                },
+                {
+                  slug: 'ac-refrigeration-dup',
+                  name: language === 'bn' ? 'এসি ও রেফ্রিজারেশন' : 'AC & Refrigeration',
+                  desc: language === 'bn' ? 'জেট ওয়াশ সার্ভিসিং ও গ্যাস রিফিল' : 'Jet wash servicing & gas refill',
+                  icon: Wind,
+                  price: language === 'bn' ? '৳৫০০ থেকে' : 'from ৳500',
+                  topBorder: 'border-t-cyan-500',
+                  iconStyle: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20 group-hover:bg-cyan-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-cyan-500/50',
+                },
+                {
+                  slug: 'appliance-repair-dup',
+                  name: language === 'bn' ? 'হোম অ্যাপ্লায়েন্স মেরামত' : 'Appliance Repair',
+                  desc: language === 'bn' ? 'ওয়াশিং মেশিন, ওভেন ও গিজার' : 'Washing machine, oven & geysers',
+                  icon: Tv,
+                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
+                  topBorder: 'border-t-indigo-500',
+                  iconStyle: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 group-hover:bg-indigo-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-indigo-500/50',
+                },
+                {
+                  slug: 'carpentry-woodwork-dup',
+                  name: language === 'bn' ? 'কার্পেন্ট্রি ও কাঠমিস্ত্রি' : 'Carpentry & Woodwork',
+                  desc: language === 'bn' ? 'তালা, কব্জা, ড্রয়ার ও আসবাব' : 'Locks, hinges, doors & furniture',
+                  icon: Hammer,
+                  price: language === 'bn' ? '৳৪০০ থেকে' : 'from ৳400',
+                  topBorder: 'border-t-orange-500',
+                  iconStyle: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20 group-hover:bg-orange-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-orange-500/50',
+                },
+                {
+                  slug: 'painting-wall-care-dup',
+                  name: language === 'bn' ? 'পেইন্টিং ও ড্যাম প্রুফ' : 'Painting & Wall Care',
+                  desc: language === 'bn' ? 'ওয়াল পুটি, কালার ও ওয়াটারপ্রুফ' : 'Wall putty, paints & waterproofing',
+                  icon: Paintbrush,
+                  price: language === 'bn' ? '৳৬০০ থেকে' : 'from ৳600',
+                  topBorder: 'border-t-pink-500',
+                  iconStyle: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/20 group-hover:bg-pink-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-pink-500/50',
+                },
+                {
+                  slug: 'house-cleaning-dup',
+                  name: language === 'bn' ? 'ডিপ হোম ক্লিনিং' : 'Deep Home Cleaning',
+                  desc: language === 'bn' ? 'ফুল ফ্ল্যাট ও কিচেন ডিপ ক্লিন' : 'Full apartment & kitchen cleaning',
+                  icon: Sparkles,
+                  price: language === 'bn' ? '৳১,২০০ থেকে' : 'from ৳1,200',
+                  topBorder: 'border-t-emerald-500',
+                  iconStyle: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-slate-950',
+                  hoverBorder: 'hover:border-emerald-500/50',
+                },
+                {
+                  slug: 'emergency-repairs-dup',
+                  name: language === 'bn' ? '২৪/৭ জরুরি রিপেয়ার' : '24/7 Emergency Repairs',
+                  desc: language === 'bn' ? '৩০ মিনিটে অগ্রাধিকার ডিসপ্যাচ' : 'Priority rapid dispatch in 30m',
+                  icon: AlertTriangle,
+                  price: language === 'bn' ? '৳৪৫০ থেকে' : 'from ৳450',
+                  topBorder: 'border-t-rose-500',
+                  iconStyle: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25 group-hover:bg-rose-500 group-hover:text-white',
+                  hoverBorder: 'hover:border-rose-500/60',
+                  isEmergency: true,
+                },
+              ],
+            ].map((trade) => {
+              const IconComp = trade.icon;
               return (
                 <Link
-                  key={idx}
-                  to={`/search?query=${encodeURIComponent(symptom.query)}`}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-amber-500 text-slate-700 hover:text-slate-950 dark:bg-slate-800/90 dark:text-slate-300 dark:hover:bg-amber-500 dark:hover:text-slate-950 text-xs font-bold transition-all duration-200 shrink-0 border border-slate-200/60 dark:border-slate-700/60 hover:shadow-md hover:scale-[1.02] group"
+                  key={trade.slug}
+                  to={`/search?${trade.isEmergency ? 'emergencyOnly=true' : `query=${encodeURIComponent(trade.name)}`}`}
+                  draggable={false}
+                  onClick={(e) => {
+                    if (dragDistanceRef.current > 6) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
+                  className={`min-w-[250px] sm:min-w-[265px] snap-start shrink-0 p-4 rounded-xl bg-white dark:bg-slate-900 border border-t-2 ${trade.topBorder} border-slate-200/80 dark:border-white/[0.08] ${trade.hoverBorder} transition-all flex items-start gap-3 group select-none`}
                 >
-                  <SymptomIcon className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 group-hover:text-slate-950 dark:group-hover:text-slate-950 transition-colors" />
-                  <span>{symptom.label}</span>
-                  <ArrowRight className="w-3 h-3 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                  <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${trade.iconStyle}`}>
+                    <IconComp className="w-4 h-4 stroke-[1.75]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {trade.name}
+                      </h3>
+                      {trade.isEmergency && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
+                          24/7
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                      {trade.desc}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between text-[11px]">
+                      <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+                        {trade.price}
+                      </span>
+                      <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </div>
                 </Link>
               );
             })}
           </div>
         </div>
+      </section>
 
-        {/* Mobile Trust Credentials Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 lg:hidden relative z-10">
-          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 text-xs font-bold text-slate-700 dark:text-slate-300">
-            <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="truncate">{t('licensedGuarantee')}</span>
+      {/* 2. THREE-STEP WORKFLOW */}
+      <section id="how-it-works" className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-slate-50/50 dark:bg-[#07080D]/50 border-b border-slate-200/80 dark:border-white/[0.08] transition-colors w-full">
+        <div className="w-full max-w-5xl mx-auto">
+          {/* Section Header */}
+          <div className="text-center max-w-xl mx-auto mb-12">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {t('howItWorksTitle')}
+            </h2>
           </div>
-          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 text-xs font-bold text-slate-700 dark:text-slate-300">
-            <Clock className="w-4 h-4 text-cyan-500 shrink-0" />
-            <span className="truncate">{t('avgResponseTime')}</span>
-          </div>
-          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 text-xs font-bold text-slate-700 dark:text-slate-300">
-            <Award className="w-4 h-4 text-amber-500 shrink-0" />
-            <span className="truncate">{t('straightforwardPricing')}</span>
-          </div>
-        </div>
 
-        {/* Category Scope Filter Tabs */}
-        <div className="flex items-center justify-between gap-4 mb-8 relative z-10 flex-wrap">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+          {/* 3-Step Animated Connected Timeline */}
+          <div className="relative grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 mb-12">
+            {/* Desktop animated connecting track */}
+            <div className="hidden md:block absolute top-7 left-[16%] right-[16%] h-0.5 bg-slate-200/90 dark:bg-white/[0.08] overflow-hidden rounded-full">
+              <div
+                className="h-full bg-amber-500/75 transition-all duration-700 ease-out rounded-full"
+                style={{ width: `${activeStep * 50}%` }}
+              />
+              <div className="absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-transparent via-amber-400 to-transparent animate-workflow-beam" />
+            </div>
+
             {[
-              { id: 'all', label: t('allServicesTab'), count: categories.length },
-              { id: 'residential', label: t('residentialTab'), count: 4 },
-              { id: 'emergency', label: t('emergencyTab'), count: 1 },
-              { id: 'greentech', label: t('greenTechTab'), count: 2 },
-              { id: 'commercial', label: t('commercialTab'), count: 1 },
-            ].map((tab) => {
-              const isActive = activeCategoryFilter === tab.id;
+              {
+                num: '1',
+                icon: Navigation,
+                title: t('step1Title'),
+                desc: t('step1Desc'),
+                to: '/search',
+              },
+              {
+                num: '2',
+                icon: ShieldCheck,
+                title: t('step2Title'),
+                desc: t('step2Desc'),
+                to: '/search',
+              },
+              {
+                num: '3',
+                icon: Clock,
+                title: t('step3Title'),
+                desc: t('step3Desc'),
+                to: '/search?emergencyOnly=true',
+              },
+            ].map((step, idx) => {
+              const StepIcon = step.icon;
+              const isActive = activeStep === idx;
+              const isCompleted = idx < activeStep;
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveCategoryFilter(tab.id as any)}
-                  className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 font-black shadow-glow-volt scale-[1.02]'
-                      : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200/80 dark:border-slate-800/80 hover:border-amber-500/40 backdrop-blur-sm'
-                  }`}
+                <Link
+                  key={step.num}
+                  to={step.to}
+                  onMouseEnter={() => {
+                    setIsStepHovered(true);
+                    setActiveStep(idx);
+                  }}
+                  onMouseLeave={() => setIsStepHovered(false)}
+                  className="relative flex flex-col items-center text-center px-2 group cursor-pointer"
                 >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
-                      isActive
-                        ? 'bg-slate-950/20 text-slate-950'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                    }`}
+                  {/* Animated Step Node */}
+                  <div className="relative mb-4">
+                    {isActive && (
+                      <span className="absolute inset-0 rounded-full border-2 border-amber-400/60 animate-step-halo pointer-events-none" />
+                    )}
+                    <div
+                      className={`relative z-10 w-14 h-14 rounded-full border-2 flex items-center justify-center transition-all duration-500 ease-out ${isActive
+                        ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-400 scale-110 shadow-sm'
+                        : isCompleted
+                          ? 'bg-white dark:bg-slate-900 border-amber-500/50 text-amber-600 dark:text-amber-400'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/[0.12] text-slate-500 dark:text-slate-400 group-hover:border-amber-500/60 group-hover:text-amber-500'
+                        }`}
+                    >
+                      <StepIcon
+                        className={`w-5 h-5 stroke-[1.75] transition-transform duration-500 ${isActive ? 'scale-110' : 'group-hover:scale-105'
+                          }`}
+                      />
+                      <span
+                        className={`absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums transition-all duration-300 ${isActive || isCompleted
+                          ? 'bg-amber-500 text-slate-950 scale-105'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-amber-500 group-hover:text-slate-950'
+                          }`}
+                      >
+                        {step.num}
+                      </span>
+                    </div>
+                  </div>
+
+                  <h3
+                    className={`text-sm sm:text-base font-semibold transition-colors duration-300 mb-1 ${isActive
+                      ? 'text-slate-900 dark:text-white'
+                      : 'text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                      }`}
                   >
-                    {tab.count}
-                  </span>
-                </button>
+                    {step.title}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {step.desc}
+                  </p>
+                </Link>
               );
             })}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <span>{language === 'bn' ? 'সকল মূল্য চূড়ান্ত ও কোনো বাড়তি হিডেন ফি নেই' : 'Itemized rates guaranteed upon completion'}</span>
-          </div>
-        </div>
-
-        {/* 4x2 Symmetrical Modern Compact & Stylish Service Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 relative z-10">
-          {filteredCategories.map((cat) => {
-            const meta = categoryMeta[cat.slug] || {
-              badge: { en: 'Verified Service', bn: 'ভেরিফাইড সেবা' },
-              priceTag: { en: '৳350', bn: '৳৩৫০' },
-              group: 'residential' as const,
-              icon: Zap,
-              image: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80',
-              symptom: { en: 'Expert Diagnostic & Repairs', bn: 'অভিজ্ঞ ডায়াগনস্টিক ও মেরামত' },
-            };
-            const IconComponent = meta.icon;
-
-            return (
-              <Link
-                key={cat.id}
-                to={`/search?categoryId=${cat.id}`}
-                className="group relative rounded-2xl bg-white/90 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 hover:border-amber-500/50 dark:hover:border-amber-400/50 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between p-4 overflow-hidden"
-              >
-                {/* Top Image Preview Banner */}
-                <div className="relative h-32 w-full rounded-xl overflow-hidden mb-3.5 bg-slate-950 shrink-0">
-                  <img
-                    src={meta.image}
-                    alt={cat.name}
-                    className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500 ease-out"
-                    loading="lazy"
-                  />
-                  {/* Subtle Gradient Shade for Text Legibility */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent pointer-events-none" />
-
-                  {/* Top Category Badge */}
-                  <div className="absolute top-2.5 left-2.5 z-10">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-950/70 backdrop-blur-md border border-white/20 text-amber-300 tracking-wide shadow-sm">
-                      {language === 'bn' ? meta.badge.bn : meta.badge.en}
-                    </span>
-                  </div>
-
-                  {/* Floating Frosted Glass Icon (Bottom-Left) */}
-                  <div className="absolute bottom-2.5 left-2.5 z-10 w-9 h-9 rounded-xl bg-white/20 dark:bg-slate-950/75 backdrop-blur-md border border-white/30 flex items-center justify-center text-white shadow-md group-hover:bg-amber-500 group-hover:border-amber-400 group-hover:text-slate-950 group-hover:scale-105 transition-all duration-300">
-                    <IconComponent className="w-5 h-5 transition-transform group-hover:rotate-6" />
-                  </div>
-
-                  {/* Starting Price Pill (Bottom-Right) */}
-                  <div className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-lg bg-slate-950/80 backdrop-blur-md border border-white/20 text-right">
-                    <span className="text-[11px] font-black text-amber-300">
-                      {language === 'bn' ? meta.priceTag.bn : meta.priceTag.en}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Card Body: Title, Symptom & Description */}
-                <div className="flex-1 flex flex-col justify-between">
-                  <div>
-                    {/* Title with Arrow Micro-interaction */}
-                    <h3 className="text-sm font-extrabold font-heading text-slate-900 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-400 transition-colors flex items-center justify-between gap-1.5 leading-snug">
-                      <span className="truncate">{cat.name}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
-                    </h3>
-
-                    {/* Symptom / Diagnostic Pill */}
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 mt-1.5 max-w-full truncate">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                      <span className="truncate">{language === 'bn' ? meta.symptom.bn : meta.symptom.en}</span>
-                    </div>
-
-                    {/* Description */}
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 leading-relaxed min-h-[32px]">
-                      {cat.description}
-                    </p>
-                  </div>
-
-                  {/* Card Bottom: Starting From & Action CTA */}
-                  <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 font-semibold">
-                      {t('startingFrom')}{' '}
-                      <strong className="text-slate-900 dark:text-white font-extrabold ml-1">
-                        {language === 'bn' ? meta.priceTag.bn : meta.priceTag.en}
-                      </strong>
-                    </span>
-
-                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-600 dark:text-amber-400 group-hover:underline">
-                      <span>{t('exploreCategory')}</span>
-                      <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. FEATURED TOP ELECTRICIANS */}
-      <section className="relative py-20 px-4 sm:px-6 lg:px-10 w-full border-t border-slate-200 dark:border-slate-800/80 overflow-hidden">
-        {/* Soft Ambient Background Glow */}
-        <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-[600px] h-[350px] bg-gradient-to-r from-amber-500/5 via-cyan-500/5 to-amber-500/5 blur-[140px] rounded-full pointer-events-none" />
-
-        {/* Section Header */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between mb-10 gap-6 relative z-10">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-black tracking-wide mb-3">
-              <Award className="w-3.5 h-3.5 text-amber-500" />
-              <span>{language === 'bn' ? 'শীর্ষ প্রত্যয়িত ইলেকট্রিশিয়ান' : 'Certified Master Electricians'}</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-              {t('featuredElectricians')}
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-2xl font-medium">
-              {t('featuredElectriciansSub')}
-            </p>
-          </div>
-
-          <Link
-            to="/search"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-amber-500 text-slate-800 hover:text-slate-950 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-amber-500 dark:hover:text-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-extrabold transition-all shadow-sm hover:shadow-glow-volt group shrink-0"
-          >
-            <span>{t('navFind')}</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </Link>
-        </div>
-
-        {/* Modern Compact & Stylish Electrician Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 relative z-10">
-          {topElectricians.map((elec, idx) => {
-            const specialtyBadges = [
-              { en: '24/7 Rapid Emergency', bn: '২৪/৭ জরুরি রেসপন্স' },
-              { en: 'EV & Smart Systems', bn: 'ইভি ও স্মার্ট প্যানেল' },
-              { en: 'Solar & Inverter Specialist', bn: 'সোলার ও ইনভার্টার' },
-              { en: '3-Phase Industrial Pro', bn: '৩-ফেজ ইন্ডাস্ট্রিয়াল' },
-            ];
-
-            const formatBnNum = (n: number | string) => {
-              if (language !== 'bn') return String(n);
-              const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-              return String(n).replace(/[0-9]/g, (d) => bnDigits[parseInt(d, 10)]);
-            };
-
-            const specialty = specialtyBadges[idx % specialtyBadges.length];
-
-            return (
-              <div
-                key={elec.id}
-                className="group relative rounded-2xl bg-white/95 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 hover:border-amber-500/50 dark:hover:border-amber-400/50 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 hover:-translate-y-1.5 transition-all duration-300 p-4 flex flex-col justify-between overflow-hidden"
-              >
-                {/* 1. Card Header: Avatar + Identity + Hourly Rate */}
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    {/* Left: Avatar with Status Dot */}
-                    <div className="relative shrink-0">
-                      <img
-                        src={elec.user?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${elec.user?.name}`}
-                        alt={elec.user?.name}
-                        className="w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] rounded-2xl object-cover ring-2 ring-slate-100 dark:ring-slate-800 shadow-md bg-slate-100 dark:bg-slate-800 group-hover:scale-105 transition-transform duration-300"
-                      />
-                      {elec.isOnline ? (
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white dark:bg-slate-900 shadow-xs"
-                          title="Active & Available"
-                        >
-                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                        </span>
-                      ) : (
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white dark:bg-slate-900 shadow-xs"
-                          title="Offline"
-                        >
-                          <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Right: Hourly Rate Pill */}
-                    <div className="text-right px-2.5 py-1 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 dark:border-amber-500/25 shrink-0">
-                      <div className="flex items-baseline gap-0.5 justify-end">
-                        <span className="text-xs font-black text-amber-500 dark:text-amber-400">৳</span>
-                        <span className="text-sm font-black text-slate-900 dark:text-white">
-                          {formatBnNum(elec.hourlyRate)}
-                        </span>
-                      </div>
-                      <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 block -mt-0.5">
-                        {language === 'bn' ? 'ঘণ্টা' : '/ hr'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Name & Verified Badge */}
-                  <div>
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <Link
-                        to={`/electricians/${elec.id}`}
-                        className="text-sm font-extrabold font-heading text-slate-900 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-400 transition-colors truncate"
-                      >
-                        {elec.user?.name}
-                      </Link>
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500/20 shrink-0" />
-                    </div>
-
-                    {/* Location & Experience */}
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
-                      <span className="truncate">{elec.city || 'Dhaka Metro'}</span>
-                      <span>•</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        {formatBnNum(elec.experienceYears)} {t('yearsExp')}
-                      </span>
-                    </div>
-
-                    {/* Specialty Pill */}
-                    <div className="mt-1.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/20 truncate max-w-full">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                        <span className="truncate">{language === 'bn' ? specialty.bn : specialty.en}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Social Proof & Metrics Strip */}
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800/80 my-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <StarRating rating={elec.ratingAverage} showText={false} />
-                      <span className="text-xs font-black text-slate-900 dark:text-white">
-                        {formatBnNum(elec.ratingAverage?.toFixed(1) || '5.0')}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                      {formatBnNum(elec.reviewCount || 1)} {t('reviews')}
-                    </span>
-                  </div>
-
-                  {/* Pro Bio Snippet */}
-                  <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mb-2.5 min-h-[32px]">
-                    {elec.bio}
-                  </p>
-
-                  {/* Skills Badges */}
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {elec.skills?.slice(0, 2).map((skill, i) => (
-                      <span
-                        key={i}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-medium border border-slate-200/50 dark:border-slate-700/50"
-                      >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Dual Action CTAs */}
-                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
-                  <Link
-                    to={`/electricians/${elec.id}`}
-                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-glow-volt transition-all group/btn"
-                  >
-                    <span>{t('bookDirect')}</span>
-                    <ArrowRight className="w-3 h-3 text-slate-950 group-hover/btn:translate-x-0.5 transition-transform" />
-                  </Link>
-
-                  <Link
-                    to={`/electricians/${elec.id}`}
-                    className="p-2 rounded-xl bg-slate-100 hover:bg-amber-500 hover:text-slate-950 dark:bg-slate-800 dark:hover:bg-amber-500 dark:hover:text-slate-950 text-slate-600 dark:text-slate-300 transition-all shrink-0"
-                    title={language === 'bn' ? 'প্রোফাইল দেখুন' : 'View Profile'}
-                  >
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 4. COMPACT & UNIQUE CONNECTED HOW IT WORKS WORKFLOW */}
-      <section id="how-it-works" className="relative py-14 sm:py-16 px-4 sm:px-6 lg:px-10 bg-slate-100/50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800/80 transition-colors w-full overflow-hidden">
-        {/* Soft Ambient Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[250px] bg-gradient-to-r from-amber-500/10 via-cyan-500/10 to-amber-500/10 blur-[130px] rounded-full pointer-events-none" />
-
-        <div className="w-full relative z-10 max-w-7xl mx-auto">
-          {/* Section Header */}
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-black tracking-wide mb-2.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>{language === 'bn' ? 'সহজ ও নিরাপদ ৩টি ধাপ' : 'Effortless 3-Step Process'}</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-              {t('howItWorksTitle')}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed font-medium">
-              {t('howItWorksSub')}
-            </p>
-          </div>
-
-          {/* Desktop Interconnected Glowing Circuit Pipeline */}
-          <div className="hidden lg:flex items-center justify-between max-w-4xl mx-auto mb-7 relative px-6">
-            {/* Glowing power circuit line connecting all nodes */}
-            <div className="absolute top-1/2 left-12 right-12 -translate-y-1/2 h-0.5 bg-gradient-to-r from-cyan-500 via-amber-500 to-emerald-500 opacity-40 dark:opacity-60" />
-
-            {/* Step 1 Circuit Node */}
-            <div className="relative z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-cyan-500/40 shadow-sm text-xs font-bold text-cyan-600 dark:text-cyan-400">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-              <span>01 • {language === 'bn' ? 'ম্যাপে রেডার' : 'Map Radar'}</span>
+          {/* Bottom Dispatch Band */}
+          <div className="mt-12 pt-10 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-1 max-w-xl">
+              <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+                {language === 'bn'
+                  ? 'বাসা বা অফিসের যেকোনো মেরামতে দক্ষ কারিগর খুঁজুন'
+                  : 'Book a verified specialist for your home'}
+              </h4>
+              <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                {language === 'bn'
+                  ? 'ঢাকা জুড়ে এনআইডি-ভেরিফাইড ইলেকট্রিশিয়ান, প্লাম্বার ও এসি টেকনিশিয়ান — ৩০ মিনিটেই পৌঁছায়'
+                  : 'NID-verified electricians, plumbers, and AC technicians across Dhaka with ~30 min arrival'}
+              </p>
             </div>
 
-            {/* Step 2 Circuit Node */}
-            <div className="relative z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-amber-500/40 shadow-sm text-xs font-bold text-amber-600 dark:text-amber-400">
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-              <span>02 • {language === 'bn' ? 'স্বচ্ছ প্রাইস লক' : 'Price Protection'}</span>
-            </div>
-
-            {/* Step 3 Circuit Node */}
-            <div className="relative z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-emerald-500/40 shadow-sm text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>03 • {language === 'bn' ? 'লাইভ ডিসপ্যাচ' : 'Live Tracking'}</span>
-            </div>
-          </div>
-
-          {/* 3 Compact High-Tech Workflow Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-10">
-            {/* STEP 01: Interactive Map Radar */}
-            <div className="group relative rounded-2xl bg-white/95 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 hover:border-cyan-500/60 dark:hover:border-cyan-400/50 shadow-sm hover:shadow-xl hover:shadow-cyan-500/10 hover:-translate-y-1 transition-all duration-300 p-5 flex flex-col justify-between overflow-hidden">
-              <div>
-                {/* Header: Icon + Step Pill */}
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-cyan-500/10 dark:bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 group-hover:bg-cyan-500 group-hover:text-white transition-all duration-300">
-                    <Navigation className="w-4 h-4" />
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25 tracking-wider">
-                    01 / STEP
-                  </span>
-                </div>
-
-                <h3 className="text-base font-extrabold font-heading text-slate-900 dark:text-white mb-1.5 group-hover:text-cyan-500 dark:group-hover:text-cyan-400 transition-colors">
-                  {t('step1Title')}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
-                  {t('step1Desc')}
-                </p>
-
-                {/* Unique Micro-Telemetry Pill Widget: Live GPS Radar */}
-                <div className="p-2.5 rounded-xl bg-slate-950 text-white border border-cyan-500/25 shadow-inner flex items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="relative shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-cyan-500/20 text-cyan-400">
-                      <MapPin className="w-3.5 h-3.5" />
-                      <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                    </div>
-                    <div className="truncate">
-                      <div className="text-[11px] font-bold text-white truncate">
-                        {language === 'bn' ? 'ধানমন্ডি, ঢাকা ১২০৯' : 'Dhanmondi, Dhaka'}
-                      </div>
-                      <div className="text-[9px] text-cyan-400 font-medium">
-                        {language === 'bn' ? '৮ জন মিস্ত্রি সক্রিয়' : '8 Pros within 5km'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-[10px] font-black shrink-0">
-                    {language === 'bn' ? '~১৫ মিনিট' : '~15m ETA'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Link */}
-              <Link
-                to="/search"
-                className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-cyan-500 text-slate-800 hover:text-slate-950 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-cyan-400 dark:hover:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs group/btn"
-              >
-                <span>{language === 'bn' ? 'ম্যাপে লাইভ সার্চ করুন' : 'Explore Interactive Map'}</span>
-                <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-0.5 transition-transform" />
-              </Link>
-            </div>
-
-            {/* STEP 02: Transparent Price Protection */}
-            <div className="group relative rounded-2xl bg-white/95 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 hover:border-amber-500/60 dark:hover:border-amber-400/50 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 hover:-translate-y-1 transition-all duration-300 p-5 flex flex-col justify-between overflow-hidden">
-              <div>
-                {/* Header: Icon + Step Pill */}
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-slate-950 transition-all duration-300">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 tracking-wider">
-                    02 / STEP
-                  </span>
-                </div>
-
-                <h3 className="text-base font-extrabold font-heading text-slate-900 dark:text-white mb-1.5 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                  {t('step2Title')}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
-                  {t('step2Desc')}
-                </p>
-
-                {/* Unique Micro-Telemetry Pill Widget: Itemized Price Lock */}
-                <div className="p-2.5 rounded-xl bg-slate-950 text-white border border-amber-500/25 shadow-inner flex items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="relative shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400">
-                      <Award className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="truncate">
-                      <div className="text-[11px] font-bold text-white truncate">
-                        {language === 'bn' ? 'অর্ডার #VF-৮৯২১ • ৳৩৫০+' : 'Order #VF-8921 • ৳350+'}
-                      </div>
-                      <div className="text-[9px] text-emerald-400 font-medium">
-                        {language === 'bn' ? '০ হিডেন চার্জ • ফিক্সড রেট' : '৳0 Hidden Fees • Locked'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[10px] font-black shrink-0">
-                    {language === 'bn' ? 'গ্যারান্টিযুক্ত' : 'Protected'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Link */}
-              <Link
-                to="/search"
-                className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-amber-500 hover:text-slate-950 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-amber-500 dark:hover:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs group/btn"
-              >
-                <span>{language === 'bn' ? 'স্বচ্ছ মূল্য তালিকা দেখুন' : 'View Itemized Pricing'}</span>
-                <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-0.5 transition-transform" />
-              </Link>
-            </div>
-
-            {/* STEP 03: Live Tracking & Instant Communication */}
-            <div className="group relative rounded-2xl bg-white/95 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 hover:border-emerald-500/60 dark:hover:border-emerald-400/50 shadow-sm hover:shadow-xl hover:shadow-emerald-500/10 hover:-translate-y-1 transition-all duration-300 p-5 flex flex-col justify-between overflow-hidden">
-              <div>
-                {/* Header: Icon + Step Pill */}
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-110 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-300">
-                    <PhoneCall className="w-4 h-4" />
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 tracking-wider">
-                    03 / STEP
-                  </span>
-                </div>
-
-                <h3 className="text-base font-extrabold font-heading text-slate-900 dark:text-white mb-1.5 group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition-colors">
-                  {t('step3Title')}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
-                  {t('step3Desc')}
-                </p>
-
-                {/* Unique Micro-Telemetry Pill Widget: En-Route Status */}
-                <div className="p-2.5 rounded-xl bg-slate-950 text-white border border-emerald-500/25 shadow-inner flex items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="relative shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    </div>
-                    <div className="truncate">
-                      <div className="text-[11px] font-bold text-white truncate">
-                        {language === 'bn' ? 'মোটরবাইক পথে রয়েছে' : 'En-Route on Motorbike'}
-                      </div>
-                      <div className="text-[9px] text-cyan-400 font-medium">
-                        {language === 'bn' ? '৭৫% পথ সম্পন্ন' : '75% Dispatched • Live'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[10px] font-black shrink-0">
-                    {language === 'bn' ? '১২ মিনিটে' : 'ETA: 12m'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Link */}
+            <div className="flex items-center gap-4 shrink-0">
               <Link
                 to="/search?emergencyOnly=true"
-                className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-emerald-600 text-slate-800 hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-emerald-600 dark:hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs group/btn"
+                className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
               >
-                <span>{language === 'bn' ? 'জরুরি ডিসপ্যাচ ট্র্যাকার' : 'Emergency Dispatch Live'}</span>
-                <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-0.5 transition-transform" />
+                {language === 'bn' ? 'জরুরি সেবা' : '24/7 emergency'}
               </Link>
-            </div>
-          </div>
-
-          {/* Bottom Conversion Strip: Ready to Book Banner */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-500/30 dark:border-amber-400/25 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-slate-950 via-slate-900 to-slate-850 border border-amber-500/40 flex items-center justify-center shadow-glow-volt shrink-0">
-                <Zap className="w-7 h-7 text-amber-400 fill-amber-400 filter drop-shadow-[0_0_10px_rgba(245,158,11,0.6)]" />
-              </div>
-              <div>
-                <h4 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                  {language === 'bn' ? 'বাসা বা অফিসে জরুরি ইলেকট্রিক সমস্যা?' : 'Need safe, certified electrical repairs right now?'}
-                </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 font-medium">
-                  {language === 'bn'
-                    ? '১০০% ব্যাকগ্রাউন্ড-যাচাইকৃত লোকাল ইলেকট্রিশিয়ান মাত্র ৩০-৪৫ মিনিটে আপনার দরজায়।'
-                    : '100% background-checked master electricians ready for dispatch in 30-45 minutes.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0 w-full sm:w-auto">
               <Link
                 to="/search"
-                className="flex-1 sm:flex-initial px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shadow-glow-volt transition-all"
+                className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
-                <span>{language === 'bn' ? 'ইলেক্ট্রিশিয়ান খুঁজুন' : 'Find Electricians Now'}</span>
-                <ArrowRight className="w-4 h-4 text-slate-950" />
+                <span>{language === 'bn' ? 'সকল সেবা খুঁজুন' : 'Find specialists'}</span>
+                <ArrowRight className="w-4 h-4 stroke-[1.5]" />
               </Link>
             </div>
           </div>

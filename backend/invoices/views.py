@@ -1,0 +1,356 @@
+import random
+import string
+from datetime import datetime
+from django.utils import timezone
+from django.db import transaction
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from voltfix.response import api_success, api_error
+from .models import Invoice, InvoiceStatus, Payment, PaymentStatus
+from .serializers import InvoiceSerializer, PaymentSerializer
+from bookings.models import Booking, BookingStatus, BookingStatusHistory
+from accounts.models import Notification
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def create_invoice(request, bookingId):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Only electricians can create invoices', code='FORBIDDEN', status_code=403)
+
+    booking = Booking.objects.select_for_update().filter(id=bookingId).first()
+    if not booking:
+        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    if booking.electrician_id != profile.id and getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Only the assigned electrician can create an invoice for this booking', code='FORBIDDEN', status_code=403)
+
+    data = request.data
+    labor_cost = float(data.get('laborCost', 0.0))
+    parts_cost = float(data.get('partsCost', 0.0))
+    tax = float(data.get('tax', 0.0))
+    platform_fee = round((labor_cost + parts_cost) * 0.10, 2)
+    total_amount = round(labor_cost + parts_cost + tax + platform_fee, 2)
+
+    invoice, created = Invoice.objects.update_or_create(
+        booking=booking,
+        defaults={
+            'electrician': profile,
+            'customer': booking.customer,
+            'laborCost': labor_cost,
+            'partsCost': parts_cost,
+            'tax': tax,
+            'platformFee': platform_fee,
+            'totalAmount': total_amount,
+            'items': data.get('items', []),
+            'notes': data.get('notes', ''),
+            'status': InvoiceStatus.ISSUED,
+        }
+    )
+
+    try:
+        Notification.objects.create(
+            user=booking.customer,
+            title='Invoice Issued',
+            message=f'Specialist {profile.user.name} issued an itemized invoice of ৳{total_amount:.2f} for booking #{booking.bookingNumber}.',
+            type='INVOICE',
+            entityId=str(booking.id),
+            entityType='BOOKING'
+        )
+    except Exception:
+        pass
+
+    return api_success(data=InvoiceSerializer(invoice).data, message='Invoice issued.', status_code=201 if created else 200)
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def invoice_booking_dispatch(request, bookingId):
+    if request.method == 'POST':
+        return create_invoice(request, bookingId)
+    return get_invoice_by_booking(request, bookingId)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_invoice_by_booking(request, bookingId):
+    invoice = Invoice.objects.filter(booking_id=bookingId).select_related('customer', 'electrician__user').first()
+    if not invoice:
+        return api_error('Invoice not found for this booking', code='NOT_FOUND', status_code=404)
+
+    profile = getattr(request.user, 'electricianProfile', None)
+    is_customer = invoice.customer_id == request.user.id
+    is_assigned = profile and invoice.electrician_id == profile.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_assigned or is_admin):
+        return api_error('You do not have permission to view this invoice', code='FORBIDDEN', status_code=403)
+
+    return api_success(data=InvoiceSerializer(invoice).data)
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def approve_invoice(request, id):
+    invoice = Invoice.objects.select_for_update().filter(id=id).first()
+    if not invoice:
+        return api_error('Invoice not found', code='NOT_FOUND', status_code=404)
+
+    is_customer = invoice.customer_id == request.user.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_admin):
+        return api_error('Only the customer or an administrator can approve this invoice', code='FORBIDDEN', status_code=403)
+
+    invoice.status = InvoiceStatus.APPROVED
+    invoice.approvedAt = timezone.now()
+    invoice.save()
+    return api_success(data=InvoiceSerializer(invoice).data, message='Invoice approved.')
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def process_payment(request):
+    data = request.data
+    booking_id = data.get('bookingId')
+    booking = Booking.objects.select_for_update().filter(id=booking_id).first()
+    if not booking:
+        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    is_customer = booking.customer_id == request.user.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_admin):
+        return api_error('You do not have permission to process payments for this booking', code='FORBIDDEN', status_code=403)
+
+    # Ensure electrician is linked if open request quote was accepted
+    if not booking.electrician and hasattr(booking, 'quotes'):
+        accepted_quote = booking.quotes.filter(status='ACCEPTED').first()
+        if accepted_quote and accepted_quote.electrician:
+            booking.electrician = accepted_quote.electrician
+            booking.save(update_fields=['electrician'])
+
+    invoice = getattr(booking, 'invoice', None)
+    
+    # Auto-generate invoice if missing (e.g. direct customer payment or instant COD)
+    if not invoice:
+        electrician = booking.electrician
+        base_labor = float(data.get('amount') or (electrician.hourlyRate if electrician else 200.0))
+        platform_fee = round(base_labor * 0.10, 2)
+        total_calc = round(base_labor + platform_fee, 2)
+        invoice = Invoice.objects.create(
+            booking=booking,
+            electrician=electrician,
+            customer=booking.customer,
+            laborCost=base_labor,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=platform_fee,
+            totalAmount=total_calc,
+            items=[{
+                'description': f"On-site service diagnostic & labor ({booking.problemDescription[:45]}...)",
+                'cost': base_labor
+            }],
+            notes="Auto-generated invoice during payment settlement.",
+            status=InvoiceStatus.PAID,
+            approvedAt=timezone.now()
+        )
+    else:
+        if not invoice.electrician and booking.electrician:
+            invoice.electrician = booking.electrician
+        invoice.status = InvoiceStatus.PAID
+        invoice.approvedAt = timezone.now()
+        invoice.save()
+
+    amount = float(data.get('amount', invoice.totalAmount))
+    raw_method = str(data.get('method', 'COD')).upper().strip()
+
+    # Friendly method names for receipts and notifications
+    method_labels = {
+        'BKASH': 'bKash (MFS)',
+        'NAGAD': 'Nagad (MFS)',
+        'ROCKET': 'Rocket (MFS)',
+        'MOBILE_BANKING': f"Mobile Banking ({data.get('provider', 'MFS')})",
+        'CARD': f"Card Payment ({data.get('cardBrand', 'Credit/Debit')})",
+        'COD': 'Cash on Delivery (Doorstep)',
+        'CASH': 'Cash on Delivery',
+        'ONLINE_SANDBOX': 'Online Sandbox',
+        'WALLET': 'Digital Wallet'
+    }
+    method_display = method_labels.get(raw_method, raw_method)
+
+    # Clean transaction ID
+    client_txn = data.get('transactionId') or data.get('trxId')
+    if client_txn and str(client_txn).strip():
+        txn_id = str(client_txn).strip().upper()
+    else:
+        rand_code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
+        prefix = raw_method[:4] if raw_method in ['BKASH', 'NAGAD', 'ROCKET', 'CARD', 'COD'] else 'PAY'
+        txn_id = f"TXN-{prefix}-{rand_code}"
+
+    metadata = {
+        'provider': data.get('provider') or ('bKash' if raw_method == 'BKASH' else ('Nagad' if raw_method == 'NAGAD' else ('Rocket' if raw_method == 'ROCKET' else raw_method))),
+        'accountNumber': data.get('accountNumber') or data.get('phone'),
+        'cardBrand': data.get('cardBrand'),
+        'cardLast4': data.get('cardLast4'),
+        'cardHolder': data.get('cardHolder'),
+        'notes': data.get('notes'),
+        'settledAt': timezone.now().isoformat(),
+        'methodDisplay': method_display,
+    }
+
+    payment = Payment.objects.create(
+        booking=booking,
+        invoice=invoice,
+        customer=request.user,
+        amount=amount,
+        currency='BDT',
+        method=raw_method,
+        status=PaymentStatus.COMPLETED,
+        transactionId=txn_id,
+        metadata=metadata
+    )
+
+    # Advance booking status to COMPLETED if not already COMPLETED or CANCELLED
+    original_status = booking.status
+    if booking.status not in [BookingStatus.COMPLETED, BookingStatus.CANCELLED]:
+        booking.status = BookingStatus.COMPLETED
+        booking.save()
+
+        BookingStatusHistory.objects.create(
+            booking=booking,
+            fromStatus=original_status,
+            toStatus=BookingStatus.COMPLETED,
+            changedBy=request.user,
+            reason=f'Service completed & paid ৳{amount:.2f} via {method_display}'
+        )
+
+    # In-app notifications
+    try:
+        Notification.objects.create(
+            user=booking.customer,
+            title='Payment Confirmed',
+            message=f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}). TrxID: {txn_id}.',
+            type='PAYMENT',
+            entityId=str(booking.id),
+            entityType='BOOKING'
+        )
+
+        if booking.electrician and booking.electrician.user:
+            Notification.objects.create(
+                user=booking.electrician.user,
+                title='Job Payment Received',
+                message=f'Payment of ৳{amount:.2f} received for job #{booking.bookingNumber} via {method_display}. TrxID: {txn_id}.',
+                type='PAYMENT',
+                entityId=str(booking.id),
+                entityType='BOOKING'
+            )
+    except Exception:
+        pass
+
+    return api_success(
+        data={
+            'payment': PaymentSerializer(payment).data,
+            'invoice': InvoiceSerializer(invoice).data,
+            'receipt': {
+                'transactionId': txn_id,
+                'bookingNumber': booking.bookingNumber,
+                'amount': amount,
+                'currency': 'BDT',
+                'method': raw_method,
+                'methodDisplay': method_display,
+                'status': 'PAID',
+                'paidAt': timezone.now().isoformat(),
+                'metadata': metadata
+            }
+        },
+        message=f'Payment of ৳{amount:.2f} processed successfully via {method_display}.',
+        status_code=201
+    )
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_earnings(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='FORBIDDEN', status_code=403)
+
+    from django.db.models import Sum, Count, Q
+    paid_invoices = Invoice.objects.filter(
+        Q(electrician=profile) | Q(booking__electrician=profile),
+        status=InvoiceStatus.PAID
+    ).distinct()
+
+    completed_payments = Payment.objects.filter(
+        booking__electrician=profile,
+        status=PaymentStatus.COMPLETED
+    ).distinct()
+
+    total_gross = paid_invoices.aggregate(sum=Sum('totalAmount'))['sum'] or 0.0
+    if not total_gross and completed_payments.exists():
+        total_gross = completed_payments.aggregate(sum=Sum('amount'))['sum'] or 0.0
+
+    total_labor = paid_invoices.aggregate(sum=Sum('laborCost'))['sum'] or 0.0
+    total_parts = paid_invoices.aggregate(sum=Sum('partsCost'))['sum'] or 0.0
+    total_platform_fees = paid_invoices.aggregate(sum=Sum('platformFee'))['sum'] or 0.0
+
+    if (total_labor + total_parts) > 0:
+        total_net = round(total_labor + total_parts, 2)
+    else:
+        total_net = round(total_gross * 0.90, 2)
+
+    total_payouts_count = max(paid_invoices.count(), completed_payments.count())
+
+    return api_success(data={
+        'totalNet': total_net,
+        'totalEarnings': total_gross,
+        'totalGross': total_gross,
+        'platformFee': round(total_platform_fees or (total_gross * 0.10), 2),
+        'availableBalance': total_net,
+        'completedPayouts': total_payouts_count,
+        'completedJobs': total_payouts_count,
+        'totalPayouts': total_payouts_count,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def acknowledge_payment(request, id):
+    payment = Payment.objects.select_for_update().select_related('booking', 'booking__electrician', 'booking__electrician__user', 'booking__customer').filter(id=id).first()
+    if not payment:
+        return api_error('Payment not found', code='NOT_FOUND', status_code=404)
+
+    booking = payment.booking
+    is_assigned_electrician = bool(booking.electrician and booking.electrician.user_id == request.user.id)
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_assigned_electrician or is_admin):
+        return api_error('Only the assigned service provider can acknowledge payment receipt', code='FORBIDDEN', status_code=403)
+
+    if payment.status != PaymentStatus.COMPLETED:
+        return api_error('Only completed payments can be acknowledged', code='INVALID_STATUS', status_code=400)
+
+    if payment.acknowledgedAt:
+        return api_success(data=PaymentSerializer(payment).data, message='Payment receipt already acknowledged.')
+
+    payment.acknowledgedAt = timezone.now()
+    payment.acknowledgedBy = request.user
+    payment.save()
+
+    BookingStatusHistory.objects.create(
+        booking=booking,
+        fromStatus=booking.status,
+        toStatus=booking.status,
+        changedBy=request.user,
+        reason=f'Payment of ৳{payment.amount:.2f} acknowledged by {request.user.name}'
+    )
+
+    try:
+        Notification.objects.create(
+            user=booking.customer,
+            title='Payment Acknowledged',
+            message=f'{request.user.name} acknowledged receipt of your ৳{payment.amount:.2f} payment for booking #{booking.bookingNumber}.',
+            type='PAYMENT',
+            entityId=str(booking.id),
+            entityType='BOOKING'
+        )
+    except Exception:
+        pass
+
+    return api_success(data=PaymentSerializer(payment).data, message='Payment receipt acknowledged.')

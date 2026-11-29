@@ -1,129 +1,197 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { Zap, ShieldCheck, Wrench, User, AlertTriangle, ArrowRight, UserPlus } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
+import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
+import { AuthServiceMissionAnimation } from '../components/common/AuthServiceMissionAnimation';
+import {
+  Zap,
+  User,
+  AlertTriangle,
+  ArrowRight,
+  Wrench,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+} from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
+  const { language } = useLanguage();
+  const isBn = language === 'bn';
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const redirectTarget = searchParams.get('redirect') || (location.state as any)?.from || '/';
 
+  const [loginRole, setLoginRole] = useState<'CUSTOMER' | 'ELECTRICIAN'>('CUSTOMER');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [nidNumber, setNidNumber] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const registerHref = `/register${searchParams.get('redirect') ? `?redirect=${encodeURIComponent(searchParams.get('redirect')!)}` : ''}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      await login({ email, password });
-      navigate('/');
+      const loggedUser = await login({
+        email,
+        password,
+        ...(loginRole === 'ELECTRICIAN' || nidNumber.trim() ? { nidNumber: nidNumber.trim() } : {}),
+      });
+      if (loggedUser?.role === 'CUSTOMER') {
+        navigate(redirectTarget !== '/' ? redirectTarget : '/dashboard', { replace: true, state: location.state });
+      } else if (loggedUser?.role === 'ELECTRICIAN') {
+        navigate(redirectTarget !== '/' ? redirectTarget : '/electrician/dashboard', { replace: true, state: location.state });
+      } else if (loggedUser?.role === 'ADMIN') {
+        navigate(redirectTarget !== '/' ? redirectTarget : '/admin', { replace: true, state: location.state });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Invalid email or password.');
+      const errCode = err.response?.data?.error?.code;
+      if (errCode === 'NID_REQUIRED') {
+        setLoginRole('ELECTRICIAN');
+      }
+      setError(
+        err.response?.data?.error?.message ||
+        (isBn ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।' : 'Invalid email or password.')
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickLogin = async (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setLoading(true);
+  const handleSelectRole = (
+    roleType: 'CUSTOMER' | 'ELECTRICIAN',
+    roleEmail: string,
+    rolePass: string,
+    roleNid = ''
+  ) => {
+    setLoginRole(roleType);
+    setEmail(roleEmail);
+    setPassword(rolePass);
+    setNidNumber(roleNid);
     setError(null);
-    try {
-      await login({ email: demoEmail, password: demoPass });
-      navigate('/');
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Login failed.');
-    } finally {
-      setLoading(false);
-    }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080C14] text-slate-900 dark:text-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden transition-colors bg-grid-pattern">
-      {/* Background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-amber-500/10 rounded-full blur-[130px] pointer-events-none" />
+    <div className="min-h-screen bg-white dark:bg-[#090D16] text-slate-900 dark:text-slate-100 grid grid-cols-1 lg:grid-cols-12 transition-colors">
+      {/* Left Brand Panel (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-5 bg-slate-900 dark:bg-[#0E1525] text-slate-50 p-10 xl:p-14 flex-col justify-between border-r border-slate-800/80 relative overflow-hidden">
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 0% 0%, rgba(245, 158, 11, 0.12), transparent 55%), radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.08), transparent 50%)',
+          }}
+        />
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10 text-center">
-        <Link to="/" className="inline-flex items-center gap-2.5 mb-4 group">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-950 via-slate-900 to-slate-800 border border-amber-500/40 flex items-center justify-center shadow-glow-volt group-hover:border-amber-400 group-hover:scale-105 transition-all">
-            <Zap className="w-6 h-6 text-amber-400 fill-amber-400 filter drop-shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
-          </div>
-          <span className="text-2xl font-extrabold font-heading text-slate-900 dark:text-white">
-            Volt<span className="text-amber-500 dark:text-amber-400">Fix</span>
-          </span>
-        </Link>
-        <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Sign in to your account</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Select a role or enter your credentials below</p>
-      </div>
+        <div className="relative z-10">
+          <Link to="/" className="inline-flex items-center gap-2.5 group">
+            <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center transition-transform group-hover:scale-105">
+              <Zap className="w-5 h-5 fill-current" />
+            </div>
+            <span className="text-xl font-bold font-heading tracking-tight text-white">
+              Volt<span className="text-amber-400">Fix</span>
+            </span>
+          </Link>
+        </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10 px-4 sm:px-0">
-        <div className="rounded-3xl glass-panel p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl space-y-6">
-          {/* Segmented Auth Mode Switcher (Sign In vs Sign Up) */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <button
-              type="button"
-              className="py-2.5 rounded-xl text-xs font-extrabold bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm border border-slate-200/60 dark:border-white/10 flex items-center justify-center gap-1.5 cursor-default"
-            >
-              <User className="w-4 h-4 text-volt-500" />
-              <span>Sign In</span>
-            </button>
-            <Link
-              to="/register"
-              className="py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <UserPlus className="w-4 h-4 text-cyan-400" />
-              <span>Sign Up</span>
+        <div className="relative z-10 flex-1 flex items-center justify-center py-8">
+          <AuthServiceMissionAnimation />
+        </div>
+
+        <div className="relative z-10 pt-8 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+          <span>{isBn ? '২৪/৭ জরুরি সহায়তা' : '24/7 Emergency Support'}</span>
+          <span className="font-medium text-slate-300">{isBn ? '+৮৮০ ১৭০০-৮৬৫-৮৩৪' : '+880 1700-865-834'}</span>
+        </div>
+      </aside>
+
+      {/* Right Auth Form Panel */}
+      <main className="lg:col-span-7 flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 bg-slate-50/50 dark:bg-[#090D16]">
+        <div className="w-full max-w-md mx-auto bg-white dark:bg-[#0E1525] p-6 sm:p-9 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-sm">
+          {/* Mobile Brand Header */}
+          <div className="lg:hidden mb-6 flex items-center justify-between">
+            <Link to="/" className="inline-flex items-center gap-2">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center">
+                <Zap className="w-5 h-5 fill-current" />
+              </div>
+              <span className="text-xl font-bold font-heading text-slate-950 dark:text-white">
+                Volt<span className="text-amber-500">Fix</span>
+              </span>
             </Link>
+            <LanguageSwitcher />
           </div>
-          {/* Quick 1-Click Role Login Bar */}
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2.5 text-center">
-              1-Click Demo Logins
+
+          {/* Mode Tabs + Desktop Language Switcher */}
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 mb-6">
+            <div className="flex items-center gap-6">
+              <span className="pb-3 text-sm font-bold text-slate-950 dark:text-white border-b-2 border-amber-500 -mb-px">
+                {isBn ? 'সাইন ইন' : 'Sign in'}
+              </span>
+              <Link
+                to={registerHref}
+                className="pb-3 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+              >
+                {isBn ? 'নতুন অ্যাকাউন্ট' : 'Create account'}
+              </Link>
+            </div>
+            <div className="hidden lg:block pb-2">
+              <LanguageSwitcher />
+            </div>
+          </div>
+
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold font-heading text-slate-950 dark:text-white tracking-tight">
+              {isBn ? 'স্বাগতম' : 'Welcome back'}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              {isBn ? 'আপনার তথ্য দিন অথবা নিচের ডেমো অ্যাকাউন্ট বেছে নিন।' : 'Enter your credentials or pick a demo role below.'}
             </p>
-            <div className="grid grid-cols-3 gap-2">
+          </div>
+
+          {/* Quick Demo Role Fill */}
+          <div className="mb-6">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
+              {isBn ? 'দ্রুত ডেমো অ্যাকাউন্ট পূরণ করুন' : 'Quick fill demo account'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleQuickLogin('arif.chowdhury@gmail.com', 'Customer@123')}
-                className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-left transition-all group"
+                onClick={() => handleSelectRole('CUSTOMER', 'arif.chowdhury@gmail.com', 'Customer@123')}
+                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'CUSTOMER' && email === 'arif.chowdhury@gmail.com'
+                  ? 'bg-emerald-500 border-emerald-500 text-white shadow-emerald-500/20'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-100'
+                  }`}
               >
-                <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-1" />
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">Customer</span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate block">Arif C.</span>
+                <User className={`w-4 h-4 shrink-0 ${loginRole === 'CUSTOMER' && email === 'arif.chowdhury@gmail.com' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                <span>{isBn ? 'গ্রাহক' : 'Customer'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickLogin('tariqul.electric@gmail.com', 'Electrician@123')}
-                className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-left transition-all group"
+                onClick={() => handleSelectRole('ELECTRICIAN', 'tariqul.electric@gmail.com', 'Electrician@123', '1990261234567')}
+                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'ELECTRICIAN'
+                  ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-amber-500/20'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-100'
+                  }`}
               >
-                <Wrench className="w-4 h-4 text-volt-600 dark:text-volt-400 mb-1" />
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">Electrician</span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate block">Tariqul I.</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin@voltfix.com', 'Admin@12345')}
-                className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-left transition-all group"
-              >
-                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 mb-1" />
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">Admin</span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate block">Abu Bakar Rakib</span>
+                <Wrench className={`w-4 h-4 shrink-0 ${loginRole === 'ELECTRICIAN' ? 'text-slate-950' : 'text-amber-600 dark:text-amber-400'}`} />
+                <span>{isBn ? 'সার্ভিস প্রোভাইডার' : 'Service Provider'}</span>
               </button>
             </div>
           </div>
 
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-            <span className="flex-shrink mx-3 text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Or with email</span>
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-          </div>
-
           {error && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -131,59 +199,95 @@ export const LoginPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                Email Address
+              <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                {isBn ? 'ইমেইল ঠিকানা' : 'Email address'}
               </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-volt-500"
-              />
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full h-11 pl-10 pr-3.5 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                />
+              </div>
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Password
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  {isBn ? 'পাসওয়ার্ড' : 'Password'}
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-semibold text-volt-600 dark:text-volt-400 hover:text-volt-500"
+                  className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:underline"
                 >
-                  Forgot?
+                  {isBn ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot password?'}
                 </Link>
               </div>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500"
-              />
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-11 pl-10 pr-10 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
+
+            {loginRole === 'ELECTRICIAN' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                  {isBn ? 'এনআইডি নম্বর' : 'NID number'} <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <ShieldCheck className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    value={nidNumber}
+                    onChange={(e) => setNidNumber(e.target.value)}
+                    placeholder={isBn ? 'আপনার নিবন্ধিত এনআইডি নম্বর দিন' : 'Enter your registered NID number'}
+                    className="w-full h-11 pl-10 pr-3.5 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                  />
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-glow-volt transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full h-11 mt-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-60"
             >
-              {loading ? 'Authenticating...' : 'Sign In'}
-              <ArrowRight className="w-4 h-4 text-slate-950" />
+              <span>{loading ? (isBn ? 'সাইন ইন হচ্ছে...' : 'Signing in...') : isBn ? 'সাইন ইন করুন' : 'Sign in'}</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-            Don't have an account yet?{' '}
-            <Link to="/register" className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-500">
-              Create account
+          <p className="mt-6 text-center text-xs text-slate-600 dark:text-slate-400">
+            {isBn ? 'ভোল্টফিক্সে নতুন? ' : 'New to VoltFix? '}
+            <Link
+              to={registerHref}
+              className="font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:underline"
+            >
+              {isBn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create an account'}
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

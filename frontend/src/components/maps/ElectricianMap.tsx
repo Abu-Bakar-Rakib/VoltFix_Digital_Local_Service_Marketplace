@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { ElectricianProfile } from '../../types';
 import { Star, ShieldCheck, Zap, Maximize2, Minimize2, Navigation, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { UserAvatar } from '../common/UserAvatar';
 
 // Fix Leaflet standard marker icon paths in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -75,9 +76,10 @@ const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
 // Controller to smoothly pan map when center changes
 const MapController: React.FC<{ center: [number, number] }> = ({ center }) => {
   const map = useMap();
+  const [lat, lng] = center;
   useEffect(() => {
-    map.flyTo(center, 13, { duration: 0.8 });
-  }, [center, map]);
+    map.flyTo([lat, lng], 13, { duration: 0.8 });
+  }, [lat, lng, map]);
   return null;
 };
 
@@ -246,9 +248,11 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
       <MapContainer
         center={center}
         zoom={13}
+        zoomControl={false}
         scrollWheelZoom={true}
         className="w-full flex-1 z-10"
       >
+        <ZoomControl position="bottomright" />
         <MapResizer isFullscreen={isFullscreen} />
         <MapController center={center} />
         <MapClickHandler onClick={onLocationChange} />
@@ -330,10 +334,10 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
             <Popup className="voltfix-popup" autoPan={false}>
               <div className="w-64 p-1 text-slate-900">
                 <div className="flex items-center gap-2.5 mb-2">
-                  <img
-                    src={elec.user?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${elec.user?.name}`}
-                    alt={elec.user?.name}
-                    className="w-11 h-11 rounded-xl border border-slate-200 object-cover"
+                  <UserAvatar
+                    name={elec.user?.name}
+                    avatarUrl={elec.user?.avatarUrl}
+                    className="w-11 h-11 rounded-xl border border-slate-200 shrink-0"
                   />
                   <div>
                     <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1">

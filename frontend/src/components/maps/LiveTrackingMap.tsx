@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, useMap } from 'react-leaflet';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { MapContainer, TileLayer, Marker, Polyline, useMap, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Navigation, Phone, MessageSquare, Play, Pause, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { BookingStatus } from '../../types';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface LiveTrackingMapProps {
   electricianLocation: [number, number];
@@ -11,6 +13,9 @@ interface LiveTrackingMapProps {
   electricianName: string;
   electricianPhone?: string;
   electricianAvatar?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAvatar?: string;
   customerAddress: string;
   bookingStatus: BookingStatus;
   isEmergency?: boolean;
@@ -26,28 +31,32 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.max(0.2, R * c * 1.25); // 1.25 road curvature multiplier
 }
 
-// Map bounds adjuster
+// Map bounds adjuster (only re-fits when endpoint coordinates change)
 const BoundsAdjuster: React.FC<{ p1: [number, number]; p2: [number, number] }> = ({ p1, p2 }) => {
   const map = useMap();
+  const [lat1, lng1] = p1;
+  const [lat2, lng2] = p2;
   useEffect(() => {
     try {
-      const bounds = L.latLngBounds([p1, p2]);
+      const bounds = L.latLngBounds([
+        [lat1, lng1],
+        [lat2, lng2],
+      ]);
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
     } catch {
       // ignore
     }
-  }, [map, p1[0], p1[1], p2[0], p2[1]]);
+  }, [map, lat1, lng1, lat2, lng2]);
   return null;
 };
 
-// Create custom icons
 const createElectricianMotorbikeIcon = (avatarUrl?: string) => {
   return L.divIcon({
     className: 'custom-pro-tracking-icon',
@@ -73,11 +82,10 @@ const createElectricianMotorbikeIcon = (avatarUrl?: string) => {
           align-items: center;
           justify-content: center;
         ">
-          ${
-            avatarUrl
-              ? `<img src="${avatarUrl}" style="width: 100%; height: 100%; object-fit: cover;" />`
-              : `<span style="font-size: 20px;">🛵</span>`
-          }
+          ${avatarUrl
+        ? `<img src="${avatarUrl}" style="width: 100%; height: 100%; object-fit: cover;" />`
+        : `<span style="font-size: 20px;">🛵</span>`
+      }
         </div>
         <div style="
           position: absolute;
@@ -133,21 +141,51 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   electricianLocation,
   customerLocation,
   electricianName,
-  electricianPhone = '+8801700112233',
+  electricianPhone,
   electricianAvatar,
+  customerName,
+  customerPhone,
+  customerAvatar,
   customerAddress,
   bookingStatus,
   isEmergency = false,
   onOpenChat,
   className = '',
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
+  const { isElectrician } = useAuth();
 
-  // Progress along the route from 0 (start) to 1 (arrived)
-  const initialProgress = bookingStatus === 'IN_PROGRESS' || bookingStatus === 'COMPLETED' ? 1 : 0.15;
+  const initialProgress =
+    bookingStatus === 'IN_PROGRESS' || bookingStatus === 'COMPLETED'
+      ? 1
+      : bookingStatus === 'ON_THE_WAY'
+        ? 0.15
+        : 0;
+
   const [progress, setProgress] = useState<number>(initialProgress);
   const [isSimulating, setIsSimulating] = useState<boolean>(bookingStatus === 'ON_THE_WAY');
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Keep simulation & progress synced when bookingStatus updates live
+  useEffect(() => {
+    if (bookingStatus === 'IN_PROGRESS' || bookingStatus === 'COMPLETED') {
+      setProgress(1);
+      setIsSimulating(false);
+    } else if (bookingStatus === 'ON_THE_WAY') {
+      setProgress((prev) => (prev >= 0.98 ? 0.15 : prev));
+      setIsSimulating(true);
+    } else {
+      setProgress(0);
+      setIsSimulating(false);
+    }
+  }, [bookingStatus]);
+
+  const motorbikeIcon = useMemo(
+    () => createElectricianMotorbikeIcon(electricianAvatar),
+    [electricianAvatar]
+  );
+  const homeIcon = useMemo(() => createHomeIcon(), []);
 
   const totalDistanceKm = calculateDistanceKm(
     electricianLocation[0],
@@ -174,7 +212,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       timerRef.current = setInterval(() => {
         setProgress((prev) => {
           if (prev >= 0.98) {
-            clearInterval(timerRef.current);
+            if (timerRef.current) clearInterval(timerRef.current);
             setIsSimulating(false);
             return 1.0;
           }
@@ -203,36 +241,54 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
     setIsSimulating(true);
   };
 
+  // Display counterpart identity in header based on who is viewing
+  const headerName = isElectrician ? customerName || (isBn ? 'গ্রাহক' : 'Customer') : electricianName;
+  const headerAvatar = isElectrician ? customerAvatar : electricianAvatar;
+
+  const getHeaderStatusText = () => {
+    if (isElectrician) {
+      if (bookingStatus === 'COMPLETED') return isBn ? 'কাজ সম্পন্ন হয়েছে' : 'Job completed';
+      if (bookingStatus === 'IN_PROGRESS') return isBn ? 'গ্রাহকের লোকেশনে কাজ চলছে' : 'Working at customer site';
+      if (hasArrived) return isBn ? 'গ্রাহকের লোকেশনে পৌঁছেছেন' : 'Arrived at customer location';
+      if (bookingStatus === 'ON_THE_WAY') return isBn ? 'গ্রাহকের ঠিকানায় যাচ্ছেন' : 'En route to customer';
+      return isBn ? 'যাত্রা শুরুর অপেক্ষায়' : 'Ready for dispatch';
+    }
+    if (bookingStatus === 'IN_PROGRESS' || bookingStatus === 'COMPLETED') return t('technicianWorking');
+    if (hasArrived) return t('technicianArrived');
+    return t('technicianEnRoute');
+  };
+
+  const safeCustomerPhone =
+    customerPhone && !customerPhone.startsWith('[Protected') ? customerPhone : undefined;
+  const safeElectricianPhone =
+    electricianPhone && !electricianPhone.startsWith('[Protected') ? electricianPhone : undefined;
+
   return (
     <div className={`rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl flex flex-col ${className}`}>
       {/* Top Status Header */}
       <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
         <div className="flex items-center gap-3">
           <div className="relative">
-            <img
-              src={electricianAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${electricianName}`}
-              alt={electricianName}
-              className="w-12 h-12 rounded-2xl object-cover border-2 border-volt-500 shadow-md"
+            <UserAvatar
+              name={headerName}
+              avatarUrl={headerAvatar}
+              className="w-12 h-12 rounded-2xl border-2 border-volt-500 shadow-md"
             />
             <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />
           </div>
 
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{electricianName}</h3>
-              <ShieldCheck className="w-4 h-4 text-blue-500" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{headerName}</h3>
+              {!isElectrician && <ShieldCheck className="w-4 h-4 text-blue-500" />}
               {isEmergency && (
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-[10px] font-extrabold animate-pulse">
-                  EMERGENCY
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-[10px] font-extrabold">
+                  {isBn ? 'জরুরি' : 'EMERGENCY'}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {bookingStatus === 'IN_PROGRESS'
-                ? t('technicianWorking')
-                : hasArrived
-                ? t('technicianArrived')
-                : t('technicianEnRoute')}
+              {getHeaderStatusText()}
             </p>
           </div>
         </div>
@@ -241,18 +297,22 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         <div className="flex items-center gap-2 sm:self-center w-full sm:w-auto justify-between sm:justify-end">
           <div className="text-left sm:text-right px-3 py-1.5 rounded-xl bg-volt-500/10 border border-volt-500/30">
             <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">
-              {hasArrived ? 'Status' : 'Est. Arrival'}
+              {hasArrived ? (isBn ? 'অবস্থা' : 'Status') : isBn ? 'সম্ভাব্য সময়' : 'Est. Arrival'}
             </span>
-            <span className="text-sm font-extrabold text-volt-600 dark:text-volt-400">
+            <span className="text-sm font-extrabold text-volt-600 dark:text-volt-400 tabular-nums">
               {hasArrived
-                ? 'Arrived On Site'
+                ? isBn
+                  ? 'সাইটে পৌঁছেছেন'
+                  : 'Arrived On Site'
                 : t('etaMinutes', { mins: remainingMinutes.toString() })}
             </span>
           </div>
 
           <div className="text-left sm:text-right px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Distance</span>
-            <span className="text-sm font-bold text-slate-900 dark:text-white">
+            <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">
+              {isBn ? 'দূরত্ব' : 'Distance'}
+            </span>
+            <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
               {hasArrived ? '0.0 km' : `${remainingDistance.toFixed(1)} km`}
             </span>
           </div>
@@ -264,9 +324,11 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         <MapContainer
           center={currentProLat && currentProLng ? [currentProLat, currentProLng] : customerLocation}
           zoom={14}
+          zoomControl={false}
           scrollWheelZoom={false}
           className="w-full h-full z-10"
         >
+          <ZoomControl position="topright" />
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -289,28 +351,29 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
           />
 
           {/* Customer House Marker */}
-          <Marker position={customerLocation} icon={createHomeIcon()} />
+          <Marker position={customerLocation} icon={homeIcon} />
 
           {/* Moving Electrician Motorbike Marker */}
           <Marker
             position={[currentProLat, currentProLng]}
-            icon={createElectricianMotorbikeIcon(electricianAvatar)}
+            icon={motorbikeIcon}
           />
         </MapContainer>
 
-        {/* Live Simulation Floating Controls */}
-        <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none gap-2">
+        {/* Live Simulation Floating Controls (above Leaflet attribution) */}
+        <div className="absolute bottom-7 left-3 right-3 z-[450] flex items-center justify-between pointer-events-none gap-2">
           <div className="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 shadow-md pointer-events-auto">
             <Navigation className="w-3.5 h-3.5 text-volt-500 animate-spin" style={{ animationDuration: '4s' }} />
             <span>{t('travelMode')}</span>
             <span className="text-slate-400 dark:text-slate-500">•</span>
-            <span className="text-emerald-500 font-bold">GPS Active</span>
+            <span className="text-emerald-500 font-bold">{isBn ? 'জিপিএস সক্রিয়' : 'GPS Active'}</span>
           </div>
 
           <div className="flex items-center gap-1.5 pointer-events-auto">
             <button
+              type="button"
               onClick={toggleSimulation}
-              className="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 shadow-md transition-all"
+              className="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
             >
               {isSimulating ? (
                 <>
@@ -327,9 +390,10 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
 
             {hasArrived && (
               <button
+                type="button"
                 onClick={handleReset}
                 title="Re-run movement simulation"
-                className="p-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-volt-500 shadow-md"
+                className="p-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-volt-500 shadow-md cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -341,14 +405,14 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       {/* Action Bar Footer */}
       <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
           <span className="truncate max-w-[220px] sm:max-w-xs">{customerAddress}</span>
         </div>
 
         <div className="flex items-center gap-2">
-          {electricianPhone && (
+          {!isElectrician && safeElectricianPhone && (
             <a
-              href={`tel:${electricianPhone}`}
+              href={`tel:${safeElectricianPhone}`}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"
             >
               <Phone className="w-3.5 h-3.5" />
@@ -356,13 +420,24 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             </a>
           )}
 
+          {isElectrician && safeCustomerPhone && (
+            <a
+              href={`tel:${safeCustomerPhone}`}
+              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>{isBn ? 'গ্রাহককে কল করুন' : 'Call Customer'}</span>
+            </a>
+          )}
+
           {onOpenChat && (
             <button
+              type="button"
               onClick={onOpenChat}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold flex items-center gap-1.5 transition-all border border-slate-300 dark:border-slate-700"
+              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold flex items-center gap-1.5 transition-all border border-slate-300 dark:border-slate-700 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5 text-volt-500" />
-              <span>Chat</span>
+              <span>{isBn ? 'চ্যাট' : 'Chat'}</span>
             </button>
           )}
         </div>

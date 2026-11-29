@@ -1,0 +1,82 @@
+from rest_framework import serializers
+from accounts.serializers import UserSerializer
+from electricians.serializers import ElectricianProfileSerializer, ServiceSerializer, CategorySerializer
+from .models import Booking, BookingPhoto, BookingStatusHistory, Quote
+
+class BookingPhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BookingPhoto
+        fields = '__all__'
+
+class BookingStatusHistorySerializer(serializers.ModelSerializer):
+    changedByName = serializers.CharField(source='changedBy.name', read_only=True)
+
+    class Meta:
+        model = BookingStatusHistory
+        fields = ['id', 'booking_id', 'fromStatus', 'toStatus', 'changedBy_id', 'changedByName', 'reason', 'metadata', 'createdAt']
+
+class QuoteSerializer(serializers.ModelSerializer):
+    electrician = ElectricianProfileSerializer(read_only=True)
+    electricianId = serializers.UUIDField(source='electrician_id', write_only=True, required=False)
+
+    class Meta:
+        model = Quote
+        fields = [
+            'id', 'booking_id', 'electricianId', 'electrician', 'estimatedPrice',
+            'laborCost', 'partsCost', 'estimatedDurationMin', 'note', 'status',
+            'createdAt', 'updatedAt'
+        ]
+        read_only_fields = ['id', 'booking_id', 'createdAt', 'updatedAt']
+
+class BookingSerializer(serializers.ModelSerializer):
+    customer = UserSerializer(read_only=True)
+    electrician = ElectricianProfileSerializer(read_only=True)
+    service = ServiceSerializer(read_only=True)
+    category = CategorySerializer(read_only=True)
+    photos = BookingPhotoSerializer(many=True, read_only=True)
+    quotes = QuoteSerializer(many=True, read_only=True)
+    statusHistory = BookingStatusHistorySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Booking
+        fields = [
+            'id', 'bookingNumber', 'customerId', 'customer', 'electricianId', 'electrician',
+            'serviceId', 'service', 'categoryId', 'category', 'status', 'type',
+            'isEmergency', 'problemDescription', 'scheduledAt', 'estimatedDurationMin',
+            'addressStreet', 'addressCity', 'addressZip', 'addressLat', 'addressLng',
+            'customerPhone', 'electricianPhone', 'cancellationReason', 'cancelledBy_id',
+            'photos', 'quotes', 'statusHistory', 'createdAt', 'updatedAt'
+        ]
+        read_only_fields = ['id', 'bookingNumber', 'createdAt', 'updatedAt']
+
+    customerId = serializers.UUIDField(source='customer_id', read_only=True)
+    electricianId = serializers.UUIDField(source='electrician_id', read_only=True)
+    serviceId = serializers.UUIDField(source='service_id', read_only=True)
+    categoryId = serializers.UUIDField(source='category_id', read_only=True)
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+
+        # Conditional Privacy Masking
+        # If booking is PENDING and user is not admin, customer or assigned electrician:
+        is_owner = user and (user.id == instance.customer_id or (instance.electrician and user.id == instance.electrician.user_id))
+        is_admin = user and user.role == 'ADMIN'
+
+        if instance.status == 'PENDING' and not (is_owner or is_admin):
+            ret['addressStreet'] = '[Protected: Confirmed Bookings Only]'
+            ret['customerPhone'] = '[Protected]'
+            if ret.get('customer'):
+                ret['customer']['phone'] = '[Protected]'
+
+        if hasattr(instance, 'invoice') and instance.invoice:
+            from invoices.serializers import InvoiceSerializer
+            ret['invoice'] = InvoiceSerializer(instance.invoice).data
+        else:
+            ret['invoice'] = None
+
+        from invoices.serializers import PaymentSerializer
+        ret['payments'] = PaymentSerializer(instance.payments.all(), many=True).data
+
+        return ret

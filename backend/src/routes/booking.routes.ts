@@ -15,7 +15,7 @@ const router = Router();
 // Customer creates direct booking
 router.post(
   '/direct',
-  optionalAuth,
+  authenticate,
   validateRequest(createDirectBookingSchema),
   (req, res, next) => {
     bookingController.createDirectBooking(req, res, next);
@@ -25,7 +25,7 @@ router.post(
 // Customer creates open request
 router.post(
   '/open-request',
-  optionalAuth,
+  authenticate,
   validateRequest(createOpenRequestSchema),
   (req, res, next) => {
     bookingController.createOpenRequest(req, res, next);

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { bookingService } from '../services/booking.service';
+import { invoiceService } from '../services/invoice.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Booking, BookingStatus } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { useChat } from '../contexts/ChatContext';
 import { ChatDrawer } from '../components/chat/ChatDrawer';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { ReviewModal } from '../components/review/ReviewModal';
@@ -31,6 +33,7 @@ import {
   Home,
   ArrowLeft,
   ChevronRight,
+  Banknote,
 } from 'lucide-react';
 
 const STATUS_STEPS: BookingStatus[] = ['PENDING', 'ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED'];
@@ -39,18 +42,23 @@ export const BookingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const { user, isCustomer, isElectrician } = useAuth();
-  const { t } = useLanguage();
+  const { unreadByBooking } = useChat();
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
   const navigate = useNavigate();
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [chatOpen, setChatOpen] = useState<boolean>(false);
+  const [chatOpen, setChatOpen] = useState<boolean>(
+    searchParams.get('chat') === 'true'
+  );
   const [invoiceModalOpen, setInvoiceModalOpen] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
   const [dispatchModalOpen, setDispatchModalOpen] = useState<boolean>(
     searchParams.get('showDispatch') === 'true'
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  const [acknowledgingPayment, setAcknowledgingPayment] = useState<boolean>(false);
 
   const fetchBooking = () => {
     if (id) {
@@ -64,6 +72,12 @@ export const BookingDetailPage: React.FC = () => {
 
   useEffect(() => {
     fetchBooking();
+    const timer = setInterval(() => {
+      if (id) {
+        bookingService.getBookingById(id).then(setBooking).catch(() => {});
+      }
+    }, 10000);
+    return () => clearInterval(timer);
   }, [id]);
 
   if (loading) {
@@ -80,7 +94,7 @@ export const BookingDetailPage: React.FC = () => {
         <h2 className="text-xl font-bold mb-2">Booking Not Found</h2>
         <button
           onClick={() => navigate('/dashboard')}
-          className="px-4 py-2 rounded-xl bg-volt-600 text-white font-bold text-xs hover:bg-volt-500 shadow-glow-volt transition-all"
+          className="btn-primary"
         >
           Return to Dashboard
         </button>
@@ -91,10 +105,30 @@ export const BookingDetailPage: React.FC = () => {
   const currentStepIdx = STATUS_STEPS.indexOf(booking.status);
   const isCompleted = booking.status === 'COMPLETED';
   const isCancelled = booking.status === 'CANCELLED';
+  const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
 
   const counterpartName = isCustomer
-    ? booking.electrician?.user?.name || 'Assigned Electrician'
+    ? booking.electrician?.user?.name || 'Assigned Specialist'
     : booking.customer?.name || 'Customer';
+
+  const getStatusLabel = (s: string) => {
+    switch (s) {
+      case 'PENDING':
+        return t('statusPending');
+      case 'ACCEPTED':
+        return t('statusAccepted');
+      case 'ON_THE_WAY':
+        return t('statusOnTheWay');
+      case 'IN_PROGRESS':
+        return t('statusInProgress');
+      case 'COMPLETED':
+        return t('statusCompleted');
+      case 'CANCELLED':
+        return t('statusCancelled');
+      default:
+        return s.replace(/_/g, ' ');
+    }
+  };
 
   // Handle status update
   const handleUpdateStatus = async (toStatus: string, reason?: string) => {
@@ -115,6 +149,19 @@ export const BookingDetailPage: React.FC = () => {
       fetchBooking();
     } catch (err: any) {
       setActionError(err.response?.data?.error?.message || 'Failed to cancel booking.');
+    }
+  };
+
+  const handleAcknowledgePayment = async (paymentId: string) => {
+    setAcknowledgingPayment(true);
+    setActionError(null);
+    try {
+      await invoiceService.acknowledgePayment(paymentId);
+      fetchBooking();
+    } catch (err: any) {
+      setActionError(err.response?.data?.error?.message || 'Failed to acknowledge payment.');
+    } finally {
+      setAcknowledgingPayment(false);
     }
   };
 
@@ -171,7 +218,7 @@ export const BookingDetailPage: React.FC = () => {
               </h1>
               <StatusBadge status={booking.status} />
               {booking.isEmergency && (
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-extrabold animate-pulse">
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
                   EMERGENCY
                 </span>
               )}
@@ -183,20 +230,27 @@ export const BookingDetailPage: React.FC = () => {
 
           {/* Quick Header Actions */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setDispatchModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-2 transition-all shadow-sm"
-            >
-              <Smartphone className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
-              <span>{t('viewAlertsBtn')}</span>
-            </button>
+            {!isCompleted && !isCancelled && (
+              <button
+                onClick={() => setDispatchModalOpen(true)}
+                className="px-4 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-2 transition-all shadow-sm"
+              >
+                <Smartphone className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+                <span>{t('viewAlertsBtn')}</span>
+              </button>
+            )}
 
             <button
               onClick={() => setChatOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-volt-500 text-slate-900 dark:text-white font-bold text-xs flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all shadow-sm"
+              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-volt-500 text-slate-900 dark:text-white font-bold text-xs flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all shadow-sm relative cursor-pointer"
             >
-              <MessageSquare className="w-4 h-4 text-volt-500 dark:text-volt-400" />
+              <MessageSquare className="w-4 h-4 text-blue-500" />
               <span>Chat</span>
+              {(booking && unreadByBooking[booking.id] || 0) > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
+                  {unreadByBooking[booking.id]}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -212,7 +266,7 @@ export const BookingDetailPage: React.FC = () => {
         {!isCancelled ? (
           <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm dark:shadow-none">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-6">
-              Live Job Progress Tracker
+              {t('jobTrackerTitle')}
             </h3>
             <div className="flex items-center justify-between min-w-[500px]">
               {STATUS_STEPS.map((stepName, idx) => {
@@ -223,34 +277,31 @@ export const BookingDetailPage: React.FC = () => {
                   <React.Fragment key={stepName}>
                     <div className="flex flex-col items-center">
                       <div
-                        className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold transition-all ${
-                          isCurrent
-                            ? 'bg-volt-600 text-white ring-4 ring-volt-500/20 shadow-glow-volt scale-110'
-                            : isPassed
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${isCurrent
+                          ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-500/30 font-bold'
+                          : isPassed
                             ? 'bg-emerald-500 text-white'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700'
-                        }`}
+                          }`}
                       >
-                        {isPassed ? <Check className="w-4 h-4 stroke-[3]" /> : idx + 1}
+                        {isPassed ? <Check className="w-4 h-4 stroke-[2.5]" /> : idx + 1}
                       </div>
                       <span
-                        className={`text-[11px] font-semibold mt-2 whitespace-nowrap ${
-                          isCurrent
-                            ? 'text-volt-600 dark:text-volt-400 font-bold'
-                            : isPassed
-                            ? 'text-slate-800 dark:text-slate-200'
+                        className={`text-[11px] mt-2 whitespace-nowrap ${isCurrent
+                          ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                          : isPassed
+                            ? 'text-slate-800 dark:text-slate-200 font-medium'
                             : 'text-slate-400 dark:text-slate-500'
-                        }`}
+                          }`}
                       >
-                        {stepName.replace(/_/g, ' ')}
+                        {getStatusLabel(stepName)}
                       </span>
                     </div>
 
                     {idx < STATUS_STEPS.length - 1 && (
                       <div
-                        className={`flex-1 h-1 mx-2 rounded-full transition-colors ${
-                          currentStepIdx > idx ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-800'
-                        }`}
+                        className={`flex-1 h-0.5 mx-2 rounded-full transition-colors ${currentStepIdx > idx ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-800'
+                          }`}
                       />
                     )}
                   </React.Fragment>
@@ -265,11 +316,11 @@ export const BookingDetailPage: React.FC = () => {
         )}
 
         {/* Live Technician Arrival GPS Tracking Map */}
-        {!isCancelled && (
+        {!isCancelled && booking.electrician && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                <Navigation className="w-4 h-4 text-volt-500 dark:text-volt-400 animate-spin" style={{ animationDuration: '6s' }} />
+              <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                <Navigation className="w-4 h-4 text-amber-500" />
                 <span>{t('liveTrackingTitle')}</span>
               </h2>
               <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
@@ -284,8 +335,11 @@ export const BookingDetailPage: React.FC = () => {
                 booking.electrician?.longitude || (booking.addressLng ? booking.addressLng - 0.015 : 90.4078),
               ]}
               electricianName={booking.electrician?.user?.name || counterpartName}
-              electricianPhone={booking.electrician?.user?.phone || '+8801700112233'}
+              electricianPhone={isElectrician ? undefined : (booking.electrician?.user?.phone || '+8801700112233')}
               electricianAvatar={booking.electrician?.user?.avatarUrl}
+              customerName={booking.customer?.name}
+              customerPhone={booking.customerPhone || booking.customer?.phone}
+              customerAvatar={booking.customer?.avatarUrl}
               customerAddress={`${booking.addressStreet}, ${booking.addressCity}`}
               bookingStatus={booking.status}
               isEmergency={booking.isEmergency}
@@ -301,7 +355,7 @@ export const BookingDetailPage: React.FC = () => {
             {/* Problem Details */}
             <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-none">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Job Request Details
+                {t('jobRequestDetails')}
               </h3>
               <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-100/90 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 font-medium">
                 {booking.problemDescription}
@@ -309,14 +363,17 @@ export const BookingDetailPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4 text-xs pt-2">
                 <div>
-                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">Appointment Scheduled:</span>
+                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">{t('scheduledAtLabel')}</span>
                   <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-volt-600 dark:text-volt-400" />
-                    {new Date(booking.scheduledAt).toLocaleString()}
+                    {new Date(booking.scheduledAt).toLocaleString([], {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
                   </p>
                 </div>
                 <div>
-                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">Estimated Duration:</span>
+                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">{t('estimatedDurationLabel')}</span>
                   <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-volt-600 dark:text-volt-400" />
                     ~{booking.estimatedDurationMin} minutes
@@ -328,7 +385,7 @@ export const BookingDetailPage: React.FC = () => {
             {/* Address & Privacy Contact Card */}
             <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Service Location & Contact
+                {t('serviceLocationAndContact')}
               </h3>
 
               <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-xs">
@@ -342,7 +399,7 @@ export const BookingDetailPage: React.FC = () => {
               <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-xs">
                 <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div>
-                  <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-medium">Customer Phone:</span>
+                  <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-medium">{t('customerPhoneLabel')}</span>
                   <span className="font-bold text-slate-900 dark:text-white">{booking.customerPhone || 'Not provided'}</span>
                 </div>
               </div>
@@ -355,7 +412,7 @@ export const BookingDetailPage: React.FC = () => {
             {isElectrician && !isCancelled && (
               <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
-                  Job Management
+                  {t('jobManagement')}
                 </h3>
 
                 {booking.status === 'PENDING' && (
@@ -364,7 +421,7 @@ export const BookingDetailPage: React.FC = () => {
                     className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-2"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Accept Booking
+                    {t('acceptBooking')}
                   </button>
                 )}
 
@@ -374,7 +431,7 @@ export const BookingDetailPage: React.FC = () => {
                     className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2"
                   >
                     <Truck className="w-4 h-4" />
-                    Mark On The Way
+                    {t('markOnTheWay')}
                   </button>
                 )}
 
@@ -384,7 +441,7 @@ export const BookingDetailPage: React.FC = () => {
                     className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2"
                   >
                     <Wrench className="w-4 h-4" />
-                    Start Work (In Progress)
+                    {t('startWork')}
                   </button>
                 )}
 
@@ -394,7 +451,7 @@ export const BookingDetailPage: React.FC = () => {
                     className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Mark Job Completed
+                    {t('markCompleted')}
                   </button>
                 )}
 
@@ -403,44 +460,141 @@ export const BookingDetailPage: React.FC = () => {
                   className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
                   <FileText className="w-4 h-4" />
-                  {booking.invoice ? 'View / Manage Invoice' : 'Create Invoice'}
+                  {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
                 </button>
+
+                {latestCompletedPayment && (
+                  <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                    {latestCompletedPayment.acknowledgedAt ? (
+                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs">
+                        <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{isBn ? 'পেমেন্ট গৃহীত হয়েছে' : 'Payment Acknowledged'}</span>
+                        </div>
+                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
+                          ৳{latestCompletedPayment.amount.toFixed(2)} ({latestCompletedPayment.method}) •{' '}
+                          {new Date(latestCompletedPayment.acknowledgedAt).toLocaleString([], {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-2.5">
+                        <div className="flex items-start gap-2">
+                          <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <div className="text-xs">
+                            <p className="font-bold text-slate-900 dark:text-white">
+                              {isBn ? 'পেমেন্ট প্রাপ্ত হয়েছে:' : 'Payment Received:'} ৳{latestCompletedPayment.amount.toFixed(2)}
+                            </p>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                              {latestCompletedPayment.method}
+                              {latestCompletedPayment.transactionId ? ` • ${latestCompletedPayment.transactionId}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={acknowledgingPayment}
+                          onClick={() => handleAcknowledgePayment(latestCompletedPayment.id)}
+                          className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {acknowledgingPayment
+                              ? isBn
+                                ? 'নিশ্চিত করা হচ্ছে...'
+                                : 'Acknowledging...'
+                              : isBn
+                                ? 'পেমেন্ট প্রাপ্তি নিশ্চিত করুন'
+                                : 'Acknowledge Payment Received'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
+                  <button
+                    onClick={handleCancelBooking}
+                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    {t('cancelBookingBtn')}
+                  </button>
+                )}
               </div>
             )}
 
             {/* Customer Controls */}
             {isCustomer && !isCancelled && (
-              <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
-                  Customer Actions
+              <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 mb-2">
+                  {t('customerActions')}
                 </h3>
 
-                {booking.invoice && (
+                {isCustomer && !isCancelled && (
                   <button
                     onClick={() => setInvoiceModalOpen(true)}
-                    className="w-full py-2.5 rounded-xl bg-volt-600 hover:bg-volt-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-glow-volt transition-all"
+                    className="btn-primary w-full justify-center !py-2.5"
                   >
-                    <FileText className="w-4 h-4" />
-                    {booking.invoice.status === 'PAID' ? 'View Paid Receipt' : 'Approve & Pay Invoice'}
+                    <FileText className="w-4 h-4 text-slate-950" />
+                    <span>
+                      {booking.invoice?.status === 'PAID'
+                        ? t('viewPaidReceipt')
+                        : booking.invoice
+                          ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
+                          : `Pay / Settle Service Fee (৳${(booking.electrician?.hourlyRate || 200).toFixed(2)})`}
+                    </span>
                   </button>
+                )}
+
+                {latestCompletedPayment && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${latestCompletedPayment.acknowledgedAt
+                        ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
+                      }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">
+                        {latestCompletedPayment.acknowledgedAt
+                          ? isBn
+                            ? 'স্পেশালিস্ট পেমেন্ট প্রাপ্তি নিশ্চিত করেছেন'
+                            : 'Payment acknowledged by specialist'
+                          : isBn
+                            ? 'স্পেশালিস্টের পেমেন্ট নিশ্চিতকরণের অপেক্ষায়'
+                            : 'Awaiting specialist acknowledgement'}
+                      </p>
+                      {latestCompletedPayment.acknowledgedAt && (
+                        <p className="text-[11px] opacity-80 mt-0.5">
+                          {new Date(latestCompletedPayment.acknowledgedAt).toLocaleString([], {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 )}
 
                 {isCompleted && !booking.review && (
                   <button
                     onClick={() => setReviewModalOpen(true)}
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-volt-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-glow-volt"
+                    className="btn-primary w-full justify-center !py-2.5"
                   >
-                    <Star className="w-4 h-4 fill-current" />
-                    Leave Verified Review
+                    <Star className="w-4 h-4 fill-current text-slate-950" />
+                    <span>{t('reviewModalTitle')}</span>
                   </button>
                 )}
 
                 {!['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
                   <button
                     onClick={handleCancelBooking}
-                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors"
+                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Cancel Booking
+                    {t('cancelBookingBtn')}
                   </button>
                 )}
               </div>
@@ -455,6 +609,7 @@ export const BookingDetailPage: React.FC = () => {
         counterpartName={counterpartName}
         isOpen={chatOpen}
         onClose={() => setChatOpen(false)}
+        readOnly={isCompleted || isCancelled}
       />
 
       {/* Invoice Modal */}
@@ -463,6 +618,7 @@ export const BookingDetailPage: React.FC = () => {
         invoice={booking.invoice || null}
         isElectrician={isElectrician}
         isOpen={invoiceModalOpen}
+        defaultAmount={booking.electrician?.hourlyRate || 200}
         onClose={() => setInvoiceModalOpen(false)}
         onSuccess={() => {
           setInvoiceModalOpen(false);

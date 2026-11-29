@@ -17,6 +17,11 @@ export const chatService = {
   async markAsRead(bookingId: string): Promise<void> {
     await api.post(`/chat/${bookingId}/read`);
   },
+
+  async getUnreadCounts(): Promise<{ totalUnread: number; byBooking: Record<string, number> }> {
+    const res = await api.get<ApiResponse<{ totalUnread: number; byBooking: Record<string, number> }>>('/chat/unread');
+    return res.data.data;
+  },
 };
 
 export const notificationService = {

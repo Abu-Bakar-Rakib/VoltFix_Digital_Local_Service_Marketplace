@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { adminService } from '../services/admin.service';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { User, ElectricianProfile } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
+import { UserAvatar } from '../components/common/UserAvatar';
 import {
   ShieldAlert,
   Users,
@@ -18,42 +20,58 @@ import {
   History,
   Camera,
   Link as LinkIcon,
-  Upload,
+  ExternalLink,
+  ShieldCheck,
   Check,
   X,
+  Filter,
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [showUrlModal, setShowUrlModal] = useState(false);
+  const [showAvatarPreview, setShowAvatarPreview] = useState(false);
   const [avatarUrlInput, setAvatarUrlInput] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'verifications' | 'users' | 'disputes' | 'logs'>('verifications');
+  const [activeTab, setActiveTab] = useState<'overview' | 'verifications' | 'users' | 'disputes' | 'logs'>('overview');
   const [analytics, setAnalytics] = useState<any>(null);
   const [verifications, setVerifications] = useState<ElectricianProfile[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [disputes, setDisputes] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Verification modal state
   const [selectedProfile, setSelectedProfile] = useState<ElectricianProfile | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [processingAction, setProcessingAction] = useState(false);
 
-  const fetchAdminData = async () => {
-    setLoading(true);
+  const getNidNumber = (profile?: ElectricianProfile | null) => {
+    const govDoc = profile?.documents?.find((d) => d.documentType === 'GOVERNMENT_ID');
+    return govDoc?.documentNumber || 'Not provided';
+  };
+
+  const getTradeLicenseNumber = (profile?: ElectricianProfile | null) => {
+    const licenseDoc = profile?.documents?.find((d) => d.documentType === 'TRADE_LICENSE');
+    return licenseDoc?.documentNumber || 'Not provided';
+  };
+
+  const fetchAdminData = async (showSpinner = false) => {
+    if (showSpinner) setLoading(true);
     try {
       const [stats, queue, userList, disputeList, logs] = await Promise.all([
         adminService.getAnalytics(),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
         adminService.getDisputes(),
-        adminService.getAuditLogs(1, 30),
+        adminService.getAuditLogs(1, 40),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
@@ -63,12 +81,19 @@ export const AdminDashboard: React.FC = () => {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAdminData();
+    fetchAdminData(true);
+    const interval = setInterval(() => fetchAdminData(false), 15000);
+    const onFocus = () => fetchAdminData(false);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   const handleReviewVerification = async (status: 'APPROVED' | 'REJECTED') => {
@@ -121,7 +146,7 @@ export const AdminDashboard: React.FC = () => {
       formData.append('avatar', file);
       await adminService.updateAvatar(formData);
       await refreshUser();
-      setAvatarSuccess('Profile picture updated successfully!');
+      setAvatarSuccess('Console avatar updated successfully.');
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err: any) {
       setAvatarError(err.response?.data?.error?.message || 'Failed to upload photo.');
@@ -143,7 +168,7 @@ export const AdminDashboard: React.FC = () => {
       await refreshUser();
       setShowUrlModal(false);
       setAvatarUrlInput('');
-      setAvatarSuccess('Profile picture updated successfully!');
+      setAvatarSuccess('Console avatar updated successfully.');
       setTimeout(() => setAvatarSuccess(null), 4000);
     } catch (err: any) {
       setAvatarError(err.response?.data?.error?.message || 'Failed to update photo URL.');
@@ -153,17 +178,28 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const filteredUsers = users.filter((u) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q) ||
+      (u.phone && u.phone.includes(q))
+    );
+  });
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 transition-colors">
-        <LoadingSpinner label="Loading admin governance console..." />
+        <LoadingSpinner label="Initializing VoltFix operations console..." />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-10 transition-colors">
-      <div className="w-full space-y-8">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pt-3 pb-8 px-4 sm:px-6 lg:px-8 transition-colors">
+      <div className="max-w-7xl mx-auto space-y-5">
         {/* Hidden File Input for Avatar Upload */}
         <input
           type="file"
@@ -173,498 +209,661 @@ export const AdminDashboard: React.FC = () => {
           className="hidden"
         />
 
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-200 dark:border-white/10">
-          <div className="flex items-center gap-4">
-            {/* Admin Avatar with Click-to-Upload */}
-            <div
-              className="relative group cursor-pointer shrink-0"
-              onClick={() => fileInputRef.current?.click()}
-              title="Click to upload your photo"
+        {/* Modern Clean Admin Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="relative group cursor-pointer shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+              onClick={() => setShowAvatarPreview(true)}
+              title={isBn ? 'ছবি বড় করে দেখুন' : 'Click to view photo'}
             >
-              <img
-                src={user?.avatarUrl && !user.avatarUrl.includes('unsplash') ? user.avatarUrl : '/avatar-rakib.png'}
-                alt={user?.name || 'Admin'}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/avatar-rakib.png';
-                }}
-                className="w-16 h-16 rounded-2xl object-cover ring-2 ring-volt-500/50 shadow-md group-hover:opacity-90 transition-opacity bg-slate-100 dark:bg-slate-800"
+              <UserAvatar
+                name={user?.name || 'Administrator'}
+                avatarUrl={user?.avatarUrl}
+                className="w-10 h-10 rounded-xl text-xs shadow-xs ring-1 ring-slate-200 dark:ring-white/10"
               />
-              <div className="absolute inset-0 bg-slate-950/70 rounded-2xl opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity text-white backdrop-blur-[2px]">
-                <Camera className="w-5 h-5 text-volt-400" />
-                <span className="text-[9px] font-bold mt-0.5">Upload</span>
+              <div className="absolute inset-0 bg-slate-950/55 rounded-xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white backdrop-blur-[1px]">
+                <Search className="w-3.5 h-3.5 text-amber-400" />
               </div>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                {t('adminDashboardTitle')}
+              </h1>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                Online
+              </span>
             </div>
-
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-                  VoltFix Administration
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                  {user?.name || 'Abu Bakar Rakib'}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-volt-600 text-white shadow-sm">
-                  ADMIN
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Administrator: <strong className="text-slate-700 dark:text-slate-200">{user?.name || 'Abu Bakar Rakib'}</strong> • Platform metrics, contractor verification & user safety
-              </p>
-
-              {/* Picture Action Buttons */}
-              <div className="flex items-center gap-2 mt-2.5">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingAvatar}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 transition-colors shadow-sm"
-                >
-                  <Camera className="w-3.5 h-3.5 text-volt-500" />
-                  {uploadingAvatar ? 'Uploading...' : 'Upload Picture'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowUrlModal(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <LinkIcon className="w-3 h-3 text-slate-400" />
-                  Paste Image URL
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Segmented Control Bar */}
-          <div className="flex items-center p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 backdrop-blur-md shadow-inner gap-1">
-            {[
-              { id: 'verifications', label: 'Verification Queue', count: verifications.length },
-              { id: 'users', label: 'Users', count: users.length },
-              { id: 'disputes', label: 'Disputes', count: disputes.length },
-              { id: 'logs', label: 'Audit Trail', count: undefined },
-            ].map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 flex items-center gap-2 ${
-                    isActive
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold border border-slate-200/70 dark:border-white/10'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${
-                        isActive
-                          ? 'bg-volt-500/20 text-volt-700 dark:text-volt-300'
-                          : 'bg-slate-300/60 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         </div>
 
-        {/* Status Alerts for Avatar */}
+        {/* Notifications / Alerts */}
         {avatarSuccess && (
-          <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center justify-between animate-in fade-in">
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center justify-between">
             <span className="flex items-center gap-2 font-medium">
-              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
               {avatarSuccess}
             </span>
-            <button
-              onClick={() => setAvatarSuccess(null)}
-              className="p-1 rounded-lg hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-            >
-              <X className="w-4 h-4" />
+            <button onClick={() => setAvatarSuccess(null)}>
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
         {avatarError && (
-          <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs flex items-center justify-between animate-in fade-in">
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs flex items-center justify-between">
             <span className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
               {avatarError}
             </span>
-            <button
-              onClick={() => setAvatarError(null)}
-              className="p-1 rounded-lg hover:bg-rose-500/10 text-rose-600 dark:text-rose-400"
-            >
-              <X className="w-4 h-4" />
+            <button onClick={() => setAvatarError(null)}>
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
-        {/* Analytics KPI Cards */}
-        {analytics && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: GMV */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Gross Merchandise Value
-                </span>
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shrink-0">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-              </div>
-              <div>
-                <div className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-                  ৳{analytics.gmv ? analytics.gmv.toFixed(2) : '0.00'}
-                </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  Total platform volume transacted
-                </span>
-              </div>
+        {/* Two-Column Console Layout: Vertical Left Modules + Main Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Vertical Modules Sidebar */}
+          <aside className="lg:col-span-3 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs p-3 space-y-4">
+            <div>
+              <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {isBn ? 'অ্যাডমিন মডিউল' : 'Admin Modules'}
+              </p>
+              <nav className="space-y-1">
+                {[
+                  {
+                    id: 'overview',
+                    label: isBn ? 'ওভারভিউ ও আয়' : 'Overview',
+                    icon: TrendingUp,
+                    count: undefined,
+                    alert: false,
+                  },
+                  {
+                    id: 'verifications',
+                    label: t('tabVerifications'),
+                    icon: ShieldCheck,
+                    count: verifications.length,
+                    alert: verifications.length > 0,
+                  },
+                  {
+                    id: 'users',
+                    label: t('tabUserDirectory'),
+                    icon: Users,
+                    count: users.length,
+                    alert: false,
+                  },
+                  {
+                    id: 'disputes',
+                    label: t('tabDisputes'),
+                    icon: ShieldAlert,
+                    count: disputes.length,
+                    alert: disputes.some((d) => d.status === 'OPEN'),
+                  },
+                  {
+                    id: 'logs',
+                    label: t('tabAuditLogs'),
+                    icon: History,
+                    count: undefined,
+                    alert: false,
+                  },
+                ].map((mod) => {
+                  const Icon = mod.icon;
+                  const isActive = activeTab === mod.id;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => setActiveTab(mod.id as any)}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${isActive
+                          ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{mod.label}</span>
+                      </span>
+                      {mod.count !== undefined && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${mod.alert
+                              ? 'bg-amber-500 text-slate-950'
+                              : isActive
+                                ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                        >
+                          {mod.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
 
-            {/* Card 2: Commission */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Platform Commission
-                </span>
-                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20 shrink-0">
-                  <TakaIcon size="md" />
-                </div>
-              </div>
-              <div>
-                <div className="text-2xl sm:text-3xl font-extrabold font-heading text-amber-600 dark:text-amber-400 tracking-tight">
-                  ৳{analytics.platformRevenue ? analytics.platformRevenue.toFixed(2) : '0.00'}
-                </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  5% platform fee collected
-                </span>
-              </div>
-            </div>
-
-            {/* Card 3: Total Bookings */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Total Bookings
-                </span>
-                <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20 shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-                    {analytics.totalBookings}
-                  </span>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    {analytics.completedBookings} completed
-                  </span>
-                </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  Lifetime platform jobs
-                </span>
+            <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.08]">
+              <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {isBn ? 'টুলস ও সেটিংস' : 'Tools & Portal'}
+              </p>
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setShowUrlModal(true)}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all flex items-center gap-2.5 cursor-pointer"
+                >
+                  <LinkIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{isBn ? 'ছবির লিংক পরিবর্তন' : 'Change Photo URL'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{isBn ? 'ছবি আপলোড করুন' : 'Upload Avatar'}</span>
+                </button>
+                <a
+                  href="http://localhost:5000/admin/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 transition-all flex items-center justify-between gap-2"
+                >
+                  <span>{isBn ? 'জ্যাঙ্গো অ্যাডমিন পোর্টাল' : 'Django Admin Portal'}</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </a>
               </div>
             </div>
+          </aside>
 
-            {/* Card 4: Active Users */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Active Users
-                </span>
-                <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-500/20 shrink-0">
-                  <Users className="w-4 h-4" />
+          {/* Right Main Workspace */}
+          <div className="lg:col-span-9 space-y-5 min-w-0">
+            {/* Overview Module (Revenue, Earnings, Bookings & Users) */}
+            {activeTab === 'overview' && analytics && (
+              <div className="space-y-5">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isBn ? 'লাইভ আয়, কমিশন, বুকিং এবং ব্যবহারকারীর পরিসংখ্যান।' : 'Live revenue, commission, booking volume, and user metrics.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Metric 1: Total Revenue */}
+                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span>Total Revenue</span>
+                      <TrendingUp className="w-4 h-4 text-emerald-500" />
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+                        ৳{(analytics.totalRevenue ?? analytics.gmv ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1">Platform volume to date</div>
+                    </div>
+                  </div>
+
+                  {/* Metric 2: Platform Earnings */}
+                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span>Platform Earnings</span>
+                      <TakaIcon size="sm" className="text-amber-500" />
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                        ৳{(analytics.platformEarnings ?? analytics.platformRevenue ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1">10% service commission</div>
+                    </div>
+                  </div>
+
+                  {/* Metric 3: Total Bookings */}
+                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span>Total Bookings</span>
+                      <CheckCircle2 className="w-4 h-4 text-blue-500" />
+                    </div>
+                    <div className="mt-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+                          {analytics.totalBookings || 0}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          {analytics.completedBookings || 0} completed
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1">Dispatched customer jobs</div>
+                    </div>
+                  </div>
+
+                  {/* Metric 4: Registered Users */}
+                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span>Registered Users</span>
+                      <Users className="w-4 h-4 text-purple-500" />
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+                        {analytics.totalUsers || 0}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1">
+                        {analytics.totalCustomers || 0} customers • {analytics.totalElectricians || 0} pros
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 dark:text-white tracking-tight">
-                  {analytics.totalUsers}
+            )}
+
+            {activeTab === 'users' && (
+              <div className="flex justify-end">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search user, email or phone..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
+                  />
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  {analytics.totalCustomers} customers • {analytics.totalElectricians} pros
-                </span>
               </div>
-            </div>
-          </div>
-        )}
+            )}
 
-        {/* TAB 1: Verification Queue */}
-        {activeTab === 'verifications' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base sm:text-lg font-bold font-heading text-slate-900 dark:text-white flex items-center gap-2">
-                Electrician Verification Queue
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                  {verifications.length}
-                </span>
-              </h2>
-            </div>
-
-            <div className="space-y-3">
-              {verifications.length === 0 ? (
-                <div className="text-xs text-slate-500 dark:text-slate-400 py-12 text-center p-6 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
-                  <p className="font-semibold text-slate-700 dark:text-slate-300">All caught up!</p>
-                  <p className="mt-0.5">No electrician verifications pending at this time.</p>
+            {/* TAB 1: Verification Queue */}
+            {activeTab === 'verifications' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Specialist Verification Queue
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Specialists awaiting identity and trade license verification.
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                verifications.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 shadow-card hover:shadow-card-hover transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                  >
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={p.user?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${p.user?.name}`}
-                        alt={p.user?.name}
-                        className="w-14 h-14 rounded-2xl object-cover bg-slate-100 dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-white/10"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold font-heading text-slate-900 dark:text-white">{p.user?.name}</h3>
+
+                {verifications.length === 0 ? (
+                  <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Review queue is empty</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      All registered trade specialists and technicians are fully verified or approved.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {verifications.map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 transition-all shadow-sm space-y-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar
+                              name={p.user?.name}
+                              avatarUrl={p.user?.avatarUrl}
+                              className="w-12 h-12 rounded-xl text-sm"
+                            />
+                            <div>
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{p.user?.name}</h3>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                                {p.user?.email}
+                              </div>
+                              {p.user?.phone && (
+                                <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                                  {p.user.phone}
+                                </div>
+                              )}
+                            </div>
+                          </div>
                           <StatusBadge status={p.verificationStatus} />
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {p.user?.email} • <span className="font-medium text-slate-700 dark:text-slate-300">{p.city}</span>
-                        </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium">
-                          {p.experienceYears}y experience • Base: <span className="text-slate-900 dark:text-white font-semibold">৳{p.hourlyRate}/hr</span>
-                        </p>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                      <button
-                        onClick={() => setSelectedProfile(p)}
-                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm group"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-volt-500 group-hover:scale-110 transition-transform" />
-                        Inspect & Review
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: User Management */}
-        {activeTab === 'users' && (
-          <div className="space-y-4">
-            <h2 className="text-base sm:text-lg font-bold font-heading text-slate-900 dark:text-white flex items-center gap-2">
-              User Accounts Directory
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {users.length}
-              </span>
-            </h2>
-
-            <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3.5 px-4">User</th>
-                    <th className="py-3.5 px-4">Role</th>
-                    <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4">Joined</th>
-                    <th className="py-3.5 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                  {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={u.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`}
-                            alt={u.name}
-                            className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-white/10"
-                          />
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/60 dark:border-white/[0.04] text-xs">
                           <div>
-                            <p className="font-bold text-slate-900 dark:text-white">{u.name}</p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">{u.email}</p>
+                            <div className="text-[10px] text-slate-400 uppercase font-mono">NID Number</div>
+                            <div className="font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono truncate" title={getNidNumber(p)}>
+                              {getNidNumber(p)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-400 uppercase font-mono">Location</div>
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{p.city}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-400 uppercase font-mono">Experience</div>
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 font-mono">{p.experienceYears} Years</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-400 uppercase font-mono">Base Rate</div>
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 font-mono">৳{p.hourlyRate}/hr</div>
                           </div>
                         </div>
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-700 dark:text-slate-300">{u.role}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${
-                            u.isActive
-                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                          }`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                          {u.isActive ? 'ACTIVE' : 'SUSPENDED'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
-                        {new Date(u.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {u.role !== 'ADMIN' && (
-                          <button
-                            onClick={() => handleToggleUserStatus(u.id, u.isActive)}
-                            className={`px-3 py-1 rounded-xl text-xs font-semibold transition-colors ${
-                              u.isActive
-                                ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20'
-                                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20'
-                            }`}
-                          >
-                            {u.isActive ? 'Suspend' : 'Activate'}
-                          </button>
+
+                        {p.skills && p.skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.skills.map((s, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-white/[0.06]"
+                              >
+                                {s}
+                              </span>
+                            ))}
+                          </div>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
 
-        {/* TAB 3: Disputes */}
-        {activeTab === 'disputes' && (
-          <div className="space-y-4">
-            <h2 className="text-base sm:text-lg font-bold font-heading text-slate-900 dark:text-white flex items-center gap-2">
-              Dispute Moderation Center
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {disputes.length}
-              </span>
-            </h2>
-
-            <div className="space-y-3">
-              {disputes.length === 0 ? (
-                <div className="text-xs text-slate-500 dark:text-slate-400 py-12 text-center p-6 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
-                  <p className="font-semibold text-slate-700 dark:text-slate-300">Zero disputes!</p>
-                  <p className="mt-0.5">No active customer or electrician disputes filed.</p>
-                </div>
-              ) : (
-                disputes.map((d) => (
-                  <div
-                    key={d.id}
-                    className="p-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">Booking #{d.booking?.bookingNumber}</span>
-                      <StatusBadge status={d.status} />
-                    </div>
-
-                    <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 p-3.5 rounded-xl border border-rose-500/20 font-medium">
-                      Reason: {d.reason}
-                    </p>
-
-                    {d.resolution && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400 italic">
-                        Resolution: {d.resolution}
-                      </p>
-                    )}
-
-                    {d.status === 'OPEN' && (
-                      <div className="flex justify-end gap-2 pt-2">
-                        <button
-                          onClick={() => handleResolveDispute(d.id, 'REJECTED')}
-                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-white/10"
-                        >
-                          Reject Dispute
-                        </button>
-                        <button
-                          onClick={() => handleResolveDispute(d.id, 'RESOLVED')}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-500 text-xs font-bold text-slate-950 hover:bg-emerald-400 shadow-sm"
-                        >
-                          Resolve & Refund
-                        </button>
+                        <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Profile ID: #{p.id.slice(0, 8)}
+                          </span>
+                          <button
+                            onClick={() => setSelectedProfile(p)}
+                            className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Inspect & Review</span>
+                          </button>
+                        </div>
                       </div>
-                    )}
+                    ))}
                   </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
+                )}
+              </div>
+            )}
 
-        {/* TAB 4: Audit Trail */}
-        {activeTab === 'logs' && (
-          <div className="space-y-4">
-            <h2 className="text-base sm:text-lg font-bold font-heading text-slate-900 dark:text-white">
-              Platform Audit Log
-            </h2>
-
-            <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-white/10 shadow-card p-4 space-y-2 max-h-96 overflow-y-auto">
-              {auditLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-white/5 flex items-center justify-between text-xs"
-                >
+            {/* TAB 2: User Access Directory */}
+            {activeTab === 'users' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-bold text-volt-600 dark:text-volt-400 mr-2">{log.action}</span>
-                    <span className="text-slate-700 dark:text-slate-300">
-                      Entity: {log.entityType} ({log.entityId || 'N/A'})
-                    </span>
-                    {log.details && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {JSON.stringify(log.details)}
-                      </p>
-                    )}
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      User Directory
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      View and manage registered customers, certified trade specialists, and admin accounts.
+                    </p>
                   </div>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                    {new Date(log.createdAt).toLocaleString()}
-                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        {/* Verification Inspection Modal */}
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-mono text-[11px] uppercase tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">User</th>
+                        <th className="py-3 px-4">Role</th>
+                        <th className="py-3 px-4">Access Status</th>
+                        <th className="py-3 px-4">Registration Date</th>
+                        <th className="py-3 px-4 text-right">Access Controls</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                      {filteredUsers.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-400">
+                            No users matching "{searchQuery}"
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredUsers.map((u) => (
+                          <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/20 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                <UserAvatar
+                                  name={u.name}
+                                  avatarUrl={u.avatarUrl}
+                                  className="w-8 h-8 rounded-full text-xs"
+                                />
+                                <div>
+                                  <div className="font-semibold text-slate-900 dark:text-white">{u.name}</div>
+                                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{u.email}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${u.role === 'ADMIN'
+                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
+                                  : u.role === 'ELECTRICIAN'
+                                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
+                                  }`}
+                              >
+                                {u.role}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center gap-1.5 ${u.isActive
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
+                                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20'
+                                  }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                {u.isActive ? 'ACTIVE' : 'SUSPENDED'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
+                              {new Date(u.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              {u.role !== 'ADMIN' && (
+                                <button
+                                  onClick={() => handleToggleUserStatus(u.id, u.isActive)}
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${u.isActive
+                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20'
+                                    : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20'
+                                    }`}
+                                >
+                                  {u.isActive ? 'Suspend Access' : 'Reactivate'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: Disputes Settlement Desk */}
+            {activeTab === 'disputes' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Dispute Desk
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Customer grievances, dispute mediation, and refund requests.
+                    </p>
+                  </div>
+                </div>
+
+                {disputes.length === 0 ? (
+                  <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Zero open disputes</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      All customer bookings are proceeding without formal grievances.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {disputes.map((d) => (
+                      <div
+                        key={d.id}
+                        className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4 text-amber-500" />
+                            <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                              Dispute Case #{d.id.slice(0, 8)} • Order #{d.booking?.bookingNumber || 'N/A'}
+                            </span>
+                          </div>
+                          <StatusBadge status={d.status} />
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-800 dark:text-rose-300">
+                          <strong className="block text-[11px] font-mono uppercase tracking-wider mb-1">
+                            Complainant Claim:
+                          </strong>
+                          {d.reason}
+                        </div>
+
+                        {d.resolution && (
+                          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-300">
+                            <strong className="block text-[10px] font-mono uppercase text-slate-400 mb-0.5">
+                              Resolution Recorded:
+                            </strong>
+                            {d.resolution}
+                          </div>
+                        )}
+
+                        {d.status === 'OPEN' && (
+                          <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+                            <button
+                              onClick={() => handleResolveDispute(d.id, 'REJECTED')}
+                              className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 transition-colors"
+                            >
+                              Dismiss Claim
+                            </button>
+                            <button
+                              onClick={() => handleResolveDispute(d.id, 'RESOLVED')}
+                              className="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors shadow-sm"
+                            >
+                              Resolve & Authorize Refund
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 4: Security Audit Trail */}
+            {activeTab === 'logs' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Audit Logs
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Chronological record of administrative decisions, logins, and status transitions.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm p-3 max-h-[500px] overflow-y-auto space-y-2 font-mono">
+                  {auditLogs.length === 0 ? (
+                    <div className="text-center py-8 text-xs text-slate-400">No audit events recorded yet.</div>
+                  ) : (
+                    auditLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/60 dark:border-white/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                              {log.action}
+                            </span>
+                            <span className="text-slate-700 dark:text-slate-300 font-semibold text-[11px]">
+                              Target: {log.entityType} ({log.entityId ? log.entityId.slice(0, 8) : 'N/A'})
+                            </span>
+                          </div>
+                          {log.details && (
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {typeof log.details === 'string' ? log.details : JSON.stringify(log.details)}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {new Date(log.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Verification Inspection Drawer / Modal */}
         {selectedProfile && (
           <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
             <div className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-2xl p-6 space-y-4 animate-in fade-in text-slate-900 dark:text-slate-100">
-              <h3 className="text-base font-bold font-heading text-slate-900 dark:text-white">
-                Review Electrician: {selectedProfile.user?.name}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                City: {selectedProfile.city} • Rate: ৳{selectedProfile.hourlyRate}/hr
-              </p>
-
-              {/* Sample Document preview */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 space-y-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">Submitted Verification Docs</span>
-                <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 py-1.5 border-b border-slate-200 dark:border-white/10">
-                  <span>National ID / Passport</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Attached (NID Verified)</span>
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.08]">
+                <div>
+                  <h3 className="text-sm font-bold font-mono uppercase text-slate-900 dark:text-white">
+                    Specialist Credential Inspection
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Applicant: {selectedProfile.user?.name}
+                  </p>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 py-1.5">
-                  <span>Electrical Trade License</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Attached (TL-2024 Verified)</span>
+                <button
+                  onClick={() => setSelectedProfile(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Verified Documents Checklist */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-white/10 space-y-2.5 text-xs">
+                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold block">
+                  Mandatory Governance Verification Artifacts
+                </span>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-200/80 dark:border-white/[0.06]">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">National ID (NID) Number</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-mono font-bold select-all">
+                    {getNidNumber(selectedProfile)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-200/80 dark:border-white/[0.06]">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Trade License / Certification (Electrical, Plumbing, HVAC, Carpentry)</span>
+                  <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">
+                    {getTradeLicenseNumber(selectedProfile)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Operational Territory</span>
+                  <span className="font-mono text-slate-800 dark:text-slate-200">{selectedProfile.city}</span>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                  Rejection Reason (if rejecting)
+                <label className="block text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                  Rejection Reason (if denying admission)
                 </label>
                 <input
                   type="text"
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
-                  placeholder="e.g. Expired electrical license certificate"
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-volt-500/30"
+                  placeholder="e.g. Expired electrical license certificate or blurry NID scan"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3">
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setSelectedProfile(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   Cancel
                 </button>
@@ -672,17 +871,17 @@ export const AdminDashboard: React.FC = () => {
                   type="button"
                   disabled={processingAction}
                   onClick={() => handleReviewVerification('REJECTED')}
-                  className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs hover:bg-rose-500"
+                  className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs hover:bg-rose-500 transition-colors"
                 >
-                  Reject Application
+                  Deny Application
                 </button>
                 <button
                   type="button"
                   disabled={processingAction}
                   onClick={() => handleReviewVerification('APPROVED')}
-                  className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 shadow-sm"
+                  className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition-colors shadow-sm"
                 >
-                  Approve Electrician
+                  Approve Specialist
                 </button>
               </div>
             </div>
@@ -692,11 +891,11 @@ export const AdminDashboard: React.FC = () => {
         {/* Modal to paste image URL */}
         {showUrlModal && (
           <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold font-heading text-slate-900 dark:text-white flex items-center gap-2">
-                  <LinkIcon className="w-4 h-4 text-volt-500" />
-                  Paste Profile Picture URL
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <LinkIcon className="w-4 h-4 text-amber-500" />
+                  Paste Avatar URL
                 </h3>
                 <button
                   type="button"
@@ -709,19 +908,16 @@ export const AdminDashboard: React.FC = () => {
               <form onSubmit={handleAvatarUrlSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Direct Image URL (.jpg, .png, .webp)
+                    Direct Image URL
                   </label>
                   <input
                     type="url"
                     value={avatarUrlInput}
                     onChange={(e) => setAvatarUrlInput(e.target.value)}
-                    placeholder="https://example.com/my-photo.jpg"
+                    placeholder="https://example.com/photo.jpg"
                     required
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-volt-500/30"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Paste any public image link (Google, LinkedIn, GitHub, Unsplash, Imgur, etc.)
-                  </p>
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
                   <button
@@ -734,12 +930,75 @@ export const AdminDashboard: React.FC = () => {
                   <button
                     type="submit"
                     disabled={uploadingAvatar}
-                    className="px-4 py-2 rounded-xl bg-volt-600 text-white text-xs font-bold hover:bg-volt-500 shadow-glow-volt"
+                    className="btn-primary"
                   >
-                    {uploadingAvatar ? 'Saving...' : 'Set Picture'}
+                    {uploadingAvatar ? 'Saving...' : 'Set Avatar'}
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+        {/* Modal to preview admin avatar */}
+        {showAvatarPreview && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setShowAvatarPreview(false)}
+          >
+            <div
+              className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {user?.name || 'Administrator'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {user?.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarPreview(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex justify-center">
+                <UserAvatar
+                  name={user?.name || 'Administrator'}
+                  avatarUrl={user?.avatarUrl}
+                  className="w-64 h-64 sm:w-72 sm:h-72 rounded-2xl text-4xl shadow-md ring-1 ring-slate-200 dark:ring-white/10"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarPreview(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="btn-secondary !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{isBn ? 'নতুন ছবি আপলোড' : 'Upload Photo'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarPreview(false);
+                    setShowUrlModal(true);
+                  }}
+                  className="btn-secondary !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <LinkIcon className="w-3.5 h-3.5" />
+                  <span>{isBn ? 'ছবির লিংক দিন' : 'Photo URL'}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

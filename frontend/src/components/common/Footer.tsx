@@ -1,108 +1,161 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Zap, ShieldCheck, Clock, Award, Phone } from 'lucide-react';
+import { Zap, Phone } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 export const Footer: React.FC = () => {
-  const { t } = useLanguage();
+  const { language } = useLanguage();
+  const isBn = language === 'bn';
 
   return (
-    <footer className="bg-slate-100 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800/80 pt-16 pb-12 text-slate-600 dark:text-slate-400 transition-colors">
-      <div className="w-full px-4 sm:px-6 lg:px-10">
-        {/* Guarantees Bar */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-12 mb-12 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-volt-500/10 border border-volt-500/20 flex items-center justify-center text-volt-500 dark:text-volt-400 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+    <footer className="bg-[#F4F5F7] dark:bg-[#07080D] border-t border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-[#a3a9b8] transition-colors">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Upper Asymmetric Utility Split */}
+        <div className="py-12 grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-8">
+          {/* Brand & Direct Dispatch Line */}
+          <div className="md:col-span-5 flex flex-col justify-between">
             <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">{t('footerGuar1Title')}</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('footerGuar1Desc')}</p>
+              <Link to="/" className="inline-flex items-center gap-2 group">
+                <Zap className="w-4 h-4 stroke-[2] text-amber-500" />
+                <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-[#eef0f5]">
+                  VoltFix
+                </span>
+              </Link>
+              <p className="mt-3 text-xs sm:text-sm text-slate-600 dark:text-[#a3a9b8] max-w-sm leading-relaxed font-normal">
+                {isBn
+                  ? 'ঢাকায় ইলেকট্রিক্যাল, প্লাম্বিং, এসি ও গৃহস্থালি মেরামতে ভেরিফাইড টেকনিশিয়ান সেবা'
+                  : 'Verified electrical, plumbing, AC, and home repair technicians across Dhaka'}
+              </p>
+            </div>
+
+            <div className="mt-6 pt-5 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center gap-4 max-w-sm">
+              <a
+                href="tel:+8801700865834"
+                className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-[#eef0f5] hover:text-amber-600 dark:hover:text-amber-400 tabular-nums transition-colors"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                <Phone className="w-3.5 h-3.5 stroke-[1.5] text-slate-400 dark:text-[#7a8296]" />
+                <span>{isBn ? '+৮৮০ ১৭০০-৮৬৫-৮৩৪' : '+880 1700-865-834'}</span>
+              </a>
+              <span className="text-xs text-slate-400 dark:text-[#7a8296]">
+                {isBn ? 'ঢাকা · ২৪/৭' : 'Dhaka · 24/7'}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-electric-500/10 border border-electric-500/20 flex items-center justify-center text-electric-500 dark:text-electric-400 shrink-0">
-              <Clock className="w-6 h-6" />
-            </div>
+          {/* Right Navigation & Preferences */}
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
             <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">{t('footerGuar2Title')}</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('footerGuar2Desc')}</p>
+              <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
+                {isBn ? 'সেবাসমূহ' : 'Services'}
+              </h4>
+              <ul className="space-y-2 text-xs">
+                <li>
+                  <Link
+                    to="/search?categoryId=electrical-services"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'ইলেকট্রিক্যাল ওয়্যারিং' : 'Electrical wiring'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/search?categoryId=plumbing-sanitary"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'প্লাম্বিং ও স্যানিটারি' : 'Plumbing & sanitary'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/search?categoryId=ac-refrigeration"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'এসি ও রেফ্রিজারেশন' : 'AC & refrigeration'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/search?categoryId=appliance-repair"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'অ্যাপ্লায়েন্স মেরামত' : 'Appliance repair'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/search?emergencyOnly=true"
+                    className="text-rose-600 dark:text-rose-400 hover:underline transition-colors"
+                  >
+                    {isBn ? '২৪/৭ জরুরি সেবা' : '24/7 emergency'}
+                  </Link>
+                </li>
+              </ul>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 dark:text-emerald-400 shrink-0">
-              <Award className="w-6 h-6" />
-            </div>
             <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">{t('footerGuar3Title')}</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('footerGuar3Desc')}</p>
+              <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
+                {isBn ? 'প্ল্যাটফর্ম' : 'Platform'}
+              </h4>
+              <ul className="space-y-2 text-xs">
+                <li>
+                  <Link
+                    to="/search"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'কারিগর খুঁজুন' : 'Find specialists'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/#how-it-works"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'কীভাবে কাজ করে' : 'How it works'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/register"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'অ্যাকাউন্ট খুলুন' : 'Create account'}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/login"
+                    className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
+                  >
+                    {isBn ? 'লগইন' : 'Log in'}
+                  </Link>
+                </li>
+              </ul>
             </div>
-          </div>
-        </div>
 
-        {/* Main Footer Links */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
-          <div className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-volt-500 flex items-center justify-center text-slate-950 font-bold">
-                <Zap className="w-5 h-5 fill-current" />
+            <div className="col-span-2 sm:col-span-1">
+              <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
+                {isBn ? 'পছন্দসমূহ' : 'Preferences'}
+              </h4>
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+                <LanguageSwitcher />
               </div>
-              <span className="text-lg font-bold text-slate-900 dark:text-white">VoltFix</span>
+              <p className="mt-3 text-xs text-slate-500 dark:text-[#7a8296] leading-relaxed">
+                {isBn
+                  ? 'বুকিংয়ে ঠিকানা সুরক্ষিত থাকে'
+                  : 'Customer addresses masked until accepted'}
+              </p>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
-              {t('footerDesc')}
-            </p>
-            <div className="flex items-center gap-2 text-xs font-semibold text-volt-600 dark:text-volt-400 mb-3">
-              <Phone className="w-4 h-4" />
-              <span>{t('emergencyHotline')}</span>
-            </div>
-            <div className="pt-2 flex items-center gap-2">
-              <ThemeToggle />
-              <LanguageSwitcher />
-            </div>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-3">{t('navCategories')}</h4>
-            <ul className="space-y-2 text-xs">
-              <li><Link to="/search?categoryId=emergency-repairs" className="hover:text-slate-950 dark:hover:text-white transition-colors">Emergency Circuit Repair</Link></li>
-              <li><Link to="/search?categoryId=residential-wiring" className="hover:text-slate-950 dark:hover:text-white transition-colors">Residential Home Rewiring</Link></li>
-              <li><Link to="/search?categoryId=panel-breaker-upgrades" className="hover:text-slate-950 dark:hover:text-white transition-colors">Main Panel & RCBO Upgrades</Link></li>
-              <li><Link to="/search?categoryId=ev-charger-installation" className="hover:text-slate-950 dark:hover:text-white transition-colors">Level 2 EV Charger Setup</Link></li>
-              <li><Link to="/search?categoryId=solar-inverter-setup" className="hover:text-slate-950 dark:hover:text-white transition-colors">Hybrid Solar & IPS Inverters</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-3">{t('tagline')}</h4>
-            <ul className="space-y-2 text-xs">
-              <li><Link to="/register?role=ELECTRICIAN" className="hover:text-slate-950 dark:hover:text-white transition-colors">{t('navJoinElectrician')}</Link></li>
-              <li><Link to="/login" className="hover:text-slate-950 dark:hover:text-white transition-colors">{t('navLogin')}</Link></li>
-              <li><Link to="/search" className="hover:text-slate-950 dark:hover:text-white transition-colors">{t('navFind')}</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-3">Platform & Options</h4>
-            <ul className="space-y-2 text-xs">
-              <li><a href="/api/docs" target="_blank" rel="noreferrer" className="hover:text-slate-950 dark:hover:text-white transition-colors">Swagger API Documentation</a></li>
-              <li><span className="text-slate-500">Privacy Policy (Address Masking)</span></li>
-              <li><span className="text-emerald-600 dark:text-emerald-400 font-semibold">🌐 English & বাংলা</span></li>
-              <li><span className="text-volt-600 dark:text-volt-400 font-semibold">🌓 Dark & Light Themes</span></li>
-            </ul>
           </div>
         </div>
 
-        {/* Bottom Copyright */}
-        <div className="pt-8 border-t border-slate-200 dark:border-slate-900 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500">
-          <p>{t('footerCopy')}</p>
-          <p className="mt-2 sm:mt-0 font-medium text-slate-700 dark:text-slate-300">
-            {t('developedBy')}
-          </p>
+        {/* Bottom Hairline Meta Bar */}
+        <div className="py-5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#7a8296] tabular-nums">
+          <p>{isBn ? '© ২০২৬ ভোল্টফিক্স' : '© 2026 VoltFix'}</p>
+          <p>{isBn ? 'ঢাকা, বাংলাদেশ' : 'Dhaka, Bangladesh'}</p>
         </div>
       </div>
     </footer>

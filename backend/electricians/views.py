@@ -1,0 +1,267 @@
+import math
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from voltfix.response import api_success, api_error
+from .models import Category, ElectricianProfile, Service, AvailabilitySlot, TimeOff, VerificationDocument, VerificationStatus
+from .serializers import (
+    CategorySerializer,
+    ElectricianProfileSerializer,
+    ServiceSerializer,
+    AvailabilitySlotSerializer,
+    TimeOffSerializer,
+    VerificationDocumentSerializer
+)
+from .geo import calculate_distance_km, calculate_bounding_box
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def get_categories(request):
+    cats = Category.objects.filter(isActive=True)
+    return api_success(data=CategorySerializer(cats, many=True).data)
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def get_profile_by_id(request, id):
+    profile = ElectricianProfile.objects.filter(id=id).select_related('user').prefetch_related(
+        'services__category', 'availabilitySlots', 'documents', 'timeOffs'
+    ).first()
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+
+    data = ElectricianProfileSerializer(profile).data
+    # Attach reviews if reviews app exists
+    from reviews.models import Review
+    from reviews.serializers import ReviewSerializer
+    reviews = Review.objects.filter(electrician=profile).select_related('customer').order_by('-createdAt')[:10]
+    data['reviews'] = ReviewSerializer(reviews, many=True).data
+
+    return api_success(data=data)
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def my_profile_view(request):
+    profile, _ = ElectricianProfile.objects.get_or_create(user=request.user)
+    if request.method == 'GET':
+        return api_success(data=ElectricianProfileSerializer(profile).data)
+
+    data = request.data
+    updatable = [
+        'bio', 'experienceYears', 'skills', 'serviceRadiusKm', 'latitude',
+        'longitude', 'addressText', 'city', 'hourlyRate', 'emergencyAvailable',
+        'portfolioPhotos'
+    ]
+    for key in updatable:
+        if key in data:
+            setattr(profile, key, data[key])
+    profile.save()
+    return api_success(data=ElectricianProfileSerializer(profile).data, message='Profile updated.')
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_online_view(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+    profile.isOnline = not profile.isOnline
+    profile.save()
+    return api_success(data={'isOnline': profile.isOnline}, message=f"You are now {'online' if profile.isOnline else 'offline'}.")
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def add_service_view(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+
+    data = request.data
+    category_id = data.get('categoryId')
+    category = Category.objects.filter(id=category_id).first()
+    if not category:
+        return api_error('Category not found', code='NOT_FOUND', status_code=404)
+
+    service = Service.objects.create(
+        electricianProfile=profile,
+        category=category,
+        title=data.get('title', 'Service'),
+        description=data.get('description', ''),
+        pricingType=data.get('pricingType', 'FIXED'),
+        basePrice=float(data.get('basePrice', 0.0)),
+        estimatedDurationMin=int(data.get('estimatedDurationMin', 60))
+    )
+    return api_success(data=ServiceSerializer(service).data, message='Service created.', status_code=201)
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def service_detail_view(request, id):
+    profile = getattr(request.user, 'electricianProfile', None)
+    service = Service.objects.filter(id=id, electricianProfile=profile).first()
+    if not service:
+        return api_error('Service not found', code='NOT_FOUND', status_code=404)
+
+    if request.method == 'DELETE':
+        service.delete()
+        return api_success(message='Service deleted.')
+
+    data = request.data
+    for field in ['title', 'description', 'pricingType', 'basePrice', 'estimatedDurationMin', 'isActive']:
+        if field in data:
+            setattr(service, field, data[field])
+    service.save()
+    return api_success(data=ServiceSerializer(service).data, message='Service updated.')
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def set_availability_view(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+
+    slots_data = request.data.get('slots', [])
+    AvailabilitySlot.objects.filter(electricianProfile=profile).delete()
+    created_slots = []
+    for s in slots_data:
+        slot = AvailabilitySlot.objects.create(
+            electricianProfile=profile,
+            dayOfWeek=int(s.get('dayOfWeek', 0)),
+            startTime=s.get('startTime', '09:00'),
+            endTime=s.get('endTime', '18:00'),
+            isActive=s.get('isActive', True)
+        )
+        created_slots.append(slot)
+
+    return api_success(data=AvailabilitySlotSerializer(created_slots, many=True).data, message='Availability slots updated.')
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def add_time_off_view(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+
+    data = request.data
+    record = TimeOff.objects.create(
+        electricianProfile=profile,
+        startDate=data.get('startDate'),
+        endDate=data.get('endDate'),
+        reason=data.get('reason', '')
+    )
+    return api_success(data=TimeOffSerializer(record).data, message='Time off registered.', status_code=201)
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def upload_document_view(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+
+    data = request.data
+    doc = VerificationDocument.objects.create(
+        electricianProfile=profile,
+        documentType=data.get('documentType', 'TRADE_LICENSE'),
+        documentUrl=data.get('documentUrl', ''),
+        documentNumber=data.get('documentNumber', ''),
+        verificationStatus=VerificationStatus.PENDING
+    )
+    return api_success(data=VerificationDocumentSerializer(doc).data, message='Document submitted for review.', status_code=201)
+
+# Geospatial Search View
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def search_view(request):
+    params = request.query_params
+    try:
+        lat = float(params.get('lat', 23.8103))
+        lng = float(params.get('lng', 90.4125))
+        radius_km = float(params.get('radius', 25.0))
+    except (ValueError, TypeError):
+        lat, lng, radius_km = 23.8103, 90.4125, 25.0
+
+    category_id = params.get('categoryId')
+    min_rating = float(params.get('minRating')) if params.get('minRating') else None
+    min_price = float(params.get('minPrice')) if params.get('minPrice') else None
+    max_price = float(params.get('maxPrice')) if params.get('maxPrice') else None
+    emergency_only = params.get('emergencyOnly') in ('true', '1', True)
+    available_now = params.get('availableNow') in ('true', '1', True)
+    query = params.get('query', '').strip().lower()
+    sort = params.get('sort', 'distance_asc')
+    page = max(1, int(params.get('page', 1)))
+    limit = max(1, min(50, int(params.get('limit', 12))))
+
+    # Bounding box prefilter
+    bbox = calculate_bounding_box(lat, lng, radius_km)
+    qs = ElectricianProfile.objects.filter(
+        verificationStatus=VerificationStatus.APPROVED,
+        latitude__gte=bbox['min_lat'],
+        latitude__lte=bbox['max_lat'],
+        longitude__gte=bbox['min_lon'],
+        longitude__lte=bbox['max_lon']
+    ).select_related('user').prefetch_related('services__category')
+
+    if available_now:
+        qs = qs.filter(isOnline=True)
+    if emergency_only:
+        qs = qs.filter(emergencyAvailable=True)
+    if min_rating:
+        qs = qs.filter(ratingAverage__gte=min_rating)
+    if min_price:
+        qs = qs.filter(hourlyRate__gte=min_price)
+    if max_price:
+        qs = qs.filter(hourlyRate__lte=max_price)
+    if category_id:
+        import uuid as _uuid
+        try:
+            _uuid.UUID(str(category_id))
+            qs = qs.filter(services__category_id=category_id).distinct()
+        except ValueError:
+            qs = qs.filter(services__category__slug=category_id).distinct()
+
+    items = []
+    for profile in qs:
+        dist = calculate_distance_km(lat, lng, profile.latitude, profile.longitude)
+        if dist <= radius_km:
+            if query:
+                user_name = profile.user.name.lower()
+                bio = (profile.bio or '').lower()
+                city = (profile.city or '').lower()
+                skills = [s.lower() for s in (profile.skills or [])]
+                service_titles = [s.title.lower() for s in profile.services.all()]
+                category_names = [s.category.name.lower() for s in profile.services.all()]
+                if not (
+                    query in user_name or query in bio or query in city or
+                    any(query in sk for sk in skills) or
+                    any(query in st for st in service_titles) or
+                    any(query in cn for cn in category_names)
+                ):
+                    continue
+            profile.distanceKm = dist
+            items.append(profile)
+
+    # Sorting
+    if sort == 'distance_asc':
+        items.sort(key=lambda x: getattr(x, 'distanceKm', 999999))
+    elif sort == 'rating_desc':
+        items.sort(key=lambda x: x.ratingAverage, reverse=True)
+    elif sort == 'price_asc':
+        items.sort(key=lambda x: x.hourlyRate)
+    elif sort == 'price_desc':
+        items.sort(key=lambda x: x.hourlyRate, reverse=True)
+    elif sort == 'experience_desc':
+        items.sort(key=lambda x: x.experienceYears, reverse=True)
+
+    total = len(items)
+    start = (page - 1) * limit
+    end = start + limit
+    paginated = items[start:end]
+
+    serialized = ElectricianProfileSerializer(paginated, many=True).data
+
+    return api_success(
+        data=serialized,
+        message='Electricians found matching criteria.',
+        meta={
+            'total': total,
+            'page': page,
+            'limit': limit,
+            'totalPages': math.ceil(total / limit) if total > 0 else 1
+        }
+    )

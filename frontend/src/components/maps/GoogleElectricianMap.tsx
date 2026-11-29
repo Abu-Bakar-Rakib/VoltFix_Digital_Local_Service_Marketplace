@@ -239,7 +239,7 @@ export const GoogleElectricianMap: React.FC<GoogleElectricianMapProps> = ({
       const marker = new google.maps.Marker({
         position: { lat: elec.latitude, lng: elec.longitude },
         map,
-        title: elec.user?.name || 'Verified Electrician',
+        title: elec.user?.name || 'Verified Specialist',
         icon: {
           path: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
           fillColor: elec.isOnline ? '#f59e0b' : '#94a3b8',
@@ -257,7 +257,7 @@ export const GoogleElectricianMap: React.FC<GoogleElectricianMapProps> = ({
         const content = `
           <div style="padding: 8px 12px; font-family: sans-serif; color: #0f172a; max-width: 220px;">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-              <strong style="font-size: 13px;">${elec.user?.name || 'Electrician'}</strong>
+              <strong style="font-size: 13px;">${elec.user?.name || 'Specialist'}</strong>
               <span style="font-size: 11px; background: #e0f2fe; color: #0369a1; padding: 1px 6px; border-radius: 4px;">${elec.isOnline ? 'Online' : 'Offline'}</span>
             </div>
             <div style="font-size: 11px; color: #475569; margin-bottom: 4px;">
@@ -329,7 +329,7 @@ export const GoogleElectricianMap: React.FC<GoogleElectricianMapProps> = ({
             <button
               type="button"
               onClick={onSwitchToLeaflet}
-              className="px-4 py-2 rounded-xl bg-volt-500 hover:bg-volt-400 text-slate-950 font-bold text-xs shadow-glow-volt transition-all flex items-center gap-1.5"
+              className="btn-primary !py-2 !px-4"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Switch to Free OpenStreetMap

@@ -7,11 +7,11 @@ import { sendSuccess, sendError } from '../utils/response';
 export class BookingController {
   async createDirectBooking(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      let customerId: string = req.user?.userId || '';
-      if (!customerId) {
-        const defaultCustomer = await userRepository.findByEmail('customer@voltfix.com');
-        customerId = defaultCustomer?.id || 'usr-cust-01';
+      if (!req.user?.userId) {
+        sendError(res, 'Authentication required to create a booking.', 401, 'UNAUTHORIZED');
+        return;
       }
+      const customerId: string = req.user.userId;
       const booking = await bookingService.createDirectBooking(customerId, req.body);
       sendSuccess(res, booking, 'Booking request created successfully.', 201);
     } catch (err) {
@@ -21,11 +21,11 @@ export class BookingController {
 
   async createOpenRequest(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      let customerId: string = req.user?.userId || '';
-      if (!customerId) {
-        const defaultCustomer = await userRepository.findByEmail('customer@voltfix.com');
-        customerId = defaultCustomer?.id || 'usr-cust-01';
+      if (!req.user?.userId) {
+        sendError(res, 'Authentication required to publish an open request.', 401, 'UNAUTHORIZED');
+        return;
       }
+      const customerId: string = req.user.userId;
       const booking = await bookingService.createOpenRequest(customerId, req.body);
       sendSuccess(res, booking, 'Open electrical request published.', 201);
     } catch (err) {

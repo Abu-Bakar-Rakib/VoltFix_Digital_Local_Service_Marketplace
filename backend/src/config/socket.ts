@@ -47,9 +47,9 @@ export function setupSocketIO(httpServer: HttpServer, clientUrl: string): Socket
       socket.leave(`booking:${bookingId}`);
     });
 
-    // Handle real-time chat message broadcast
+    // Handle real-time chat message broadcast to other participants in booking room
     socket.on('send_message', (data: { bookingId: string; message: any }) => {
-      io.to(`booking:${data.bookingId}`).emit('new_message', data.message);
+      socket.to(`booking:${data.bookingId}`).emit('new_message', data.message);
     });
 
     // Real-time typing indicators

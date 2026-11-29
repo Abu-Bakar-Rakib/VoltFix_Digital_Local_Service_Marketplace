@@ -22,9 +22,21 @@ export const invoiceService = {
     invoiceId?: string;
     amount: number;
     method: string;
+    provider?: string;
+    accountNumber?: string;
+    transactionId?: string;
+    cardBrand?: string;
+    cardLast4?: string;
+    cardHolder?: string;
+    notes?: string;
     idempotencyKey?: string;
-  }): Promise<Payment> {
-    const res = await api.post<ApiResponse<Payment>>('/payments', data);
+  }): Promise<{ payment: Payment; invoice: Invoice; receipt: any }> {
+    const res = await api.post<ApiResponse<any>>('/payments/', data);
+    return res.data.data;
+  },
+
+  async acknowledgePayment(paymentId: string): Promise<Payment> {
+    const res = await api.post<ApiResponse<Payment>>(`/payments/${paymentId}/acknowledge`);
     return res.data.data;
   },
 

@@ -40,7 +40,7 @@ export const MobileBottomBar: React.FC = () => {
         >
           <Home className={`w-5 h-5 transition-transform ${isActive('/') ? 'scale-110' : ''}`} />
           <span className="text-[10px] mt-1 tracking-tight">
-            {language === 'bn' ? 'হোম' : 'Home'}
+            {t('navHome')}
           </span>
         </Link>
 
@@ -55,7 +55,7 @@ export const MobileBottomBar: React.FC = () => {
         >
           <Search className={`w-5 h-5 transition-transform ${isActive('/search') && !isEmergencyActive ? 'scale-110' : ''}`} />
           <span className="text-[10px] mt-1 tracking-tight">
-            {language === 'bn' ? 'ম্যাপে খুঁজুন' : 'Find Map'}
+            {t('navFind')}
           </span>
         </Link>
 
@@ -73,7 +73,7 @@ export const MobileBottomBar: React.FC = () => {
             <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-300 animate-ping" />
           </div>
           <span className="text-[9px] font-black tracking-tight mt-0.5">
-            {language === 'bn' ? 'জরুরি ২৪/৭' : '24/7 Urgent'}
+            {t('navEmergency')}
           </span>
         </Link>
 
@@ -92,7 +92,7 @@ export const MobileBottomBar: React.FC = () => {
             <User className="w-5 h-5" />
           )}
           <span className="text-[10px] mt-1 tracking-tight">
-            {user ? (language === 'bn' ? 'ড্যাশবোর্ড' : 'Account') : (language === 'bn' ? 'লগইন' : 'Login')}
+            {user ? t('navDashboard') : t('navLogin')}
           </span>
         </Link>
       </div>

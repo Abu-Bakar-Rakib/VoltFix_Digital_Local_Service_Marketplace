@@ -4,17 +4,13 @@
   "description": "VoltFix API - Local Service Marketplace for Electricians",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
-    "build": "prisma generate && tsc",
-    "start": "node dist/server.js",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:deploy": "prisma migrate deploy",
-    "prisma:seed": "ts-node-dev prisma/seed.ts",
-    "test": "jest --detectOpenHandles --forceExit",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
-    "lint": "tsc --noEmit"
+    "dev": "python manage.py runserver 0.0.0.0:5000",
+    "start": "python manage.py runserver 0.0.0.0:5000",
+    "migrate": "python manage.py makemigrations && python manage.py migrate",
+    "seed": "python manage.py seed_voltfix",
+    "check": "python manage.py check",
+    "test": "python manage.py test",
+    "lint": "python manage.py check"
   },
   "prisma": {
     "seed": "ts-node-dev prisma/seed.ts"

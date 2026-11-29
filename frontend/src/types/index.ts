@@ -70,6 +70,13 @@ export interface ElectricianProfile {
   services?: Service[];
   reviews?: Review[];
   distanceKm?: number;
+  documents?: {
+    id: string;
+    documentType: string;
+    documentNumber: string;
+    documentUrl?: string;
+    verificationStatus: string;
+  }[];
 }
 
 export interface BookingPhoto {
@@ -100,7 +107,9 @@ export interface Invoice {
   invoiceNumber: string;
   bookingId: string;
   electricianId: string;
+  electrician?: ElectricianProfile;
   customerId: string;
+  customer?: User;
   laborCost: number;
   partsCost: number;
   tax: number;
@@ -120,10 +129,13 @@ export interface Payment {
   customerId: string;
   amount: number;
   currency: string;
-  method: 'CASH' | 'ONLINE_SANDBOX' | 'CARD' | 'WALLET';
+  method: 'CASH' | 'COD' | 'ONLINE_SANDBOX' | 'CARD' | 'WALLET' | 'MOBILE_BANKING' | 'BKASH' | 'NAGAD' | 'ROCKET';
   status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED';
   transactionId?: string;
   receiptUrl?: string;
+  metadata?: Record<string, any>;
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: string | null;
   createdAt: string;
 }
 
