@@ -59,6 +59,15 @@ export const BookingDetailPage: React.FC = () => {
   );
   const [actionError, setActionError] = useState<string | null>(null);
   const [acknowledgingPayment, setAcknowledgingPayment] = useState<boolean>(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState<boolean>(false);
+  const [rescheduleDate, setRescheduleDate] = useState<string>('');
+  const [rescheduleReason, setRescheduleReason] = useState<string>('');
+  const [rescheduling, setRescheduling] = useState<boolean>(false);
+  const [disputeOpen, setDisputeOpen] = useState<boolean>(false);
+  const [disputeReason, setDisputeReason] = useState<string>('');
+  const [disputeDescription, setDisputeDescription] = useState<string>('');
+  const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
+  const [disputeNotice, setDisputeNotice] = useState<string | null>(null);
 
   const fetchBooking = () => {
     if (id) {
@@ -517,10 +526,38 @@ export const BookingDetailPage: React.FC = () => {
 
                 {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
                   <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date(booking.scheduledAt);
+                      setRescheduleDate(
+                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                      );
+                      setRescheduleOpen(true);
+                    }}
+                    className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'সময় পরিবর্তন করুন' : 'Reschedule Booking'}</span>
+                  </button>
+                )}
+
+                {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
+                  <button
                     onClick={handleCancelBooking}
                     className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
                     {t('cancelBookingBtn')}
+                  </button>
+                )}
+
+                {['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
+                  <button
+                    type="button"
+                    onClick={() => setDisputeOpen(true)}
+                    className="w-full py-2.5 rounded-xl border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'অভিযোগ / ডিসপিউট করুন' : 'File a Dispute'}</span>
                   </button>
                 )}
               </div>
@@ -591,11 +628,45 @@ export const BookingDetailPage: React.FC = () => {
 
                 {!['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
                   <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date(booking.scheduledAt);
+                      setRescheduleDate(
+                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                      );
+                      setRescheduleOpen(true);
+                    }}
+                    className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'সময় পরিবর্তন করুন' : 'Reschedule Booking'}</span>
+                  </button>
+                )}
+
+                {!['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
+                  <button
                     onClick={handleCancelBooking}
                     className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
                     {t('cancelBookingBtn')}
                   </button>
+                )}
+
+                {['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
+                  <button
+                    type="button"
+                    onClick={() => setDisputeOpen(true)}
+                    className="w-full py-2.5 rounded-xl border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'অভিযোগ / ডিসপিউট করুন' : 'File a Dispute'}</span>
+                  </button>
+                )}
+
+                {disputeNotice && (
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+                    {disputeNotice}
+                  </div>
                 )}
               </div>
             )}
@@ -652,6 +723,148 @@ export const BookingDetailPage: React.FC = () => {
         problemDescription={booking.problemDescription}
         estimatedFee={booking.electrician?.hourlyRate || 450}
       />
+
+      {/* Reschedule Modal */}
+      {rescheduleOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!rescheduleDate) return;
+              setRescheduling(true);
+              setActionError(null);
+              try {
+                await bookingService.rescheduleBooking(
+                  booking.id,
+                  new Date(rescheduleDate).toISOString(),
+                  rescheduleReason || undefined
+                );
+                setRescheduleOpen(false);
+                setRescheduleReason('');
+                fetchBooking();
+              } catch (err: any) {
+                setActionError(err.response?.data?.error?.message || 'Failed to reschedule booking.');
+              } finally {
+                setRescheduling(false);
+              }
+            }}
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              {isBn ? 'অর্ডারের সময় পরিবর্তন করুন' : 'Reschedule Booking'}
+            </h3>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isBn ? 'নতুন তারিখ ও সময়' : 'New Date & Time'}
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={rescheduleDate}
+                onChange={(e) => setRescheduleDate(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isBn ? 'কারণ (ঐচ্ছিক)' : 'Reason (optional)'}
+              </label>
+              <input
+                type="text"
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                placeholder={isBn ? 'যেমন: সময়ের পরিবর্তন প্রয়োজন' : 'e.g. Schedule conflict'}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRescheduleOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {isBn ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button type="submit" disabled={rescheduling} className="btn-primary">
+                {rescheduling ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'নিশ্চিত করুন' : 'Confirm')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Dispute Modal */}
+      {disputeOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!disputeReason.trim() || !disputeDescription.trim()) return;
+              setSubmittingDispute(true);
+              setActionError(null);
+              try {
+                await bookingService.createDispute(booking.id, disputeReason.trim(), disputeDescription.trim());
+                setDisputeOpen(false);
+                setDisputeReason('');
+                setDisputeDescription('');
+                setDisputeNotice(
+                  isBn
+                    ? 'আপনার অভিযোগ অ্যাডমিন ডিসপিউট ডেস্কে পাঠানো হয়েছে।'
+                    : 'Your dispute has been submitted to the Admin Dispute Desk.'
+                );
+              } catch (err: any) {
+                setActionError(err.response?.data?.error?.message || 'Failed to submit dispute.');
+              } finally {
+                setSubmittingDispute(false);
+              }
+            }}
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              <span>{isBn ? 'অভিযোগ / ডিসপিউট দাখিল করুন' : 'File a Dispute'}</span>
+            </h3>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isBn ? 'অভিযোগের বিষয়' : 'Reason'}
+              </label>
+              <input
+                type="text"
+                required
+                value={disputeReason}
+                onChange={(e) => setDisputeReason(e.target.value)}
+                placeholder={isBn ? 'যেমন: অসম্পূর্ণ কাজ বা অতিরিক্ত চার্জ' : 'e.g. Incomplete work or billing issue'}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isBn ? 'বিস্তারিত বিবরণ' : 'Description'}
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={disputeDescription}
+                onChange={(e) => setDisputeDescription(e.target.value)}
+                placeholder={isBn ? 'ঘটনাটি বিস্তারিত লিখুন...' : 'Describe what happened...'}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDisputeOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {isBn ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button type="submit" disabled={submittingDispute} className="btn-primary">
+                {submittingDispute ? (isBn ? 'পাঠানো হচ্ছে...' : 'Submitting...') : (isBn ? 'দাখিল করুন' : 'Submit Dispute')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

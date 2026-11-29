@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
 import { bookingService } from '../services/booking.service';
 import { invoiceService } from '../services/invoice.service';
-import { ElectricianProfile, Booking } from '../types';
+import { ElectricianProfile, Booking, Category } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
@@ -24,6 +24,9 @@ import {
   X,
   Compass,
   MessageSquare,
+  Plus,
+  Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { CustomerWorkMap } from '../components/maps/CustomerWorkMap';
 import { useChat } from '../contexts/ChatContext';
@@ -42,8 +45,22 @@ export const ElectricianDashboard: React.FC = () => {
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [togglingOnline, setTogglingOnline] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map' | 'catalog'>('jobs');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [newServiceTitle, setNewServiceTitle] = useState('');
+  const [newServiceCategory, setNewServiceCategory] = useState('');
+  const [newServiceType, setNewServiceType] = useState<'FIXED' | 'HOURLY' | 'INSPECTION'>('FIXED');
+  const [newServicePrice, setNewServicePrice] = useState<number>(350);
+  const [addingService, setAddingService] = useState(false);
+  const [availDays, setAvailDays] = useState<number[]>([0, 1, 2, 3, 4, 6]);
+  const [availStart, setAvailStart] = useState('09:00');
+  const [availEnd, setAvailEnd] = useState('20:00');
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [timeOffStart, setTimeOffStart] = useState('');
+  const [timeOffEnd, setTimeOffEnd] = useState('');
+  const [timeOffReason, setTimeOffReason] = useState('');
+  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
 
   // Profile editing state
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -61,16 +78,21 @@ export const ElectricianDashboard: React.FC = () => {
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [profData, bookData, openData, earnData] = await Promise.all([
+      const [profData, bookData, openData, earnData, catData] = await Promise.all([
         electricianService.getMyProfile(),
         bookingService.getMyBookings(),
         bookingService.getOpenRequests(),
         invoiceService.getEarnings().catch(() => null),
+        electricianService.getCategories().catch(() => []),
       ]);
       setProfile(profData);
       setBookings(bookData);
       setOpenRequests(openData);
       setEarnings(earnData);
+      setCategories(catData);
+      if (catData.length > 0 && !newServiceCategory) {
+        setNewServiceCategory(catData[0].id);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -213,8 +235,8 @@ export const ElectricianDashboard: React.FC = () => {
             <div className="flex items-center gap-2 px-2">
               <span
                 className={`w-2.5 h-2.5 rounded-full transition-all ${profile?.isOnline
-                    ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
-                    : 'bg-slate-400 dark:bg-slate-600'
+                  ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
+                  : 'bg-slate-400 dark:bg-slate-600'
                   }`}
               />
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -226,8 +248,8 @@ export const ElectricianDashboard: React.FC = () => {
               onClick={handleToggleOnline}
               disabled={togglingOnline}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${profile?.isOnline
-                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xs'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xs'
+                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
                 }`}
             >
               <Power className="w-3.5 h-3.5" />
@@ -323,8 +345,8 @@ export const ElectricianDashboard: React.FC = () => {
               type="button"
               onClick={() => setActiveTab('jobs')}
               className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'jobs'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
                 }`}
             >
               <Wrench className="w-3.5 h-3.5" />
@@ -335,8 +357,8 @@ export const ElectricianDashboard: React.FC = () => {
               type="button"
               onClick={() => setActiveTab('bids')}
               className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'bids'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
                 }`}
             >
               <Send className="w-3.5 h-3.5" />
@@ -347,12 +369,24 @@ export const ElectricianDashboard: React.FC = () => {
               type="button"
               onClick={() => setActiveTab('map')}
               className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'map'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
                 }`}
             >
               <Compass className="w-3.5 h-3.5" />
               <span>{t('tabJobMap')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('catalog')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'catalog'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
+                }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Services & Schedule</span>
             </button>
           </div>
         </div>
@@ -372,8 +406,8 @@ export const ElectricianDashboard: React.FC = () => {
                   <div
                     key={b.id}
                     className={`p-5 rounded-2xl bg-white dark:bg-[#0D1322] border transition-all flex flex-col justify-between gap-4 ${selectedJobId === b.id
-                        ? 'border-amber-500 shadow-md ring-2 ring-amber-500/30'
-                        : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-amber-500 shadow-md ring-2 ring-amber-500/30'
+                      : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                   >
                     <div className="space-y-2.5">
@@ -487,8 +521,8 @@ export const ElectricianDashboard: React.FC = () => {
                   <div
                     key={req.id}
                     className={`p-4 rounded-2xl bg-white dark:bg-[#0D1322] border transition-all flex flex-col justify-between gap-3 ${selectedJobId === req.id
-                        ? 'border-violet-500 shadow-md ring-2 ring-violet-500/30'
-                        : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-violet-500 shadow-md ring-2 ring-violet-500/30'
+                      : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                   >
                     <div className="space-y-2">
@@ -557,6 +591,270 @@ export const ElectricianDashboard: React.FC = () => {
               onAcceptBooking={handleAcceptBooking}
               height="580px"
             />
+          </div>
+        )}
+
+        {/* TAB 4: SERVICES, SCHEDULE & EARNINGS */}
+        {activeTab === 'catalog' && (
+          <div className="space-y-6">
+            {catalogNotice && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between">
+                <span>{catalogNotice}</span>
+                <button type="button" onClick={() => setCatalogNotice(null)}>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Earnings Breakdown */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-500" />
+                <span>Earnings & Commission Summary</span>
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06]">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Gross Billed</p>
+                  <p className="text-lg font-bold font-mono text-slate-900 dark:text-white mt-0.5">
+                    ৳{(earnings?.totalGross ?? earnings?.totalEarnings ?? 0).toFixed(2)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06]">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Platform Commission (10%)</p>
+                  <p className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-0.5">
+                    ৳{((earnings?.totalGross ?? earnings?.totalEarnings ?? 0) * 0.1).toFixed(2)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">Net Take-Home (90%)</p>
+                  <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    ৳{((earnings?.totalGross ?? earnings?.totalEarnings ?? 0) * 0.9).toFixed(2)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Service Catalog Manager */}
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-amber-500" />
+                  <span>My Service Catalog ({profile?.services?.length || 0})</span>
+                </h3>
+
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {(profile?.services || []).length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">No services added yet.</p>
+                  ) : (
+                    profile?.services?.map((srv) => (
+                      <div
+                        key={srv.id}
+                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">{srv.title}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {srv.pricingType} • ৳{srv.basePrice}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await electricianService.deleteService(srv.id);
+                            fetchData(true);
+                          }}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          title="Delete service"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newServiceTitle.trim() || !newServiceCategory) return;
+                    setAddingService(true);
+                    try {
+                      await electricianService.addService({
+                        title: newServiceTitle.trim(),
+                        categoryId: newServiceCategory,
+                        pricingType: newServiceType,
+                        basePrice: Number(newServicePrice),
+                        estimatedDurationMin: 60,
+                      } as any);
+                      setNewServiceTitle('');
+                      setCatalogNotice('Service added to your catalog.');
+                      fetchData(true);
+                    } finally {
+                      setAddingService(false);
+                    }
+                  }}
+                  className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2.5"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newServiceTitle}
+                    onChange={(e) => setNewServiceTitle(e.target.value)}
+                    placeholder="Service title (e.g. Ceiling Fan Installation)"
+                    className="input-base text-xs"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={newServiceCategory}
+                      onChange={(e) => setNewServiceCategory(e.target.value)}
+                      className="input-base text-xs"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newServiceType}
+                      onChange={(e) => setNewServiceType(e.target.value as any)}
+                      className="input-base text-xs"
+                    >
+                      <option value="FIXED">FIXED</option>
+                      <option value="HOURLY">HOURLY</option>
+                      <option value="INSPECTION">INSPECTION</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="10"
+                      required
+                      value={newServicePrice}
+                      onChange={(e) => setNewServicePrice(Number(e.target.value))}
+                      className="input-base text-xs"
+                    />
+                  </div>
+                  <button type="submit" disabled={addingService} className="btn-primary w-full justify-center !py-2 text-xs">
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{addingService ? 'Adding...' : 'Add Service'}</span>
+                  </button>
+                </form>
+              </div>
+
+              {/* Weekly Availability & Time-Off */}
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-sky-500" />
+                  <span>Weekly Availability & Time-Off</span>
+                </h3>
+
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, idx) => {
+                      const active = availDays.includes(idx);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() =>
+                            setAvailDays((prev) =>
+                              prev.includes(idx) ? prev.filter((d) => d !== idx) : [...prev, idx]
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${active
+                              ? 'bg-amber-500 border-amber-500 text-slate-950'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                            }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="time"
+                      value={availStart}
+                      onChange={(e) => setAvailStart(e.target.value)}
+                      className="input-base text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={availEnd}
+                      onChange={(e) => setAvailEnd(e.target.value)}
+                      className="input-base text-xs"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingSchedule}
+                    onClick={async () => {
+                      setSavingSchedule(true);
+                      try {
+                        await electricianService.setAvailability(
+                          availDays.map((dayOfWeek) => ({
+                            dayOfWeek,
+                            startTime: availStart,
+                            endTime: availEnd,
+                            isActive: true,
+                          }))
+                        );
+                        setCatalogNotice('Weekly availability saved.');
+                      } finally {
+                        setSavingSchedule(false);
+                      }
+                    }}
+                    className="btn-secondary w-full justify-center !py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {savingSchedule ? 'Saving...' : 'Save Weekly Schedule'}
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!timeOffStart || !timeOffEnd) return;
+                    await electricianService.addTimeOff({
+                      startDate: timeOffStart,
+                      endDate: timeOffEnd,
+                      reason: timeOffReason,
+                    });
+                    setTimeOffStart('');
+                    setTimeOffEnd('');
+                    setTimeOffReason('');
+                    setCatalogNotice('Time-off dates registered.');
+                  }}
+                  className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2"
+                >
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Schedule Time-Off</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      required
+                      value={timeOffStart}
+                      onChange={(e) => setTimeOffStart(e.target.value)}
+                      className="input-base text-xs"
+                    />
+                    <input
+                      type="date"
+                      required
+                      value={timeOffEnd}
+                      onChange={(e) => setTimeOffEnd(e.target.value)}
+                      className="input-base text-xs"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={timeOffReason}
+                    onChange={(e) => setTimeOffReason(e.target.value)}
+                    placeholder="Reason (optional)"
+                    className="input-base text-xs"
+                  />
+                  <button type="submit" className="btn-secondary w-full justify-center !py-2 text-xs font-bold cursor-pointer">
+                    Register Time-Off
+                  </button>
+                </form>
+              </div>
+            </div>
           </div>
         )}
 

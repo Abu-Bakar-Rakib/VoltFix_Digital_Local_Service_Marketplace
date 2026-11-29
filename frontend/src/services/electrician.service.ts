@@ -65,4 +65,19 @@ export const electricianService = {
     });
     return res.data.data;
   },
+
+  async getFavorites(): Promise<ElectricianProfile[]> {
+    const res = await api.get<ApiResponse<ElectricianProfile[]>>('/electricians/favorites');
+    return res.data.data;
+  },
+
+  async addFavorite(id: string): Promise<{ isFavorite: boolean }> {
+    const res = await api.post<ApiResponse<{ isFavorite: boolean }>>(`/electricians/${id}/favorite`);
+    return res.data.data;
+  },
+
+  async removeFavorite(id: string): Promise<{ isFavorite: boolean }> {
+    const res = await api.delete<ApiResponse<{ isFavorite: boolean }>>(`/electricians/${id}/favorite`);
+    return res.data.data;
+  },
 };

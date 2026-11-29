@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { bookingService } from '../services/booking.service';
-import { Booking } from '../types';
+import { electricianService } from '../services/electrician.service';
+import { Booking, ElectricianProfile } from '../types';
+import { UserAvatar } from '../components/common/UserAvatar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
@@ -22,6 +24,7 @@ import {
   MessageSquare,
   History,
   CreditCard,
+  Heart,
 } from 'lucide-react';
 
 export const CustomerDashboard: React.FC = () => {
@@ -29,6 +32,7 @@ export const CustomerDashboard: React.FC = () => {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'bookings' | 'open-requests' | 'new-request'>('bookings');
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [favorites, setFavorites] = useState<ElectricianProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [payModalBooking, setPayModalBooking] = useState<Booking | null>(null);
 
@@ -57,9 +61,26 @@ export const CustomerDashboard: React.FC = () => {
       .finally(() => setLoading(false));
   };
 
+  const fetchFavorites = () => {
+    electricianService
+      .getFavorites()
+      .then(setFavorites)
+      .catch(() => { });
+  };
+
   useEffect(() => {
     fetchBookings();
+    fetchFavorites();
   }, []);
+
+  const handleRemoveFavorite = async (id: string) => {
+    try {
+      await electricianService.removeFavorite(id);
+      setFavorites((prev) => prev.filter((f) => f.id !== id));
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const handlePostOpenRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,6 +293,51 @@ export const CustomerDashboard: React.FC = () => {
                     }`}>
                     {step.label}
                   </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Saved Specialists */}
+        {favorites.length > 0 && activeTab !== 'new-request' && (
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                <Heart className="w-3.5 h-3.5 text-rose-500 fill-current" />
+                <span>Saved Specialists ({favorites.length})</span>
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 overflow-x-auto pb-1">
+              {favorites.map((fav) => (
+                <div
+                  key={fav.id}
+                  className="shrink-0 flex items-center gap-3 p-2.5 pr-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-white/[0.06]"
+                >
+                  <UserAvatar
+                    name={fav.user?.name}
+                    avatarUrl={fav.user?.avatarUrl}
+                    className="w-9 h-9 rounded-lg text-xs"
+                  />
+                  <div className="min-w-0">
+                    <Link
+                      to={`/electricians/${fav.id}`}
+                      className="text-xs font-bold text-slate-900 dark:text-white hover:text-amber-500 truncate block max-w-[130px]"
+                    >
+                      {fav.user?.name}
+                    </Link>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {fav.city} • ৳{fav.hourlyRate}/hr
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFavorite(fav.id)}
+                    className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                    title="Remove from saved"
+                  >
+                    <Heart className="w-3.5 h-3.5 fill-current" />
+                  </button>
                 </div>
               ))}
             </div>

@@ -167,6 +167,18 @@ def update_booking_status(request, id):
         reason=reason
     )
 
+    from accounts.models import Notification
+    recipient = booking.electrician.user if is_customer and booking.electrician else booking.customer
+    if recipient and recipient.id != request.user.id:
+        Notification.objects.create(
+            user=recipient,
+            title=f'Booking #{booking.bookingNumber} {to_status.replace("_", " ").title()}',
+            message=f'Booking status changed from {from_status} to {to_status}.',
+            type='BOOKING_STATUS',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
+
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message=f"Booking status updated to {to_status}.")
 
 @api_view(['POST'])

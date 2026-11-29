@@ -21,6 +21,7 @@ import {
   Award,
   ChevronRight,
   Sparkles,
+  Heart,
 } from 'lucide-react';
 
 export const ElectricianDetailPage: React.FC = () => {
@@ -33,6 +34,8 @@ export const ElectricianDetailPage: React.FC = () => {
   const [bookingModalOpen, setBookingModalOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [selectedService, setSelectedService] = useState<Service | undefined>(undefined);
+  const [isFavorite, setIsFavorite] = useState<boolean>(false);
+  const [togglingFav, setTogglingFav] = useState<boolean>(false);
 
   useEffect(() => {
     if (id) {
@@ -43,6 +46,37 @@ export const ElectricianDetailPage: React.FC = () => {
         .finally(() => setLoading(false));
     }
   }, [id]);
+
+  useEffect(() => {
+    if (user?.role === 'CUSTOMER' && id) {
+      electricianService
+        .getFavorites()
+        .then((favs) => setIsFavorite(favs.some((f) => f.id === id)))
+        .catch(() => {});
+    }
+  }, [user, id]);
+
+  const handleToggleFavorite = async () => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!id || togglingFav) return;
+    setTogglingFav(true);
+    try {
+      if (isFavorite) {
+        await electricianService.removeFavorite(id);
+        setIsFavorite(false);
+      } else {
+        await electricianService.addFavorite(id);
+        setIsFavorite(true);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setTogglingFav(false);
+    }
+  };
 
   // If user was redirected back after logging in to book, auto-open the booking wizard
   useEffect(() => {
@@ -154,13 +188,30 @@ export const ElectricianDetailPage: React.FC = () => {
               <span className="text-2xl font-black text-slate-900 dark:text-white">৳{electrician.hourlyRate}</span>
               <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Standard Hourly Rate</span>
             </div>
-            <button
-              onClick={() => handleBookService()}
-              className="btn-primary"
-            >
-              <Zap className="w-4 h-4 fill-current" />
-              <span>Book Specialist</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {(!user || user.role === 'CUSTOMER') && (
+                <button
+                  type="button"
+                  onClick={handleToggleFavorite}
+                  disabled={togglingFav}
+                  className={`h-10 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    isFavorite
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current text-rose-500' : ''}`} />
+                  <span>{isFavorite ? 'Saved' : 'Save'}</span>
+                </button>
+              )}
+              <button
+                onClick={() => handleBookService()}
+                className="btn-primary"
+              >
+                <Zap className="w-4 h-4 fill-current" />
+                <span>Book Specialist</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>

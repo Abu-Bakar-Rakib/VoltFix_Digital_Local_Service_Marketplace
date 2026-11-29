@@ -185,6 +185,52 @@ def logout_view(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+def forgot_password_view(request):
+    from django.core.signing import TimestampSigner
+    from django.conf import settings
+    email = str(request.data.get('email') or '').strip().lower()
+    if not email:
+        return api_error('Email is required.', code='VALIDATION_ERROR', status_code=400)
+
+    user = User.objects.filter(email=email).first()
+    reset_token = None
+    if user:
+        signer = TimestampSigner()
+        reset_token = signer.sign(str(user.id))
+
+    payload = {'resetToken': reset_token} if settings.DEBUG and reset_token else None
+    return api_success(
+        data=payload,
+        message='If an account exists with that email, a password reset link has been generated.'
+    )
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def reset_password_view(request):
+    from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+    token = str(request.data.get('token') or '').strip()
+    new_password = str(request.data.get('newPassword') or '')
+    if not token or len(new_password) < 6:
+        return api_error('Valid token and password (min 6 characters) are required.', code='VALIDATION_ERROR', status_code=400)
+
+    signer = TimestampSigner()
+    try:
+        user_id = signer.unsign(token, max_age=900)
+    except SignatureExpired:
+        return api_error('Reset token has expired. Please request a new one.', code='TOKEN_EXPIRED', status_code=400)
+    except BadSignature:
+        return api_error('Invalid password reset token.', code='INVALID_TOKEN', status_code=400)
+
+    user = User.objects.filter(id=user_id).first()
+    if not user:
+        return api_error('User not found.', code='NOT_FOUND', status_code=404)
+
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+    return api_success(message='Password has been reset successfully. You can now sign in.')
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
 def refresh_token_view(request):
     import jwt
     from django.conf import settings
@@ -352,3 +398,48 @@ def admin_update_avatar(request):
 
     request.user.save(update_fields=['avatarUrl'])
     return api_success(data=UserSerializer(request.user).data, message='Avatar updated successfully.')
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_categories_view(request):
+    if request.user.role != User.Role.ADMIN:
+        return api_error('Forbidden', code='FORBIDDEN', status_code=403)
+
+    from electricians.models import Category
+    from electricians.serializers import CategorySerializer
+    from django.utils.text import slugify
+
+    if request.method == 'POST':
+        name = str(request.data.get('name') or '').strip()
+        description = str(request.data.get('description') or '').strip()
+        if not name:
+            return api_error('Category name is required.', code='VALIDATION_ERROR', status_code=400)
+        slug = slugify(name)
+        if Category.objects.filter(slug=slug).exists():
+            return api_error('Category already exists.', code='DUPLICATE', status_code=409)
+        cat = Category.objects.create(name=name, slug=slug, description=description, isActive=True)
+        return api_success(data=CategorySerializer(cat).data, message='Category created.', status_code=201)
+
+    cats = Category.objects.all().order_by('name')
+    return api_success(data=CategorySerializer(cats, many=True).data)
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def admin_category_detail_view(request, id):
+    if request.user.role != User.Role.ADMIN:
+        return api_error('Forbidden', code='FORBIDDEN', status_code=403)
+
+    from electricians.models import Category
+    from electricians.serializers import CategorySerializer
+    cat = Category.objects.filter(id=id).first()
+    if not cat:
+        return api_error('Category not found.', code='NOT_FOUND', status_code=404)
+
+    if 'isActive' in request.data:
+        cat.isActive = bool(request.data['isActive'])
+    if 'name' in request.data and str(request.data['name']).strip():
+        cat.name = str(request.data['name']).strip()
+    if 'description' in request.data:
+        cat.description = str(request.data['description']).strip()
+    cat.save()
+    return api_success(data=CategorySerializer(cat).data, message='Category updated.')

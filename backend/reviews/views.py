@@ -138,5 +138,49 @@ def admin_review_verification(request, profileId):
     profile.user.isVerified = (status == 'APPROVED')
     profile.user.save(update_fields=['isVerified'])
 
+    from accounts.models import Notification
+    Notification.objects.create(
+        user=profile.user,
+        title='Verification Approved' if status == 'APPROVED' else 'Verification Update',
+        message=(
+            'Your service provider account has been verified! You can now sign in with your email, password, and NID.'
+            if status == 'APPROVED'
+            else f'Your verification was rejected. {reason}'.strip()
+        ),
+        type='VERIFICATION',
+        entityId=str(profile.id),
+        entityType='ELECTRICIAN_PROFILE',
+    )
+
     from electricians.serializers import ElectricianProfileSerializer
     return api_success(data=ElectricianProfileSerializer(profile).data, message=f"Electrician {status.lower()}.")
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_dispute(request):
+    from bookings.models import Booking
+    booking_id = request.data.get('bookingId')
+    reason = str(request.data.get('reason') or '').strip()
+    description = str(request.data.get('description') or '').strip()
+
+    if not booking_id or not reason or not description:
+        return api_error('bookingId, reason, and description are required.', code='VALIDATION_ERROR', status_code=400)
+
+    booking = Booking.objects.filter(id=booking_id).first()
+    if not booking:
+        return api_error('Booking not found.', code='NOT_FOUND', status_code=404)
+
+    profile = getattr(request.user, 'electricianProfile', None)
+    is_customer = booking.customer_id == request.user.id
+    is_electrician = profile and booking.electrician_id == profile.id
+    if not (is_customer or is_electrician):
+        return api_error('You do not have permission to dispute this booking.', code='FORBIDDEN', status_code=403)
+
+    dispute = Dispute.objects.create(
+        booking=booking,
+        filedBy=request.user,
+        reason=reason,
+        description=description,
+        status=DisputeStatus.OPEN,
+    )
+    return api_success(data=DisputeSerializer(dispute).data, message='Dispute filed successfully.', status_code=201)

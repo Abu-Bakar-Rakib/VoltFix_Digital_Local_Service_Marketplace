@@ -12,5 +12,7 @@ urlpatterns = [
     path('disputes/<uuid:id>/resolve', review_views.admin_resolve_dispute),
     path('audit-logs', views.admin_audit_logs),
     path('avatar', views.admin_update_avatar),
+    path('categories', views.admin_categories_view),
+    path('categories/<uuid:id>', views.admin_category_detail_view),
 ]
 

@@ -258,6 +258,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
     return t('technicianEnRoute');
   };
 
+  const isFinished = bookingStatus === 'COMPLETED' || bookingStatus === 'CANCELLED';
   const safeCustomerPhone =
     customerPhone && !customerPhone.startsWith('[Protected') ? customerPhone : undefined;
   const safeElectricianPhone =
@@ -410,7 +411,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {!isElectrician && safeElectricianPhone && (
+          {!isFinished && !isElectrician && safeElectricianPhone && (
             <a
               href={`tel:${safeElectricianPhone}`}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"
@@ -420,7 +421,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             </a>
           )}
 
-          {isElectrician && safeCustomerPhone && (
+          {!isFinished && isElectrician && safeCustomerPhone && (
             <a
               href={`tel:${safeCustomerPhone}`}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"

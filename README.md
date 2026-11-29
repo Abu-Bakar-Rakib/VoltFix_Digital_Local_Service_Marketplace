@@ -169,11 +169,11 @@ flowchart LR
 ## 🖥️ Platform Panels (Customer, Service Provider & Admin)
 
 ### 1. Customer Panel (`/dashboard`, `/bookings/:id`, `/previous-activity`, `/settings`)
-- **Service Discovery & 4-Step Booking:** Search verified specialists by category, rating, hourly rate, and geospatial radius, or post an **Open Request** for competitive quotes.
-- **Live Order Tracking:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance on the map, and receive dispatch alerts (hidden once completed/cancelled).
-- **Invoicing, Payments & Reviews:** Review itemized labor/parts invoices, settle fees (bKash, Nagad, card, or cash), submit star ratings/reviews, or cancel active bookings prior to `IN_PROGRESS`.
+- **Service Discovery & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** for competitive quotes.
+- **Live Order Tracking & Controls:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance on the map, **Reschedule** `PENDING`/`ACCEPTED` bookings, and receive dispatch alerts (both dispatch alerts and **Call Specialist** / **Call Customer** buttons are hidden once completed or cancelled).
+- **Invoicing, Payments, Reviews & Disputes:** Review itemized labor/parts invoices, settle fees (bKash, Nagad, card, or cash), submit star ratings/reviews, file disputes (`POST /api/reviews/disputes`) on `IN_PROGRESS`/`COMPLETED` orders, or cancel active bookings prior to `IN_PROGRESS`.
 - **Previous Activity & Read-Only Chat History:** Browse completed and cancelled orders in `/previous-activity` and open **Chat History** in read-only mode (no new messages can be sent once a booking is completed or cancelled).
-- **Account Settings:** Update full name and phone number persistently via `PATCH /api/auth/me`, and switch between English/বাংলা and Light/Dark themes.
+- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), and switch between English/বাংলা and Light/Dark themes.
 
 ### 2. Service Provider Panel (`/electrician/dashboard`, `/bookings/:id`, `/settings`)
 - **Verified Onboarding & Triple-Factor Login:**
@@ -181,14 +181,16 @@ flowchart LR
   - Providers cannot sign in until an **Admin** approves their application; thereafter, login requires **Email + Password + registered NID number**.
 - **Workbench Queue & Open Bids Board:** Accept or decline direct booking requests, or submit competitive price quotes on open customer requests.
 - **Current-Day Interactive Work Map:** Displays only **today's** active assigned jobs and open bid requests (excluding previous days' work and completed jobs) with stable zoom controls.
-- **Job Management & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), **Cancel** bookings when needed (before `IN_PROGRESS`/`COMPLETED`), generate itemized invoices, and acknowledge customer payments.
+- **Services, Schedule & Earnings Tab:** Manage offered services (`FIXED`, `HOURLY`, `INSPECTION`) across all household categories, configure weekly availability slots and time-off dates, and view gross earnings, 10% platform commission, and net take-home totals.
+- **Job Management & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), **Reschedule** or **Cancel** bookings when needed (before `IN_PROGRESS`/`COMPLETED`), generate itemized invoices, file disputes if needed, and acknowledge customer payments.
 
 ### 3. Admin Panel (`/admin` & Django Admin `/admin/`)
 - **Vertical Left Modules Sidebar:**
-  - **Overview:** Live KPI cards for **Total Revenue**, **Platform Earnings** (10% commission), **Total Bookings** (with completed count), and **Registered Users** (verified customers & approved specialists).
-  - **Verification Queue:** Inspect pending service provider applicants with their **profile photo**, **NID number**, **Trade License / Certification**, city, experience, and skills — then **Approve** or **Deny** with a rejection reason. Approving syncs `ElectricianProfile`, `VerificationDocument`, and `User.isVerified = True`.
-  - **User Directory:** Search and manage **verified/approved** customers, service providers, and admins (`Suspend Access` / `Activate`). Unverified/pending providers remain strictly in the Verification Queue until approved.
-  - **Dispute Desk:** Review and resolve or reject booking disputes with resolution notes.
+  - **Overview:** Live KPI cards for **Total Revenue**, **Platform Earnings** (10% commission), **Total Bookings** (with completed count), and **Registered Users** (verified customers & approved specialists), with **Export CSV**.
+  - **Verification Queue:** Inspect pending service provider applicants with their **profile photo**, **NID number**, **Trade License / Certification**, city, experience, and skills — then **Approve** or **Deny** with a rejection reason. Approving syncs `ElectricianProfile`, `VerificationDocument`, `User.isVerified = True`, and sends an in-app notification.
+  - **User Directory:** Search, **Export CSV**, and manage **verified/approved** customers, service providers, and admins (`Suspend Access` / `Activate`). Unverified/pending providers remain strictly in the Verification Queue until approved.
+  - **Dispute Desk:** Review and resolve or reject customer/provider booking disputes with resolution notes.
+  - **Categories:** Create new household/commercial service categories and toggle active/inactive availability (`/api/admin/categories`).
   - **Audit Logs:** Inspect chronological system and admin action logs.
 - **Tools & Portal:** Upload an admin avatar file or set a photo URL (`/api/admin/avatar`), click the header avatar to preview it full-size, or launch the **Django Admin Portal** (`http://localhost:5000/admin/`).
 
@@ -403,17 +405,23 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 | `POST` | `/api/admin/disputes/:id/resolve` | Resolve or reject a dispute with notes | Admin |
 | `GET` | `/api/admin/audit-logs` | Fetch recent administrative audit logs | Admin |
 | `POST` | `/api/admin/avatar` | Upload admin avatar file or set avatar URL | Admin |
+| `GET` / `POST` | `/api/admin/categories` | List all service categories or create a new category | Admin |
+| `PATCH` | `/api/admin/categories/:id` | Update category details or toggle active status | Admin |
 
 ### Search & Profiles (`/api/electricians`, `/api/search`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/search` | Search electricians with geo-radius, category, rating, price, and sorting | No |
-| `GET` | `/api/electricians/:id` | Fetch electrician public profile, portfolio, services, and reviews | No |
-| `PUT` | `/api/electricians/profile` | Update electrician profile bio, radius, coordinates, experience | Electrician |
-| `POST` | `/api/electricians/services` | Add or update offered service with fixed/hourly rate | Electrician |
-| `PUT` | `/api/electricians/availability` | Update weekly recurring time-slots | Electrician |
-| `POST` | `/api/electricians/toggle-online` | Toggle electrician availability online/offline | Electrician |
-| `POST` | `/api/electricians/documents` | Upload trade certification or photo ID for admin review | Electrician |
+| `GET` | `/api/search` | Search verified specialists with geo-radius, category, rating, price, and sorting | No |
+| `GET` | `/api/electricians/:id` | Fetch specialist public profile, services, and reviews | No |
+| `GET` | `/api/electricians/favorites` | List customer's saved favorite specialists | Customer |
+| `POST` / `DELETE` | `/api/electricians/:id/favorite` | Save or remove a specialist from favorites | Customer |
+| `PATCH` | `/api/electricians/me/profile` | Update specialist bio, radius, coordinates, experience | Electrician |
+| `POST` | `/api/electricians/me/services` | Add a new service to catalog (`FIXED`, `HOURLY`, `INSPECTION`) | Electrician |
+| `PATCH` / `DELETE` | `/api/electricians/me/services/:id` | Update or remove a service | Electrician |
+| `POST` | `/api/electricians/me/availability` | Update weekly recurring availability slots | Electrician |
+| `POST` | `/api/electricians/me/time-off` | Register unavailable time-off dates | Electrician |
+| `POST` | `/api/electricians/me/toggle-online` | Toggle specialist availability online/offline | Electrician |
+| `POST` | `/api/electricians/me/documents` | Upload trade certification or photo ID for admin review | Electrician |
 
 ### Bookings & Lifecycle (`/api/bookings`)
 | Method | Endpoint | Description | Auth Required |
@@ -439,21 +447,13 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 | `POST` | `/api/chat/:bookingId/messages`| Send text message or photo attachment | Authenticated |
 | `POST` | `/api/chat/:bookingId/read` | Mark all unread messages as read | Authenticated |
 
-### Reviews & Ratings (`/api/reviews`)
+### Reviews, Ratings & Disputes (`/api/reviews`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `POST` | `/api/reviews` | Submit rating (1-5) and comment strictly after `COMPLETED` | Customer |
-| `GET` | `/api/reviews/electrician/:id` | List verified reviews for an electrician | No |
-| `POST` | `/api/reviews/:id/reply` | Electrician submits public reply to customer review | Electrician |
-
-### Admin Governance (`/api/admin`)
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `GET` | `/api/admin/metrics` | Retrieve platform KPIs (revenue, users, booking velocity) | Admin |
-| `GET` | `/api/admin/verifications` | List pending electrician trade certifications | Admin |
-| `PATCH` | `/api/admin/verifications/:id`| Approve or reject electrician certification | Admin |
-| `GET` | `/api/admin/users` | List and search registered users with ban/activate toggle | Admin |
-| `GET` | `/api/admin/audit-logs` | Query chronological platform audit trail | Admin |
+| `GET` | `/api/reviews/electrician/:id` | List verified reviews for a service provider | No |
+| `POST` | `/api/reviews/:id/reply` | Service provider submits public reply to customer review | Electrician |
+| `POST` | `/api/reviews/disputes` | Customer or provider files a booking dispute for Admin review | Authenticated |
 
 ---
 

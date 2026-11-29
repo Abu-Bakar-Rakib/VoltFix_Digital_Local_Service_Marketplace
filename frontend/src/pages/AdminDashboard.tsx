@@ -25,6 +25,9 @@ import {
   Check,
   X,
   Filter,
+  Layers,
+  Download,
+  Plus,
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -39,12 +42,16 @@ export const AdminDashboard: React.FC = () => {
   const [showAvatarPreview, setShowAvatarPreview] = useState(false);
   const [avatarUrlInput, setAvatarUrlInput] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'verifications' | 'users' | 'disputes' | 'logs'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
   const [analytics, setAnalytics] = useState<any>(null);
   const [verifications, setVerifications] = useState<ElectricianProfile[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [disputes, setDisputes] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+  const [savingCat, setSavingCat] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -63,20 +70,34 @@ export const AdminDashboard: React.FC = () => {
     return licenseDoc?.documentNumber || 'Not provided';
   };
 
+  const downloadCsv = (filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) => {
+    const escape = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const fetchAdminData = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     try {
-      const [stats, queue, userList, disputeList, logs] = await Promise.all([
+      const [stats, queue, userList, disputeList, catList, logs] = await Promise.all([
         adminService.getAnalytics(),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
         adminService.getDisputes(),
+        adminService.getCategories().catch(() => []),
         adminService.getAuditLogs(1, 40),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
       setUsers(userList.users);
       setDisputes(disputeList);
+      setCategories(catList);
       setAuditLogs(logs.logs);
     } catch (err) {
       console.error(err);
@@ -303,6 +324,13 @@ export const AdminDashboard: React.FC = () => {
                     alert: disputes.some((d) => d.status === 'OPEN'),
                   },
                   {
+                    id: 'categories',
+                    label: isBn ? 'ক্যাটাগরি' : 'Categories',
+                    icon: Layers,
+                    count: categories.length,
+                    alert: false,
+                  },
+                  {
                     id: 'logs',
                     label: t('tabAuditLogs'),
                     icon: History,
@@ -384,12 +412,36 @@ export const AdminDashboard: React.FC = () => {
             {activeTab === 'overview' && analytics && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {isBn ? 'লাইভ আয়, কমিশন, বুকিং এবং ব্যবহারকারীর পরিসংখ্যান।' : 'Live revenue, commission, booking volume, and user metrics.'}
-                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'লাইভ আয়, কমিশন, বুকিং এবং ব্যবহারকারীর পরিসংখ্যান।' : 'Live revenue, commission, booking volume, and user metrics.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          'voltfix-overview.csv',
+                          ['Metric', 'Value'],
+                          [
+                            ['Total Revenue (BDT)', analytics.totalRevenue ?? analytics.gmv ?? 0],
+                            ['Platform Earnings (BDT)', analytics.platformEarnings ?? analytics.platformRevenue ?? 0],
+                            ['Total Bookings', analytics.totalBookings || 0],
+                            ['Completed Bookings', analytics.completedBookings || 0],
+                            ['Registered Users', analytics.totalUsers || 0],
+                          ]
+                        )
+                      }
+                      className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export CSV</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -460,7 +512,7 @@ export const AdminDashboard: React.FC = () => {
             )}
 
             {activeTab === 'users' && (
-              <div className="flex justify-end">
+              <div className="flex items-center justify-end gap-2">
                 <div className="relative w-full sm:w-72">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -471,6 +523,20 @@ export const AdminDashboard: React.FC = () => {
                     className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv(
+                      'voltfix-users.csv',
+                      ['Name', 'Email', 'Phone', 'Role', 'Active', 'Created At'],
+                      filteredUsers.map((u) => [u.name, u.email, u.phone || '', u.role, u.isActive, u.createdAt || ''])
+                    )
+                  }
+                  className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export</span>
+                </button>
               </div>
             )}
 
@@ -796,6 +862,87 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                     ))
                   )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB: CATEGORIES MANAGEMENT */}
+            {activeTab === 'categories' && (
+              <div className="space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    {isBn ? 'সার্ভিস ক্যাটাগরি ম্যানেজমেন্ট' : 'Service Category Management'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {isBn ? 'নতুন সার্ভিস ক্যাটাগরি যোগ করুন বা সক্রিয়/নিষ্ক্রিয় করুন।' : 'Add new household & office service categories or toggle availability.'}
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newCatName.trim()) return;
+                    setSavingCat(true);
+                    try {
+                      await adminService.createCategory({ name: newCatName.trim(), description: newCatDesc.trim() });
+                      setNewCatName('');
+                      setNewCatDesc('');
+                      fetchAdminData(false);
+                    } finally {
+                      setSavingCat(false);
+                    }
+                  }}
+                  className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row gap-2.5"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    placeholder={isBn ? 'ক্যাটাগরির নাম (যেমন: Solar Panel Repair)' : 'Category name (e.g. Solar Panel Repair)'}
+                    className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    value={newCatDesc}
+                    onChange={(e) => setNewCatDesc(e.target.value)}
+                    placeholder={isBn ? 'সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)' : 'Short description (optional)'}
+                    className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button type="submit" disabled={savingCat} className="btn-primary !py-2 !px-4 text-xs shrink-0">
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{savingCat ? 'Adding...' : 'Add Category'}</span>
+                  </button>
+                </form>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {categories.map((cat) => (
+                    <div
+                      key={cat.id}
+                      className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{cat.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          /{cat.slug} {cat.description ? `• ${cat.description}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await adminService.toggleCategory(cat.id, !cat.isActive);
+                          fetchAdminData(false);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
+                          cat.isActive
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+                        }`}
+                      >
+                        {cat.isActive ? 'Active' : 'Inactive'}
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

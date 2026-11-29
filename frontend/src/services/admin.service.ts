@@ -65,4 +65,19 @@ export const adminService = {
     const res = await api.post<ApiResponse<User>>('/admin/avatar', formDataOrUrl, { headers });
     return res.data.data;
   },
+
+  async getCategories(): Promise<any[]> {
+    const res = await api.get<ApiResponse<any[]>>('/admin/categories');
+    return res.data.data;
+  },
+
+  async createCategory(data: { name: string; description?: string }): Promise<any> {
+    const res = await api.post<ApiResponse<any>>('/admin/categories', data);
+    return res.data.data;
+  },
+
+  async toggleCategory(id: string, isActive: boolean): Promise<any> {
+    const res = await api.patch<ApiResponse<any>>(`/admin/categories/${id}`, { isActive });
+    return res.data.data;
+  },
 };

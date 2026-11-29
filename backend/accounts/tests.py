@@ -40,3 +40,86 @@ class AuthAPITests(TestCase):
         res = self.client.get('/api/health')
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json().get('status'), 'healthy')
+
+    def test_provider_verification_nid_login_and_admin_directory_flow(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from electricians.models import ElectricianProfile, VerificationDocument
+
+        avatar = SimpleUploadedFile('avatar.png', b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR', content_type='image/png')
+        res = self.client.post('/api/auth/register', {
+            'name': 'New Pro',
+            'email': 'newpro@example.com',
+            'password': 'Password@123',
+            'phone': '+8801700112233',
+            'role': 'ELECTRICIAN',
+            'nidNumber': '1999123456789',
+            'tradeLicenseNumber': 'LIC-TEST-01',
+            'avatar': avatar,
+        }, format='multipart')
+        self.assertEqual(res.status_code, 201)
+        self.assertIsNone(res.data['data']['accessToken'])
+
+        pro_user = User.objects.get(email='newpro@example.com')
+        self.assertFalse(pro_user.isVerified)
+        profile = ElectricianProfile.objects.get(user=pro_user)
+        self.assertEqual(profile.verificationStatus, 'PENDING')
+        self.assertTrue(VerificationDocument.objects.filter(electricianProfile=profile, documentType='GOVERNMENT_ID', documentNumber='1999123456789').exists())
+        self.assertTrue(VerificationDocument.objects.filter(electricianProfile=profile, documentType='TRADE_LICENSE', documentNumber='LIC-TEST-01').exists())
+
+        # Blocked before admin approval
+        login_res = self.client.post('/api/auth/login', {
+            'email': 'newpro@example.com',
+            'password': 'Password@123',
+            'nidNumber': '1999123456789',
+        }, format='json')
+        self.assertEqual(login_res.status_code, 403)
+
+        # Admin checks directory (pending pro must NOT appear yet) & approves
+        admin = User.objects.create_user(email='admin_test@example.com', password='Password@123', name='Admin', role=User.Role.ADMIN)
+        self.client.force_authenticate(user=admin)
+        dir_before = self.client.get('/api/admin/users')
+        self.assertFalse(any(u['email'] == 'newpro@example.com' for u in dir_before.data['data']))
+
+        approve_res = self.client.post(f'/api/admin/verifications/{profile.id}', {'status': 'APPROVED'}, format='json')
+        self.assertEqual(approve_res.status_code, 200)
+        pro_user.refresh_from_db()
+        self.assertTrue(pro_user.isVerified)
+
+        dir_after = self.client.get('/api/admin/users')
+        self.assertTrue(any(u['email'] == 'newpro@example.com' for u in dir_after.data['data']))
+
+        # Now login fails with wrong NID, succeeds with matching NID
+        self.client.force_authenticate(user=None)
+        bad_nid = self.client.post('/api/auth/login', {
+            'email': 'newpro@example.com',
+            'password': 'Password@123',
+            'nidNumber': '0000000000000',
+        }, format='json')
+        self.assertEqual(bad_nid.status_code, 401)
+
+        ok_login = self.client.post('/api/auth/login', {
+            'email': 'newpro@example.com',
+            'password': 'Password@123',
+            'nidNumber': '1999123456789',
+        }, format='json')
+        self.assertEqual(ok_login.status_code, 200)
+        self.assertIn('accessToken', ok_login.data['data'])
+
+    def test_profile_update_and_password_reset(self):
+        user = User.objects.create_user(email='resetme@example.com', password='OldPassword@123', name='Old Name', role=User.Role.CUSTOMER)
+        self.client.force_authenticate(user=user)
+        patch_res = self.client.patch('/api/auth/me', {'name': 'Updated Name', 'phone': '+8801812345678'}, format='json')
+        self.assertEqual(patch_res.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.name, 'Updated Name')
+
+        self.client.force_authenticate(user=None)
+        with self.settings(DEBUG=True):
+            forgot_res = self.client.post('/api/auth/forgot-password', {'email': 'resetme@example.com'}, format='json')
+            self.assertEqual(forgot_res.status_code, 200)
+            token = forgot_res.data['data']['resetToken']
+            reset_res = self.client.post('/api/auth/reset-password', {'token': token, 'newPassword': 'NewPassword@123'}, format='json')
+            self.assertEqual(reset_res.status_code, 200)
+
+        login_res = self.client.post('/api/auth/login', {'email': 'resetme@example.com', 'password': 'NewPassword@123'}, format='json')
+        self.assertEqual(login_res.status_code, 200)

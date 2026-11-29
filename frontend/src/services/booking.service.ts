@@ -51,4 +51,13 @@ export const bookingService = {
     const res = await api.post<ApiResponse<Booking>>(`/quotes/${bookingId}/accept/${quoteId}`);
     return res.data.data;
   },
+
+  async createDispute(bookingId: string, reason: string, description: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>('/reviews/disputes', {
+      bookingId,
+      reason,
+      description,
+    });
+    return res.data.data;
+  },
 };

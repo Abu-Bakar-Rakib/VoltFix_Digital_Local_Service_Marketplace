@@ -12,6 +12,9 @@ urlpatterns = [
     path('me/availability', views.set_availability_view),
     path('me/time-off', views.add_time_off_view),
     path('me/documents', views.upload_document_view),
+    path('favorites', views.favorites_list_view),
+    path('favorites/', views.favorites_list_view),
+    path('<uuid:id>/favorite', views.toggle_favorite_view),
     path('<uuid:id>', views.get_profile_by_id),
     path('<uuid:id>/', views.get_profile_by_id),
 ]

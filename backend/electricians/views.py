@@ -2,7 +2,7 @@ import math
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
-from .models import Category, ElectricianProfile, Service, AvailabilitySlot, TimeOff, VerificationDocument, VerificationStatus
+from .models import Category, ElectricianProfile, Service, AvailabilitySlot, TimeOff, VerificationDocument, VerificationStatus, Favorite
 from .serializers import (
     CategorySerializer,
     ElectricianProfileSerializer,
@@ -265,3 +265,24 @@ def search_view(request):
             'totalPages': math.ceil(total / limit) if total > 0 else 1
         }
     )
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def favorites_list_view(request):
+    favs = Favorite.objects.filter(user=request.user).select_related('electricianProfile__user').prefetch_related('electricianProfile__services__category')
+    profiles = [f.electricianProfile for f in favs]
+    return api_success(data=ElectricianProfileSerializer(profiles, many=True).data)
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def toggle_favorite_view(request, id):
+    profile = ElectricianProfile.objects.filter(id=id).first()
+    if not profile:
+        return api_error('Specialist not found', code='NOT_FOUND', status_code=404)
+
+    if request.method == 'DELETE':
+        Favorite.objects.filter(user=request.user, electricianProfile=profile).delete()
+        return api_success(data={'isFavorite': False}, message='Removed from favorites.')
+
+    fav, created = Favorite.objects.get_or_create(user=request.user, electricianProfile=profile)
+    return api_success(data={'isFavorite': True, 'id': str(fav.id)}, message='Added to favorites.', status_code=201 if created else 200)
