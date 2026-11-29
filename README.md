@@ -1,6 +1,6 @@
 # ⚡ VoltFix — Digital Local Service Marketplace
 
-[![CI Pipeline](https://github.com/voltfix/voltfix/actions/workflows/ci.yml/badge.svg)](https://github.com/voltfix/voltfix/actions)
+[![CI Pipeline](https://github.com/Abu-Bakar-Rakib/VoltFix_Digital_Local_Service_Marketplace/actions/workflows/ci.yml/badge.svg)](https://github.com/Abu-Bakar-Rakib/VoltFix_Digital_Local_Service_Marketplace/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python: >=3.11](https://img.shields.io/badge/Python->=3.11-blue.svg)](https://python.org)
 [![Django: 5.2](https://img.shields.io/badge/Django-5.2-green.svg)](https://djangoproject.com)
