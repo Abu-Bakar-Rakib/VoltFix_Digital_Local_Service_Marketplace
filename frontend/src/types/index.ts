@@ -68,6 +68,13 @@ export interface ElectricianProfile {
   reviewCount: number;
   portfolioPhotos?: string[];
   services?: Service[];
+  availabilitySlots?: {
+    id: string;
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    isActive: boolean;
+  }[];
   reviews?: Review[];
   distanceKm?: number;
   documents?: {

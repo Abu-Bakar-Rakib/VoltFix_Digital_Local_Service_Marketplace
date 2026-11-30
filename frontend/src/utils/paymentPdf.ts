@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { formatBdDateTime } from './dateTime';
 
 interface PaymentReceiptPdfData {
   transactionId: string;
@@ -73,7 +74,7 @@ export const generatePaymentPdf = (data: PaymentReceiptPdfData) => {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139); // slate-500
-  const dateStr = data.paidAt ? new Date(data.paidAt).toLocaleString() : new Date().toLocaleString();
+  const dateStr = `${formatBdDateTime(data.paidAt || new Date())} (BST)`;
   doc.text(`Issued On: ${dateStr}`, margin, y);
 
   y += 8;

@@ -239,7 +239,7 @@ def reschedule_booking(request, id):
         fromStatus=booking.status,
         toStatus=booking.status,
         changedBy=request.user,
-        reason=f"Rescheduled to {timezone.localtime(new_time).strftime('%Y-%m-%d %I:%M %p')}"
+        reason=f"Rescheduled to {timezone.localtime(new_time).strftime('%d %b %Y, %I:%M %p')}"
     )
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking rescheduled.')

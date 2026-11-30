@@ -24,6 +24,7 @@ interface InvoiceModalProps {
   bookingId: string;
   invoice: Invoice | null;
   isElectrician: boolean;
+  canPay?: boolean;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -69,6 +70,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   bookingId,
   invoice,
   isElectrician,
+  canPay = true,
   isOpen,
   onClose,
   onSuccess,
@@ -176,6 +178,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   // Process Customer Payment
   const handlePay = async () => {
+    if (!canPay) {
+      setError('Payment is only available after the specialist completes the job.');
+      return;
+    }
     setIsProcessing(true);
     setError(null);
 
@@ -738,11 +744,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             )}
 
             {/* Pay Button */}
+            {!canPay && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Payment becomes clickable once the service provider completes the job.</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={handlePay}
-              disabled={isProcessing}
-              className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
+              disabled={isProcessing || !canPay}
+              className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
                 }`}
             >
               {isProcessing ? (

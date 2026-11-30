@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { loadGoogleMapsScript } from '../../services/googleMapsLoader';
 import { Navigation, MapPin } from 'lucide-react';
 import { LoadingSpinner } from '../common/LoadingSpinner';
+import { ManualLocationButton } from './ManualLocationPicker';
 
 interface GoogleLocationPickerMapProps {
   apiKey: string;
@@ -23,6 +24,7 @@ export const GoogleLocationPickerMap: React.FC<GoogleLocationPickerMapProps> = (
   const markerRef = useRef<google.maps.Marker | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [showManualPicker, setShowManualPicker] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
 
@@ -95,16 +97,21 @@ export const GoogleLocationPickerMap: React.FC<GoogleLocationPickerMapProps> = (
   }, [lat, lng]);
 
   const handleGetCurrentLocation = () => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      setShowManualPicker(true);
+      return;
+    }
 
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false);
+        setShowManualPicker(false);
         onChange(pos.coords.latitude, pos.coords.longitude);
       },
       () => {
         setIsLocating(false);
+        setShowManualPicker(true);
       },
       { timeout: 10000, enableHighAccuracy: true }
     );
@@ -120,20 +127,32 @@ export const GoogleLocationPickerMap: React.FC<GoogleLocationPickerMapProps> = (
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-slate-600 dark:text-slate-400 flex items-center gap-1.5 font-medium">
           <MapPin className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
           Google Maps: Drag pin to your exact service location:
         </span>
-        <button
-          type="button"
-          onClick={handleGetCurrentLocation}
-          disabled={isLocating}
-          className="text-volt-600 dark:text-volt-400 hover:text-volt-500 dark:hover:text-volt-300 font-semibold flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 transition-colors disabled:opacity-50"
-        >
-          <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
-          {isLocating ? 'Locating...' : 'Use My GPS'}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <ManualLocationButton
+            lat={lat}
+            lng={lng}
+            isOpen={showManualPicker}
+            onToggle={() => setShowManualPicker((prev) => !prev)}
+            onClose={() => setShowManualPicker(false)}
+            onSelectLocation={(newLat, newLng) => onChange(newLat, newLng)}
+            buttonClassName="font-semibold text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2.5 py-1 rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
+            align="right"
+          />
+          <button
+            type="button"
+            onClick={handleGetCurrentLocation}
+            disabled={isLocating}
+            className="text-volt-600 dark:text-volt-400 hover:text-volt-500 dark:hover:text-volt-300 font-semibold flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 transition-colors disabled:opacity-50"
+          >
+            <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
+            {isLocating ? 'Locating...' : 'Use My GPS'}
+          </button>
+        </div>
       </div>
 
       <div

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
 import { Category } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import { TypewriterSearchInput } from '../components/common/TypewriterSearchInput';
 import { HeroDispatchIllustration } from '../components/home/HeroDispatchIllustration';
 import { getLocalizedCategoryName } from '../utils/categoryLabel';
@@ -24,10 +25,15 @@ import {
   Hammer,
   Paintbrush,
   AlertTriangle,
+  Compass,
+  Briefcase,
+  Users,
+  Layers,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
   const { t, language } = useLanguage();
+  const { isElectrician, isAdmin } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -137,82 +143,228 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO SECTION */}
       <section className="relative pt-8 pb-14 md:pt-12 md:pb-20 px-4 sm:px-6 lg:px-8 w-full border-b border-slate-200/80 dark:border-white/[0.08]">
         <div className="w-full max-w-5xl mx-auto text-center relative z-10">
-          {/* Emergency badge */}
-          <Link
-            to="/search?emergencyOnly=true"
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span>{t('heroBadge')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-
-          <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
-            {t('heroTitlePrefix')}{' '}
-            <span className="text-amber-500 dark:text-amber-400">
-              {t('heroTitleHighlight')}
-            </span>
-          </h1>
-
-          <p className="text-sm sm:text-base text-slate-950 dark:text-slate-100 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
-            {t('heroSubtitle')}
-          </p>
-
-          {/* Search Form Card */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col md:flex-row gap-2.5 items-center"
-          >
-            <div className="flex-1 flex items-center gap-2.5 px-3 py-1.5 w-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
-              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
-              <TypewriterSearchInput
-                value={searchQuery}
-                onChange={setSearchQuery}
-                language={language}
-                fallbackPlaceholder={t('heroSearchPlaceholder')}
-                className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="w-full md:w-52 px-3 py-1.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full bg-transparent text-xs sm:text-sm text-slate-800 dark:text-slate-300 focus:outline-none cursor-pointer"
+          {isAdmin ? (
+            <>
+              {/* Admin Control Badge */}
+              <Link
+                to="/admin?tab=verifications"
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
               >
-                <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t('allCategories')}</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                    {getLocalizedCategoryName(c, language)}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>
+                  {language === 'bn'
+                    ? 'প্ল্যাটফর্ম গভর্ন্যান্স ও নিয়ন্ত্রণ কেন্দ্র'
+                    : 'Platform Governance & Control'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
 
-            <button
-              type="submit"
-              className="btn-primary w-full md:w-auto !py-2.5 !px-6"
-            >
-              <span>{t('heroFindButton')}</span>
-              <ArrowRight className="w-4 h-4 text-slate-950" />
-            </button>
-          </form>
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
+                {language === 'bn' ? 'অ্যাডমিন কনসোল, ' : 'Admin Console, '}
+                <span className="text-amber-500 dark:text-amber-400">
+                  {language === 'bn' ? 'লাইভ অপারেশনস।' : 'Live Operations.'}
+                </span>
+              </h1>
 
-          {/* Social Proof chips */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              {t('footerGuar1Title')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-amber-500" />
-              {t('footerGuar3Title')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-cyan-500" />
-              {t('footerGuar2Title')}
-            </span>
-          </div>
+              <p className="text-sm sm:text-base text-slate-950 dark:text-slate-100 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
+                {language === 'bn'
+                  ? 'টেকনিশিয়ান ভেরিফিকেশন অনুমোদন করুন, ব্যবহারকারী অ্যাকাউন্ট পরিচালনা করুন, বিরোধ নিষ্পত্তি করুন এবং সার্ভিস ক্যাটাগরি নিয়ন্ত্রণ করুন।'
+                  : 'Approve provider KYC verifications, manage user accounts, resolve service disputes, and configure active trade categories.'}
+              </p>
+
+              {/* Admin Action Panel (replaces customer specialist search) */}
+              <div className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-center">
+                <Link
+                  to="/admin"
+                  className="btn-primary flex-1 justify-center !py-3 !px-5"
+                >
+                  <ShieldCheck className="w-4 h-4 text-slate-950" />
+                  <span>{language === 'bn' ? 'অ্যাডমিন কনসোল খুলুন' : 'Open Admin Console'}</span>
+                  <ArrowRight className="w-4 h-4 text-slate-950" />
+                </Link>
+                <Link
+                  to="/admin?tab=verifications"
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-slate-900 dark:bg-white/10 text-white hover:bg-slate-800 dark:hover:bg-white/15 font-semibold text-xs sm:text-sm transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-amber-400" />
+                  <span>{language === 'bn' ? 'ভেরিফিকেশন কিউ' : 'Verification Queue'}</span>
+                </Link>
+                <Link
+                  to="/admin?tab=users"
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-amber-500/50 font-semibold text-xs sm:text-sm transition-colors"
+                >
+                  <Users className="w-4 h-4 text-amber-500" />
+                  <span>{language === 'bn' ? 'ব্যবহারকারী ডিরেক্টরি' : 'User Directory'}</span>
+                </Link>
+              </div>
+
+              {/* Admin highlights */}
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  {language === 'bn' ? 'এনআইডি ও লাইসেন্স যাচাই' : 'NID & License Approvals'}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-amber-500" />
+                  {language === 'bn' ? 'বিরোধ নিষ্পত্তি ডেস্ক' : 'Dispute Resolution Desk'}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-cyan-500" />
+                  {language === 'bn' ? 'লাইভ অডিট লগ' : 'Live Platform Audit Logs'}
+                </span>
+              </div>
+            </>
+          ) : isElectrician ? (
+            <>
+              {/* Provider Dispatch Map Badge */}
+              <Link
+                to="/electrician/dashboard?tab=map"
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>
+                  {language === 'bn'
+                    ? 'গ্রাহকের লোকেশন ও কাজের ম্যাপ সক্রিয়'
+                    : 'Live Customer Job Map Active'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
+                {language === 'bn' ? 'কাছাকাছি গ্রাহকের কাজ, ' : 'Nearby Customer Jobs, '}
+                <span className="text-amber-500 dark:text-amber-400">
+                  {language === 'bn' ? 'তাৎক্ষণিক ডিসপ্যাচ।' : 'Ready to Accept.'}
+                </span>
+              </h1>
+
+              <p className="text-sm sm:text-base text-slate-950 dark:text-slate-100 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
+                {language === 'bn'
+                  ? 'লাইভ ম্যাপে গ্রাহকের লোকেশন দেখুন, উন্মুক্ত কাজের অনুরোধে বিড জমা দিন এবং আপনার ওয়ার্কবেঞ্চ কিউ পরিচালনা করুন।'
+                  : 'Inspect customer locations on the live dispatch map, send upfront quotes on open service requests, and manage your active workbench queue.'}
+              </p>
+
+              {/* Service Provider Action Panel (replaces customer specialist search) */}
+              <div className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-center">
+                <Link
+                  to="/electrician/dashboard?tab=map"
+                  className="btn-primary flex-1 justify-center !py-3 !px-5"
+                >
+                  <Compass className="w-4 h-4 text-slate-950" />
+                  <span>{language === 'bn' ? 'গ্রাহক ম্যাপ দেখুন' : 'Open Customer Map'}</span>
+                  <ArrowRight className="w-4 h-4 text-slate-950" />
+                </Link>
+                <Link
+                  to="/electrician/dashboard?tab=bids"
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-slate-900 dark:bg-white/10 text-white hover:bg-slate-800 dark:hover:bg-white/15 font-semibold text-xs sm:text-sm transition-colors"
+                >
+                  <Zap className="w-4 h-4 text-amber-400" />
+                  <span>{language === 'bn' ? 'উন্মুক্ত বিড বোর্ড' : 'Open Bids Board'}</span>
+                </Link>
+                <Link
+                  to="/electrician/dashboard?tab=jobs"
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-amber-500/50 font-semibold text-xs sm:text-sm transition-colors"
+                >
+                  <Briefcase className="w-4 h-4 text-amber-500" />
+                  <span>{language === 'bn' ? 'ওয়ার্কবেঞ্চ কিউ' : 'Workbench Queue'}</span>
+                </Link>
+              </div>
+
+              {/* Provider highlights */}
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  {language === 'bn' ? 'লাইভ গ্রাহক ম্যাপ' : 'Live Customer Map'}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-amber-500" />
+                  {language === 'bn' ? 'সরাসরি বিড ও দরপত্র' : 'Direct Quote Bidding'}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-cyan-500" />
+                  {language === 'bn' ? 'দ্রুত ওয়ার্কবেঞ্চ পেমেন্ট' : 'Verified Payout Tracking'}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Emergency badge */}
+              <Link
+                to="/search?emergencyOnly=true"
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>{t('heroBadge')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
+                {t('heroTitlePrefix')}{' '}
+                <span className="text-amber-500 dark:text-amber-400">
+                  {t('heroTitleHighlight')}
+                </span>
+              </h1>
+
+              <p className="text-sm sm:text-base text-slate-950 dark:text-slate-100 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
+                {t('heroSubtitle')}
+              </p>
+
+              {/* Search Form Card */}
+              <form
+                onSubmit={handleSearchSubmit}
+                className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col md:flex-row gap-2.5 items-center"
+              >
+                <div className="flex-1 flex items-center gap-2.5 px-3 py-1.5 w-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
+                  <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+                  <TypewriterSearchInput
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                    language={language}
+                    fallbackPlaceholder={t('heroSearchPlaceholder')}
+                    className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="w-full md:w-52 px-3 py-1.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
+                  <select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="w-full bg-transparent text-xs sm:text-sm text-slate-800 dark:text-slate-300 focus:outline-none cursor-pointer"
+                  >
+                    <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t('allCategories')}</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                        {getLocalizedCategoryName(c, language)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-primary w-full md:w-auto !py-2.5 !px-6"
+                >
+                  <span>{t('heroFindButton')}</span>
+                  <ArrowRight className="w-4 h-4 text-slate-950" />
+                </button>
+              </form>
+
+              {/* Social Proof chips */}
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  {t('footerGuar1Title')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-amber-500" />
+                  {t('footerGuar3Title')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-cyan-500" />
+                  {t('footerGuar2Title')}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
@@ -230,10 +382,16 @@ export const HomePage: React.FC = () => {
             </h2>
             <div className="flex items-center justify-center sm:justify-end shrink-0">
               <Link
-                to="/search"
+                to={isAdmin ? '/admin?tab=categories' : isElectrician ? '/electrician/dashboard?tab=bids' : '/search'}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
               >
-                <span>{t('viewAllServices')}</span>
+                <span>
+                  {isAdmin
+                    ? (language === 'bn' ? 'ক্যাটাগরি পরিচালনা' : 'Manage categories')
+                    : isElectrician
+                      ? (language === 'bn' ? 'উন্মুক্ত কাজ দেখুন' : 'View open jobs')
+                      : t('viewAllServices')}
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -421,7 +579,7 @@ export const HomePage: React.FC = () => {
               return (
                 <Link
                   key={trade.slug}
-                  to={`/search?${trade.isEmergency ? 'emergencyOnly=true' : `query=${encodeURIComponent(trade.name)}`}`}
+                  to={isAdmin ? '/admin?tab=categories' : isElectrician ? '/electrician/dashboard?tab=bids' : `/search?${trade.isEmergency ? 'emergencyOnly=true' : `query=${encodeURIComponent(trade.name)}`}`}
                   draggable={false}
                   onClick={(e) => {
                     if (dragDistanceRef.current > 6) {
@@ -483,29 +641,90 @@ export const HomePage: React.FC = () => {
               <div className="absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-transparent via-amber-400 to-transparent animate-workflow-beam" />
             </div>
 
-            {[
-              {
-                num: '1',
-                icon: Navigation,
-                title: t('step1Title'),
-                desc: t('step1Desc'),
-                to: '/search',
-              },
-              {
-                num: '2',
-                icon: ShieldCheck,
-                title: t('step2Title'),
-                desc: t('step2Desc'),
-                to: '/search',
-              },
-              {
-                num: '3',
-                icon: Clock,
-                title: t('step3Title'),
-                desc: t('step3Desc'),
-                to: '/search?emergencyOnly=true',
-              },
-            ].map((step, idx) => {
+            {(isAdmin
+              ? [
+                {
+                  num: '1',
+                  icon: ShieldCheck,
+                  title: language === 'bn' ? 'ভেরিফিকেশন কিউ যাচাই' : 'Review Verification Queue',
+                  desc: language === 'bn'
+                    ? 'টেকনিশিয়ানদের এনআইডি ও ট্রেড লাইসেন্স যাচাই করে অনুমোদন দিন'
+                    : 'Verify technician NID, trade licenses, and approve verified profiles',
+                  to: '/admin?tab=verifications',
+                },
+                {
+                  num: '2',
+                  icon: Users,
+                  title: language === 'bn' ? 'ব্যবহারকারী ও বিরোধ' : 'Oversee Users & Disputes',
+                  desc: language === 'bn'
+                    ? 'ব্যবহারকারী অ্যাকাউন্ট পরিচালনা করুন এবং চলমান বিরোধ নিষ্পত্তি করুন'
+                    : 'Monitor customer and provider accounts and resolve escalated disputes',
+                  to: '/admin?tab=disputes',
+                },
+                {
+                  num: '3',
+                  icon: Layers,
+                  title: language === 'bn' ? 'ক্যাটাগরি ও অডিট লগ' : 'Configure Categories & Audits',
+                  desc: language === 'bn'
+                    ? 'সার্ভিস ক্যাটাগরি আপডেট করুন এবং রিয়েল-টাইম অডিট লগ দেখুন'
+                    : 'Maintain active trade categories and review platform audit events',
+                  to: '/admin?tab=categories',
+                },
+              ]
+              : isElectrician
+              ? [
+                {
+                  num: '1',
+                  icon: Compass,
+                  title: language === 'bn' ? 'কাছাকাছি গ্রাহক খুঁজুন' : 'Inspect Customer Map',
+                  desc: language === 'bn'
+                    ? 'আপনার এলাকার আশেপাশে গ্রাহকের লাইভ লোকেশন ও কাজের অনুরোধ দেখুন'
+                    : 'View open customer jobs and active service coordinates around Dhaka',
+                  to: '/electrician/dashboard?tab=map',
+                },
+                {
+                  num: '2',
+                  icon: Zap,
+                  title: language === 'bn' ? 'বিড জমা দিন' : 'Submit Upfront Quote',
+                  desc: language === 'bn'
+                    ? 'গ্রাহকের সমস্যা ও বাজেট দেখে সরাসরি আপনার দরপত্র পাঠান'
+                    : 'Review job details, set a clear price estimate, and send your quote',
+                  to: '/electrician/dashboard?tab=bids',
+                },
+                {
+                  num: '3',
+                  icon: ShieldCheck,
+                  title: language === 'bn' ? 'কাজ সম্পন্ন ও পেমেন্ট' : 'Complete & Earn',
+                  desc: language === 'bn'
+                    ? 'ওয়ান-ট্যাপে রুট ট্র্যাক করে কাজ শেষ করুন ও পেমেন্ট বুঝে নিন'
+                    : 'Follow GPS directions to the customer, verify completion, and track payouts',
+                  to: '/electrician/dashboard?tab=jobs',
+                },
+              ]
+              : [
+                {
+                  num: '1',
+                  icon: Navigation,
+                  title: t('step1Title'),
+                  desc: t('step1Desc'),
+                  to: '/search',
+                },
+                {
+                  num: '2',
+                  icon: ShieldCheck,
+                  title: t('step2Title'),
+                  desc: t('step2Desc'),
+                  to: '/search',
+                },
+                {
+                  num: '3',
+                  icon: Clock,
+                  title: t('step3Title'),
+                  desc: t('step3Desc'),
+                  to: '/search?emergencyOnly=true',
+                },
+              ]
+            ).map((step, idx) => {
               const StepIcon = step.icon;
               const isActive = activeStep === idx;
               const isCompleted = idx < activeStep;
@@ -566,34 +785,100 @@ export const HomePage: React.FC = () => {
 
           {/* Bottom Dispatch Band */}
           <div className="mt-12 pt-10 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-1 max-w-xl">
-              <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                {language === 'bn'
-                  ? 'বাসা বা অফিসের যেকোনো মেরামতে দক্ষ কারিগর খুঁজুন'
-                  : 'Book a verified specialist for your home'}
-              </h4>
-              <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-                {language === 'bn'
-                  ? 'ঢাকা জুড়ে এনআইডি-ভেরিফাইড ইলেকট্রিশিয়ান, প্লাম্বার ও এসি টেকনিশিয়ান — ৩০ মিনিটেই পৌঁছায়'
-                  : 'NID-verified electricians, plumbers, and AC technicians across Dhaka with ~30 min arrival'}
-              </p>
-            </div>
+            {isAdmin ? (
+              <>
+                <div className="space-y-1 max-w-xl">
+                  <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+                    {language === 'bn'
+                      ? 'এক কনসোল থেকেই পুরো প্ল্যাটফর্ম পরিচালনা করুন'
+                      : 'Manage platform governance from one console'}
+                  </h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                    {language === 'bn'
+                      ? 'ভেরিফিকেশন কিউ, ব্যবহারকারী ডিরেক্টরি, সার্ভিস ক্যাটাগরি ও অডিট লগ তাৎক্ষণিক পর্যবেক্ষণ করুন'
+                      : 'Review KYC approvals, user directory, active categories, and real-time audit logs'}
+                  </p>
+                </div>
 
-            <div className="flex items-center gap-4 shrink-0">
-              <Link
-                to="/search?emergencyOnly=true"
-                className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
-              >
-                {language === 'bn' ? 'জরুরি সেবা' : '24/7 emergency'}
-              </Link>
-              <Link
-                to="/search"
-                className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <span>{language === 'bn' ? 'সকল সেবা খুঁজুন' : 'Find specialists'}</span>
-                <ArrowRight className="w-4 h-4 stroke-[1.5]" />
-              </Link>
-            </div>
+                <div className="flex items-center gap-4 shrink-0">
+                  <Link
+                    to="/admin?tab=disputes"
+                    className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {language === 'bn' ? 'বিরোধ ডেস্ক' : 'Dispute desk'}
+                  </Link>
+                  <Link
+                    to="/admin"
+                    className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <span>{language === 'bn' ? 'অ্যাডমিন কনসোল' : 'Open admin console'}</span>
+                    <ArrowRight className="w-4 h-4 stroke-[1.5]" />
+                  </Link>
+                </div>
+              </>
+            ) : isElectrician ? (
+              <>
+                <div className="space-y-1 max-w-xl">
+                  <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+                    {language === 'bn'
+                      ? 'কাছাকাছি গ্রাহকের কাজ নিতে প্রস্তুত?'
+                      : 'Ready to accept nearby customer jobs?'}
+                  </h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                    {language === 'bn'
+                      ? 'ম্যাপে গ্রাহকের লোকেশন দেখুন, সমস্যার বিবরণ যাচাই করুন এবং মুহূর্তেই বিড জমা দিন'
+                      : 'View customer locations on the dispatch map, inspect job details, and submit quotes in seconds'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <Link
+                    to="/electrician/dashboard?tab=bids"
+                    className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {language === 'bn' ? 'উন্মুক্ত বিড বোর্ড' : 'Open bids board'}
+                  </Link>
+                  <Link
+                    to="/electrician/dashboard?tab=map"
+                    className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <span>{language === 'bn' ? 'গ্রাহক ম্যাপ দেখুন' : 'Open customer map'}</span>
+                    <ArrowRight className="w-4 h-4 stroke-[1.5]" />
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1 max-w-xl">
+                  <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+                    {language === 'bn'
+                      ? 'বাসা বা অফিসের যেকোনো মেরামতে দক্ষ কারিগর খুঁজুন'
+                      : 'Book a verified specialist for your home'}
+                  </h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                    {language === 'bn'
+                      ? 'ঢাকা জুড়ে এনআইডি-ভেরিফাইড ইলেকট্রিশিয়ান, প্লাম্বার ও এসি টেকনিশিয়ান — ৩০ মিনিটেই পৌঁছায়'
+                      : 'NID-verified electricians, plumbers, and AC technicians across Dhaka with ~30 min arrival'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <Link
+                    to="/search?emergencyOnly=true"
+                    className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {language === 'bn' ? 'জরুরি সেবা' : '24/7 emergency'}
+                  </Link>
+                  <Link
+                    to="/search"
+                    className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <span>{language === 'bn' ? 'সকল সেবা খুঁজুন' : 'Find specialists'}</span>
+                    <ArrowRight className="w-4 h-4 stroke-[1.5]" />
+                  </Link>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </section>

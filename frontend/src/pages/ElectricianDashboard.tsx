@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
 import { bookingService } from '../services/booking.service';
 import { invoiceService } from '../services/invoice.service';
-import { ElectricianProfile, Booking, Category } from '../types';
+import { ElectricianProfile, Booking } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
@@ -13,31 +13,38 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
-  Calendar,
   AlertTriangle,
   Upload,
   ArrowRight,
   ShieldCheck,
   Send,
   Power,
-  Edit3,
-  X,
   Compass,
   MessageSquare,
-  Plus,
-  Trash2,
-  TrendingUp,
+  Search,
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { CustomerWorkMap } from '../components/maps/CustomerWorkMap';
+import {
+  CustomerWorkMapCanvas,
+  CustomerJobOptionsPanel,
+  useCustomerWorkMap,
+} from '../components/maps/CustomerWorkMap';
 import { useChat } from '../contexts/ChatContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
+import { formatBdDateTime, getBdStartOfToday } from '../utils/dateTime';
 
 export const ElectricianDashboard: React.FC = () => {
   const { user } = useAuth();
-  const { t } = useLanguage();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
+  const navigate = useNavigate();
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [searchParams] = useSearchParams();
   const { unreadByBooking, openChat } = useChat();
   const [profile, setProfile] = useState<ElectricianProfile | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -45,29 +52,26 @@ export const ElectricianDashboard: React.FC = () => {
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [togglingOnline, setTogglingOnline] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map' | 'catalog'>('jobs');
+  const [showStats, setShowStats] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('voltfix_provider_show_stats') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleStats = () => {
+    setShowStats((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('voltfix_provider_show_stats', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map'>('jobs');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [newServiceTitle, setNewServiceTitle] = useState('');
-  const [newServiceCategory, setNewServiceCategory] = useState('');
-  const [newServiceType, setNewServiceType] = useState<'FIXED' | 'HOURLY' | 'INSPECTION'>('FIXED');
-  const [newServicePrice, setNewServicePrice] = useState<number>(350);
-  const [addingService, setAddingService] = useState(false);
-  const [availDays, setAvailDays] = useState<number[]>([0, 1, 2, 3, 4, 6]);
-  const [availStart, setAvailStart] = useState('09:00');
-  const [availEnd, setAvailEnd] = useState('20:00');
-  const [savingSchedule, setSavingSchedule] = useState(false);
-  const [timeOffStart, setTimeOffStart] = useState('');
-  const [timeOffEnd, setTimeOffEnd] = useState('');
-  const [timeOffReason, setTimeOffReason] = useState('');
-  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
-
-  // Profile editing state
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editHourlyRate, setEditHourlyRate] = useState<number>(35);
-  const [editBio, setEditBio] = useState('');
-  const [editRadius, setEditRadius] = useState<number>(15);
-  const [savingProfile, setSavingProfile] = useState(false);
 
   // Quote submission state
   const [selectedRequest, setSelectedRequest] = useState<Booking | null>(null);
@@ -78,21 +82,16 @@ export const ElectricianDashboard: React.FC = () => {
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [profData, bookData, openData, earnData, catData] = await Promise.all([
+      const [profData, bookData, openData, earnData] = await Promise.all([
         electricianService.getMyProfile(),
         bookingService.getMyBookings(),
         bookingService.getOpenRequests(),
         invoiceService.getEarnings().catch(() => null),
-        electricianService.getCategories().catch(() => []),
       ]);
       setProfile(profData);
       setBookings(bookData);
       setOpenRequests(openData);
       setEarnings(earnData);
-      setCategories(catData);
-      if (catData.length > 0 && !newServiceCategory) {
-        setNewServiceCategory(catData[0].id);
-      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -112,46 +111,15 @@ export const ElectricianDashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (profile) {
-      setEditHourlyRate(profile.hourlyRate || 35);
-      setEditBio(profile.bio || '');
-      setEditRadius(profile.serviceRadiusKm || 15);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    if (searchParams.get('editRates') === 'true') {
-      setEditModalOpen(true);
-      const next = new URLSearchParams(searchParams);
-      next.delete('editRates');
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
-
-  useEffect(() => {
     const tabParam = searchParams.get('tab');
+    if (searchParams.get('editRates') === 'true' || tabParam === 'catalog') {
+      navigate('/settings#rates', { replace: true });
+      return;
+    }
     if (tabParam === 'bids' || tabParam === 'jobs' || tabParam === 'map') {
       setActiveTab(tabParam);
     }
-  }, [searchParams]);
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingProfile(true);
-    try {
-      await electricianService.updateProfile({
-        hourlyRate: editHourlyRate,
-        bio: editBio,
-        serviceRadiusKm: editRadius,
-      });
-      setEditModalOpen(false);
-      fetchData();
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setSavingProfile(false);
-    }
-  };
+  }, [searchParams, navigate]);
 
   const handleToggleOnline = async () => {
     if (!profile) return;
@@ -194,8 +162,7 @@ export const ElectricianDashboard: React.FC = () => {
     }
   };
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const startOfToday = getBdStartOfToday();
 
   const activeBookings = bookings.filter((b) => {
     if (['COMPLETED', 'CANCELLED'].includes(b.status)) return false;
@@ -204,6 +171,18 @@ export const ElectricianDashboard: React.FC = () => {
       if (!isNaN(scheduled.getTime()) && scheduled < startOfToday) return false;
     }
     return true;
+  });
+
+  const mapState = useCustomerWorkMap({
+    providerLocation: [profile?.latitude || 23.8103, profile?.longitude || 90.4125],
+    providerRadiusKm: profile?.serviceRadiusKm || 15,
+    bookings: activeBookings,
+    openRequests,
+    selectedJobId,
+    onUpdateLocation: async (latitude, longitude) => {
+      const updated = await electricianService.updateProfile({ latitude, longitude });
+      setProfile(updated);
+    },
   });
 
   if (loading) {
@@ -215,31 +194,73 @@ export const ElectricianDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080C14] text-slate-900 dark:text-slate-100 py-6 px-4 sm:px-6 lg:px-8 transition-colors">
-      <div className="w-full space-y-6 max-w-7xl mx-auto">
-        {/* Simple & Friendly Header */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <UserAvatar
-              name={profile?.user?.name || user?.name || 'Service Provider'}
-              avatarUrl={profile?.user?.avatarUrl || user?.avatarUrl}
-              className="w-10 h-10 rounded-xl text-xs shadow-xs ring-1 ring-slate-200 dark:ring-white/10"
-            />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {profile?.user?.name || user?.name || 'rifat'}
-            </h1>
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080C14] text-slate-900 dark:text-slate-100 py-5 px-4 sm:px-6 lg:px-8 transition-colors">
+      <div className="w-full space-y-4 max-w-7xl mx-auto">
+        {/* 3 Separate Header Boxes */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Box 1: Provider Identity */}
+          <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowAvatarModal(true)}
+              className="relative group cursor-pointer shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+              title={isBn ? 'প্রোফাইল ছবি দেখুন বা পরিবর্তন করুন' : 'View or manage profile picture'}
+            >
+              <UserAvatar
+                name={profile?.user?.name || user?.name || 'Service Provider'}
+                avatarUrl={profile?.user?.avatarUrl || user?.avatarUrl}
+                className="w-9 h-9 rounded-lg text-xs shadow-xs ring-1 ring-slate-200 dark:ring-white/10"
+              />
+              <div className="absolute inset-0 bg-slate-950/55 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white backdrop-blur-[1px]">
+                <Search className="w-3 h-3 text-amber-400" />
+              </div>
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+                {profile?.user?.name || user?.name || 'rifat'}
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {profile?.city || 'Dhaka'} • ৳{profile?.hourlyRate || 200}/hr
+              </p>
+            </div>
           </div>
 
-          {/* Simple Availability Toggle */}
-          <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-900 p-2 rounded-xl border border-slate-200/80 dark:border-white/[0.08]">
-            <div className="flex items-center gap-2 px-2">
+          {/* Box 2: Overview Stats Toggle */}
+          <button
+            type="button"
+            onClick={toggleStats}
+            aria-expanded={showStats}
+            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs hover:border-amber-500/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {showStats
+                    ? (isBn ? 'পরিসংখ্যান লুকান' : 'Minimize Stats')
+                    : (isBn ? 'পরিসংখ্যান দেখুন' : 'Overview Stats')}
+                </span>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {isBn ? 'আয়, রেটিং ও কাজের সংখ্যা' : 'Earnings, rating & jobs'}
+                </span>
+              </span>
+            </span>
+            {showStats ? (
+              <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            )}
+          </button>
+
+          {/* Box 3: Availability Status & Toggle */}
+          <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className={`w-2.5 h-2.5 rounded-full transition-all ${profile?.isOnline
-                  ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
-                  : 'bg-slate-400 dark:bg-slate-600'
-                  }`}
+                className={`w-2 h-2 rounded-full shrink-0 ${profile?.isOnline ? 'bg-emerald-500 ring-4 ring-emerald-500/20' : 'bg-slate-400 dark:bg-slate-500'}`}
               />
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
                 {profile?.isOnline ? t('onlineAcceptingJobs') : t('offlineOnBreak')}
               </span>
             </div>
@@ -247,7 +268,7 @@ export const ElectricianDashboard: React.FC = () => {
             <button
               onClick={handleToggleOnline}
               disabled={togglingOnline}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${profile?.isOnline
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${profile?.isOnline
                 ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xs'
                 : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
                 }`}
@@ -260,7 +281,7 @@ export const ElectricianDashboard: React.FC = () => {
 
         {/* Verification Status Banner if not approved */}
         {profile?.verificationStatus !== 'APPROVED' && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 flex items-start gap-3">
+          <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             <div>
               <h4 className="text-xs font-semibold">{t('verificationInProgressTitle')}</h4>
@@ -271,125 +292,172 @@ export const ElectricianDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Simple Metrics Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-1">
-              {t('totalEarnings')}
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                ৳{earnings ? ((earnings.totalNet ?? earnings.availableBalance ?? earnings.totalEarnings ?? 0)).toFixed(2) : '0.00'}
-              </span>
-              <TakaIcon size="sm" className="text-emerald-500" />
+        {/* Compact Metrics Strip (Expandable / Minimizable via Header Button) */}
+        {showStats && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <TakaIcon size="sm" />
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 block">
-              {t('completedPayoutsCount', { count: earnings ? (earnings.completedPayouts ?? earnings.completedJobs ?? 0) : 0 })}
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                {t('totalEarnings')}
+              </span>
+              <div className="flex items-baseline gap-1.5 mt-0.5">
+                <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                  ৳{earnings ? ((earnings.totalNet ?? earnings.availableBalance ?? earnings.totalEarnings ?? 0)).toFixed(2) : '0.00'}
+                </span>
+                <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
+                  • {earnings ? (earnings.completedPayouts ?? earnings.completedJobs ?? 0) : 0} {isBn ? 'পেআউট' : 'payouts'}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-1">
-              {t('customerRating')}
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                {profile?.reviewCount && profile.reviewCount > 0
-                  ? profile.ratingAverage.toFixed(1)
-                  : '5.0'}
-              </span>
-              <Star className="w-4 h-4 text-amber-500 fill-current" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+              <Star className="w-4 h-4 fill-current" />
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 block">
-              {profile?.reviewCount && profile.reviewCount > 0
-                ? t('customerReviewsCount', { count: profile.reviewCount })
-                : t('topRatedProvider')}
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                {t('customerRating')}
+              </span>
+              <div className="flex items-baseline gap-1.5 mt-0.5">
+                <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                  {profile?.reviewCount && profile.reviewCount > 0 ? profile.ratingAverage.toFixed(1) : '5.0'}
+                </span>
+                <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
+                  • {profile?.reviewCount && profile.reviewCount > 0 ? `${profile.reviewCount} ${isBn ? 'রিভিউ' : 'reviews'}` : t('topRatedProvider')}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-1">
-              {t('assignedJobs')}
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                {bookings.length}
-              </span>
-              <Wrench className="w-4 h-4 text-blue-500" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+              <Wrench className="w-4 h-4" />
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 block">
-              {t('currentlyActiveCount', { count: activeBookings.length })}
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                {t('assignedJobs')}
+              </span>
+              <div className="flex items-baseline gap-1.5 mt-0.5">
+                <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                  {bookings.length}
+                </span>
+                <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
+                  • {activeBookings.length} {isBn ? 'চলমান' : 'active'}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-1">
-              {t('hourlyRateLabel')}
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                ৳{profile?.hourlyRate || 200}/hr
-              </span>
-              <Clock className="w-4 h-4 text-slate-400" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-slate-500/10 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 block">
-              {t('serviceRadiusNote', { city: profile?.city || 'Dhaka', radius: profile?.serviceRadiusKm || 15 })}
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                {t('hourlyRateLabel')}
+              </span>
+              <div className="flex items-baseline gap-1.5 mt-0.5">
+                <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                  ৳{profile?.hourlyRate || 200}/hr
+                </span>
+                <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
+                  • {profile?.city || 'Dhaka'} ({profile?.serviceRadiusKm || 15}km)
+                </span>
+              </div>
+            </div>
           </div>
         </div>
+        )}
 
-        {/* Tab Navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('jobs')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'jobs'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
-                }`}
-            >
-              <Wrench className="w-3.5 h-3.5" />
-              <span>{t('tabAssignedJobs', { count: activeBookings.length })}</span>
-            </button>
+        {/* Two-Column Provider Workspace: Vertical Left Options Sidebar + Main Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Vertical Options Sidebar */}
+          <aside className={`${activeTab === 'map' ? 'lg:col-span-4' : 'lg:col-span-3'} lg:sticky lg:top-20 space-y-4`}>
+            <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs p-3 space-y-4">
+              <div>
+                <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {isBn ? 'প্রোভাইডার অপশনসমূহ' : 'Provider Options'}
+                </p>
+                <nav className="space-y-1">
+                  {[
+                    {
+                      id: 'jobs' as const,
+                      label: t('tabAssignedJobs', { count: activeBookings.length }).replace(/\s*\(\d+\)\s*$/, ''),
+                      icon: Wrench,
+                      count: activeBookings.length,
+                      alert: activeBookings.length > 0,
+                    },
+                    {
+                      id: 'bids' as const,
+                      label: t('tabOpenBidsBoard', { count: openRequests.length }).replace(/\s*\(\d+\)\s*$/, ''),
+                      icon: Send,
+                      count: openRequests.length,
+                      alert: openRequests.length > 0,
+                    },
+                    {
+                      id: 'map' as const,
+                      label: t('tabJobMap'),
+                      icon: Compass,
+                      count: undefined,
+                      alert: false,
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                          isActive
+                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.count !== undefined && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${
+                              item.alert
+                                ? 'bg-amber-500 text-slate-950'
+                                : isActive
+                                  ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('bids')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'bids'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
-                }`}
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{t('tabOpenBidsBoard', { count: openRequests.length })}</span>
-            </button>
+            {/* Job Map Filters & Nearby Customers directly under Job Map option */}
+            {activeTab === 'map' && (
+              <CustomerJobOptionsPanel
+                state={mapState}
+                providerRadiusKm={profile?.serviceRadiusKm || 15}
+                selectedJobId={selectedJobId}
+                onSelectJob={(job) => setSelectedJobId(job.id)}
+                onSubmitQuote={(job) => setSelectedRequest(job)}
+                onAcceptBooking={handleAcceptBooking}
+              />
+            )}
+          </aside>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('map')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'map'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
-                }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>{t('tabJobMap')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('catalog')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'catalog'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white border border-slate-200/80 dark:border-white/10'
-                }`}
-            >
-              <Wrench className="w-3.5 h-3.5" />
-              <span>Services & Schedule</span>
-            </button>
-          </div>
-        </div>
+          {/* Right Main Workspace */}
+          <div className={`${activeTab === 'map' ? 'lg:col-span-8' : 'lg:col-span-9'} space-y-6 min-w-0`}>
 
         {/* TAB 1: ASSIGNED JOBS */}
         {activeTab === 'jobs' && (
@@ -427,7 +495,7 @@ export const ElectricianDashboard: React.FC = () => {
                           )}
                         </div>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {new Date(b.scheduledAt).toLocaleDateString()}
+                          {formatBdDateTime(b.scheduledAt)}
                         </span>
                       </div>
 
@@ -529,7 +597,7 @@ export const ElectricianDashboard: React.FC = () => {
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-mono font-bold text-amber-600 dark:text-amber-400">#{req.bookingNumber}</span>
                         <span className="text-slate-500 text-[11px]">
-                          Needed: {new Date(req.scheduledAt).toLocaleDateString()}
+                          Needed: {formatBdDateTime(req.scheduledAt)}
                         </span>
                       </div>
 
@@ -578,285 +646,19 @@ export const ElectricianDashboard: React.FC = () => {
 
         {/* TAB 3: JOB LOCATIONS MAP */}
         {activeTab === 'map' && (
-          <div className="space-y-4">
-            <CustomerWorkMap
-              providerLocation={[profile?.latitude || 23.8103, profile?.longitude || 90.4125]}
-              providerCity={profile?.city || 'Dhaka'}
-              providerRadiusKm={profile?.serviceRadiusKm || 15}
-              bookings={activeBookings}
-              openRequests={openRequests}
-              selectedJobId={selectedJobId}
-              onSelectJob={(job) => setSelectedJobId(job.id)}
-              onSubmitQuote={(job) => setSelectedRequest(job)}
-              onAcceptBooking={handleAcceptBooking}
-              height="580px"
-            />
-          </div>
+          <CustomerWorkMapCanvas
+            state={mapState}
+            providerCity={profile?.city || 'Dhaka'}
+            providerRadiusKm={profile?.serviceRadiusKm || 15}
+            selectedJobId={selectedJobId}
+            onSelectJob={(job) => setSelectedJobId(job.id)}
+            onSubmitQuote={(job) => setSelectedRequest(job)}
+            onAcceptBooking={handleAcceptBooking}
+            height="580px"
+          />
         )}
-
-        {/* TAB 4: SERVICES, SCHEDULE & EARNINGS */}
-        {activeTab === 'catalog' && (
-          <div className="space-y-6">
-            {catalogNotice && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between">
-                <span>{catalogNotice}</span>
-                <button type="button" onClick={() => setCatalogNotice(null)}>
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Earnings Breakdown */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-500" />
-                <span>Earnings & Commission Summary</span>
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06]">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Gross Billed</p>
-                  <p className="text-lg font-bold font-mono text-slate-900 dark:text-white mt-0.5">
-                    ৳{(earnings?.totalGross ?? earnings?.totalEarnings ?? 0).toFixed(2)}
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06]">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Platform Commission (10%)</p>
-                  <p className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-0.5">
-                    ৳{((earnings?.totalGross ?? earnings?.totalEarnings ?? 0) * 0.1).toFixed(2)}
-                  </p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">Net Take-Home (90%)</p>
-                  <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    ৳{((earnings?.totalGross ?? earnings?.totalEarnings ?? 0) * 0.9).toFixed(2)}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Service Catalog Manager */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-amber-500" />
-                  <span>My Service Catalog ({profile?.services?.length || 0})</span>
-                </h3>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {(profile?.services || []).length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">No services added yet.</p>
-                  ) : (
-                    profile?.services?.map((srv) => (
-                      <div
-                        key={srv.id}
-                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2"
-                      >
-                        <div>
-                          <p className="text-xs font-bold text-slate-900 dark:text-white">{srv.title}</p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {srv.pricingType} • ৳{srv.basePrice}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await electricianService.deleteService(srv.id);
-                            fetchData(true);
-                          }}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                          title="Delete service"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!newServiceTitle.trim() || !newServiceCategory) return;
-                    setAddingService(true);
-                    try {
-                      await electricianService.addService({
-                        title: newServiceTitle.trim(),
-                        categoryId: newServiceCategory,
-                        pricingType: newServiceType,
-                        basePrice: Number(newServicePrice),
-                        estimatedDurationMin: 60,
-                      } as any);
-                      setNewServiceTitle('');
-                      setCatalogNotice('Service added to your catalog.');
-                      fetchData(true);
-                    } finally {
-                      setAddingService(false);
-                    }
-                  }}
-                  className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2.5"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={newServiceTitle}
-                    onChange={(e) => setNewServiceTitle(e.target.value)}
-                    placeholder="Service title (e.g. Ceiling Fan Installation)"
-                    className="input-base text-xs"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      value={newServiceCategory}
-                      onChange={(e) => setNewServiceCategory(e.target.value)}
-                      className="input-base text-xs"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={newServiceType}
-                      onChange={(e) => setNewServiceType(e.target.value as any)}
-                      className="input-base text-xs"
-                    >
-                      <option value="FIXED">FIXED</option>
-                      <option value="HOURLY">HOURLY</option>
-                      <option value="INSPECTION">INSPECTION</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="10"
-                      required
-                      value={newServicePrice}
-                      onChange={(e) => setNewServicePrice(Number(e.target.value))}
-                      className="input-base text-xs"
-                    />
-                  </div>
-                  <button type="submit" disabled={addingService} className="btn-primary w-full justify-center !py-2 text-xs">
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{addingService ? 'Adding...' : 'Add Service'}</span>
-                  </button>
-                </form>
-              </div>
-
-              {/* Weekly Availability & Time-Off */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-sky-500" />
-                  <span>Weekly Availability & Time-Off</span>
-                </h3>
-
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, idx) => {
-                      const active = availDays.includes(idx);
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          onClick={() =>
-                            setAvailDays((prev) =>
-                              prev.includes(idx) ? prev.filter((d) => d !== idx) : [...prev, idx]
-                            )
-                          }
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${active
-                              ? 'bg-amber-500 border-amber-500 text-slate-950'
-                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                            }`}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="time"
-                      value={availStart}
-                      onChange={(e) => setAvailStart(e.target.value)}
-                      className="input-base text-xs"
-                    />
-                    <input
-                      type="time"
-                      value={availEnd}
-                      onChange={(e) => setAvailEnd(e.target.value)}
-                      className="input-base text-xs"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={savingSchedule}
-                    onClick={async () => {
-                      setSavingSchedule(true);
-                      try {
-                        await electricianService.setAvailability(
-                          availDays.map((dayOfWeek) => ({
-                            dayOfWeek,
-                            startTime: availStart,
-                            endTime: availEnd,
-                            isActive: true,
-                          }))
-                        );
-                        setCatalogNotice('Weekly availability saved.');
-                      } finally {
-                        setSavingSchedule(false);
-                      }
-                    }}
-                    className="btn-secondary w-full justify-center !py-2 text-xs font-bold cursor-pointer"
-                  >
-                    {savingSchedule ? 'Saving...' : 'Save Weekly Schedule'}
-                  </button>
-                </div>
-
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!timeOffStart || !timeOffEnd) return;
-                    await electricianService.addTimeOff({
-                      startDate: timeOffStart,
-                      endDate: timeOffEnd,
-                      reason: timeOffReason,
-                    });
-                    setTimeOffStart('');
-                    setTimeOffEnd('');
-                    setTimeOffReason('');
-                    setCatalogNotice('Time-off dates registered.');
-                  }}
-                  className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2"
-                >
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Schedule Time-Off</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      required
-                      value={timeOffStart}
-                      onChange={(e) => setTimeOffStart(e.target.value)}
-                      className="input-base text-xs"
-                    />
-                    <input
-                      type="date"
-                      required
-                      value={timeOffEnd}
-                      onChange={(e) => setTimeOffEnd(e.target.value)}
-                      className="input-base text-xs"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={timeOffReason}
-                    onChange={(e) => setTimeOffReason(e.target.value)}
-                    placeholder="Reason (optional)"
-                    className="input-base text-xs"
-                  />
-                  <button type="submit" className="btn-secondary w-full justify-center !py-2 text-xs font-bold cursor-pointer">
-                    Register Time-Off
-                  </button>
-                </form>
-              </div>
-            </div>
           </div>
-        )}
+        </div>
 
         {/* Modal for Submitting Quote on Open Request */}
         {selectedRequest && (
@@ -915,88 +717,13 @@ export const ElectricianDashboard: React.FC = () => {
             </div>
           </div>
         )}
-        {/* Edit Profile & Rates Modal */}
-        {editModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Edit3 className="w-4 h-4 text-amber-500" />
-                  Edit Profile & Service Rates
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setEditModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveProfile} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Standard Hourly Rate (৳ / hr)
-                  </label>
-                  <input
-                    type="number"
-                    min={10}
-                    step={5}
-                    required
-                    value={editHourlyRate}
-                    onChange={(e) => setEditHourlyRate(Number(e.target.value))}
-                    className="input-base"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Active Service Radius (km)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    required
-                    value={editRadius}
-                    onChange={(e) => setEditRadius(Number(e.target.value))}
-                    className="input-base"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Bio & Trade Expertise
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={editBio}
-                    onChange={(e) => setEditBio(e.target.value)}
-                    placeholder="Describe your trade experience, certifications, and specialties..."
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08] px-3.5 py-2 text-xs text-slate-900 dark:text-white resize-none focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditModalOpen(false)}
-                    className="btn-secondary !text-xs !py-2 !px-4"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="btn-primary !text-xs !py-2 !px-4"
-                  >
-                    {savingProfile ? 'Saving...' : 'Save Profile Changes'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+        <ProfilePhotoModal
+          isOpen={showAvatarModal}
+          onClose={() => setShowAvatarModal(false)}
+          name={profile?.user?.name || user?.name || 'Service Provider'}
+          avatarUrl={profile?.user?.avatarUrl || user?.avatarUrl}
+          onUpdated={() => fetchData(true)}
+        />
       </div>
     </div>
   );

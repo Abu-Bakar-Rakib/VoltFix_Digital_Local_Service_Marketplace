@@ -195,8 +195,8 @@ export const RegisterPage: React.FC = () => {
                 <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
                   {role === 'ELECTRICIAN'
                     ? isBn
-                      ? 'আপনার আবেদন অ্যাডমিন যাচাইকরণের জন্য জমা হয়েছে। অনুমোদনের পর আপনি ইমেইল, পাসওয়ার্ড ও এনআইডি দিয়ে লগইন করতে পারবেন।'
-                      : 'Your specialist account is pending admin verification. Once approved, you can sign in with your email, password, and NID number.'
+                      ? 'আপনার আবেদন অ্যাডমিন যাচাইকরণের জন্য জমা হয়েছে। অনুমোদনের পর আপনি ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করতে পারবেন।'
+                      : 'Your specialist account is pending admin verification. Once approved, you can sign in with your email and password.'
                     : isBn
                       ? 'আপনার অ্যাকাউন্ট প্রস্তুত। সাইন ইন পেজে নিয়ে যাওয়া হচ্ছে...'
                       : 'Your account is ready. Redirecting you to sign in...'}

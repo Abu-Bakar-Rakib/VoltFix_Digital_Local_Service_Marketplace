@@ -41,8 +41,30 @@ class PaymentBusinessLogicTests(TestCase):
             addressLat=23.7461,
             addressLng=90.3742,
             customerPhone='01711223344',
+            status=BookingStatus.COMPLETED
+        )
+
+    def test_payment_blocked_before_job_completed(self):
+        in_progress_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Switchboard spark',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 8, Dhanmondi',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone='01711223344',
             status=BookingStatus.IN_PROGRESS
         )
+        self.client.force_authenticate(user=self.customer)
+        response = self.client.post('/api/payments/', {
+            'bookingId': str(in_progress_booking.id),
+            'amount': 350.0,
+            'method': 'BKASH',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error']['code'], 'JOB_NOT_COMPLETED')
 
     def test_mobile_banking_bkash_payment(self):
         self.client.force_authenticate(user=self.customer)

@@ -119,6 +119,13 @@ def process_payment(request):
     if not (is_customer or is_admin):
         return api_error('You do not have permission to process payments for this booking', code='FORBIDDEN', status_code=403)
 
+    if not is_admin and booking.status != BookingStatus.COMPLETED:
+        return api_error(
+            'Payment is only available after the service provider completes the job.',
+            code='JOB_NOT_COMPLETED',
+            status_code=400,
+        )
+
     # Ensure electrician is linked if open request quote was accepted
     if not booking.electrician and hasattr(booking, 'quotes'):
         accepted_quote = booking.quotes.filter(status='ACCEPTED').first()

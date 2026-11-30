@@ -2,11 +2,11 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { Home, Search, PhoneCall, User, ShieldCheck } from 'lucide-react';
+import { Home, Search, PhoneCall, User, ShieldCheck, Compass, Briefcase, Users, ShieldAlert } from 'lucide-react';
 
 export const MobileBottomBar: React.FC = () => {
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, isElectrician, isAdmin } = useAuth();
   const { t, language } = useLanguage();
 
   const getDashboardPath = () => {
@@ -44,38 +44,98 @@ export const MobileBottomBar: React.FC = () => {
           </span>
         </Link>
 
-        {/* 2. Search / Map */}
-        <Link
-          to="/search"
-          className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-            isActive('/search') && !isEmergencyActive
-              ? 'text-volt-600 dark:text-cyan-400 font-extrabold scale-105'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <Search className={`w-5 h-5 transition-transform ${isActive('/search') && !isEmergencyActive ? 'scale-110' : ''}`} />
-          <span className="text-[10px] mt-1 tracking-tight">
-            {t('navFind')}
-          </span>
-        </Link>
+        {/* 2. Search / Customer Map / Admin Users */}
+        {isAdmin ? (
+          <Link
+            to="/admin?tab=users"
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
+              location.pathname === '/admin' && location.search.includes('tab=users')
+                ? 'text-amber-600 dark:text-amber-400 font-extrabold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Users className="w-5 h-5 transition-transform" />
+            <span className="text-[10px] mt-1 tracking-tight">
+              {language === 'bn' ? 'ইউজার' : 'Users'}
+            </span>
+          </Link>
+        ) : isElectrician ? (
+          <Link
+            to="/electrician/dashboard?tab=map"
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
+              location.pathname === '/electrician/dashboard' && location.search.includes('tab=map')
+                ? 'text-amber-600 dark:text-amber-400 font-extrabold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Compass className="w-5 h-5 transition-transform" />
+            <span className="text-[10px] mt-1 tracking-tight">
+              {language === 'bn' ? 'ম্যাপ' : 'Job Map'}
+            </span>
+          </Link>
+        ) : (
+          <Link
+            to="/search"
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
+              isActive('/search') && !isEmergencyActive
+                ? 'text-volt-600 dark:text-cyan-400 font-extrabold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Search className={`w-5 h-5 transition-transform ${isActive('/search') && !isEmergencyActive ? 'scale-110' : ''}`} />
+            <span className="text-[10px] mt-1 tracking-tight">
+              {t('navFind')}
+            </span>
+          </Link>
+        )}
 
-        {/* 3. Emergency 24/7 (Prominent floating action style) */}
-        <Link
-          to="/search?emergencyOnly=true"
-          className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
-            isEmergencyActive
-              ? 'bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow-lg ring-4 ring-rose-500/30 scale-105'
-              : 'bg-rose-500 text-white shadow-md hover:bg-rose-600 hover:scale-105'
-          }`}
-        >
-          <div className="relative">
-            <PhoneCall className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-300 animate-ping" />
-          </div>
-          <span className="text-[9px] font-black tracking-tight mt-0.5">
-            {t('navEmergency')}
-          </span>
-        </Link>
+        {/* 3. Emergency 24/7 / Open Bids / Admin Verify Queue (Prominent floating action style) */}
+        {isAdmin ? (
+          <Link
+            to="/admin?tab=verifications"
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
+              location.pathname === '/admin' && location.search.includes('tab=verifications')
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-lg ring-4 ring-amber-500/30 scale-105'
+                : 'bg-amber-500 text-slate-950 shadow-md hover:bg-amber-400 hover:scale-105'
+            }`}
+          >
+            <ShieldAlert className="w-5 h-5" />
+            <span className="text-[9px] font-black tracking-tight mt-0.5">
+              {language === 'bn' ? 'যাচাই' : 'Verify'}
+            </span>
+          </Link>
+        ) : isElectrician ? (
+          <Link
+            to="/electrician/dashboard?tab=bids"
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
+              location.pathname === '/electrician/dashboard' && location.search.includes('tab=bids')
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-lg ring-4 ring-amber-500/30 scale-105'
+                : 'bg-amber-500 text-slate-950 shadow-md hover:bg-amber-400 hover:scale-105'
+            }`}
+          >
+            <Briefcase className="w-5 h-5" />
+            <span className="text-[9px] font-black tracking-tight mt-0.5">
+              {language === 'bn' ? 'বিডস' : 'Open Bids'}
+            </span>
+          </Link>
+        ) : (
+          <Link
+            to="/search?emergencyOnly=true"
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
+              isEmergencyActive
+                ? 'bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow-lg ring-4 ring-rose-500/30 scale-105'
+                : 'bg-rose-500 text-white shadow-md hover:bg-rose-600 hover:scale-105'
+            }`}
+          >
+            <div className="relative">
+              <PhoneCall className="w-5 h-5" />
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-300 animate-ping" />
+            </div>
+            <span className="text-[9px] font-black tracking-tight mt-0.5">
+              {t('navEmergency')}
+            </span>
+          </Link>
+        )}
 
         {/* 4. Dashboard / Account */}
         <Link

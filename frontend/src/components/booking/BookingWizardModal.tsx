@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ElectricianProfile, Service } from '../../types';
 import { bookingService } from '../../services/booking.service';
+import { getBdDateInputValue, toBdIsoString } from '../../utils/dateTime';
 import { LocationPickerMap } from '../maps/LocationPickerMap';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -47,74 +48,6 @@ interface BookingWizardModalProps {
   onSuccess: (bookingId: string) => void;
 }
 
-function toLocalDateInputValue(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function parseBookingDateTime(dateStr: string, timeStr: string): string {
-  try {
-    let hours = 10;
-    let minutes = 0;
-    const cleanTime = (timeStr || '10:00').trim();
-
-    const ampmMatch = cleanTime.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-    if (ampmMatch) {
-      hours = parseInt(ampmMatch[1], 10);
-      minutes = parseInt(ampmMatch[2], 10);
-      const ampm = ampmMatch[3]?.toUpperCase();
-      if (ampm === 'PM' && hours < 12) hours += 12;
-      if (ampm === 'AM' && hours === 12) hours = 0;
-    }
-
-    const now = new Date();
-    let year = now.getFullYear();
-    let month = now.getMonth();
-    let day = now.getDate();
-
-    if (dateStr.includes('-')) {
-      const parts = dateStr.split('-');
-      year = parseInt(parts[0], 10);
-      month = parseInt(parts[1], 10) - 1;
-      day = parseInt(parts[2], 10);
-    } else if (dateStr.includes('/')) {
-      const parts = dateStr.split('/');
-      if (parts[0].length === 4) {
-        year = parseInt(parts[0], 10);
-        month = parseInt(parts[1], 10) - 1;
-        day = parseInt(parts[2], 10);
-      } else {
-        month = parseInt(parts[0], 10) - 1;
-        day = parseInt(parts[1], 10);
-        year = parseInt(parts[2], 10);
-      }
-    } else {
-      const d = new Date(dateStr);
-      if (!isNaN(d.getTime())) {
-        year = d.getFullYear();
-        month = d.getMonth();
-        day = d.getDate();
-      }
-    }
-
-    const targetDate = new Date(year, month, day, hours, minutes, 0);
-    if (isNaN(targetDate.getTime())) {
-      const fallback = new Date();
-      fallback.setDate(fallback.getDate() + 1);
-      fallback.setHours(10, 0, 0, 0);
-      return fallback.toISOString();
-    }
-    return targetDate.toISOString();
-  } catch {
-    const fallback = new Date();
-    fallback.setDate(fallback.getDate() + 1);
-    fallback.setHours(10, 0, 0, 0);
-    return fallback.toISOString();
-  }
-}
-
 const QUICK_PROBLEM_TAGS = [
   '⚡ Circuit Breaker Tripping',
   '💡 Switch Sparking',
@@ -137,9 +70,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { t } = useLanguage();
 
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const defaultDateStr = toLocalDateInputValue(tomorrow);
+  const defaultDateStr = getBdDateInputValue(1);
 
   const {
     register,
@@ -208,7 +139,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
         return;
       }
 
-      const scheduledAt = parseBookingDateTime(values.scheduledDate, values.scheduledTime);
+      const scheduledAt = toBdIsoString(values.scheduledDate, values.scheduledTime);
 
       const booking = await bookingService.createDirectBooking({
         electricianId: electrician.id,
@@ -298,20 +229,20 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                 >
                   <div
                     className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${isCompleted
-                        ? 'bg-emerald-500 text-white'
-                        : isActive
-                          ? 'bg-amber-500 text-slate-950 ring-4 ring-amber-500/20'
-                          : 'bg-white dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'
+                      ? 'bg-emerald-500 text-white'
+                      : isActive
+                        ? 'bg-amber-500 text-slate-950 ring-4 ring-amber-500/20'
+                        : 'bg-white dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'
                       }`}
                   >
                     {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[2.5]" /> : num}
                   </div>
                   <span
                     className={`text-[11px] font-medium mt-1 transition-colors ${isActive
-                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                        : isCompleted
-                          ? 'text-slate-700 dark:text-slate-300'
-                          : 'text-slate-400'
+                      ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                      : isCompleted
+                        ? 'text-slate-700 dark:text-slate-300'
+                        : 'text-slate-400'
                       }`}
                   >
                     {label}
@@ -359,8 +290,8 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                           key={srv.id}
                           onClick={() => setValue('serviceId', srv.id)}
                           className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${isSelected
-                              ? 'bg-amber-500/[0.08] border-amber-500 ring-1 ring-amber-500/30'
-                              : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
+                            ? 'bg-amber-500/[0.08] border-amber-500 ring-1 ring-amber-500/30'
+                            : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
                             }`}
                         >
                           <div className="flex items-center justify-between">
@@ -388,8 +319,8 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                 <div
                   onClick={() => setValue('isEmergency', !isEmergency)}
                   className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isEmergency
-                      ? 'bg-rose-500/[0.08] border-rose-500/50'
-                      : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
+                    ? 'bg-rose-500/[0.08] border-rose-500/50'
+                    : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
                     }`}
                 >
                   <span className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -529,7 +460,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     </label>
                     <input
                       type="date"
-                      min={toLocalDateInputValue(new Date())}
+                      min={getBdDateInputValue(0)}
                       {...register('scheduledDate')}
                       className="input-base w-full"
                     />

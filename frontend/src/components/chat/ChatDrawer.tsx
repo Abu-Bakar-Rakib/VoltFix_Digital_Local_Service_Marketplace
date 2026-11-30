@@ -6,6 +6,7 @@ import { useChat } from '../../contexts/ChatContext';
 import { chatService } from '../../services/chat.service';
 import { Message } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
+import { formatBdTime } from '../../utils/dateTime';
 import {
   Send,
   Image,
@@ -289,10 +290,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
             const isLastSeenOutgoing = idx === lastSeenOutgoingMessageIndex;
             const showTooltip = activeTooltipMessageId === m.id;
 
-            const timeStr = new Date(m.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            });
+            const timeStr = formatBdTime(m.createdAt);
 
             // Is quick thumbs-up message
             const isThumbsUpOnly = m.content === '👍' && !m.attachmentUrl;

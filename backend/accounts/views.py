@@ -145,23 +145,6 @@ def login_view(request):
                 code='VERIFICATION_REJECTED',
                 status_code=403
             )
-        nid_input = str(data.get('nidNumber') or data.get('nid') or '').strip()
-        if not nid_input:
-            return api_error(
-                'NID number is required for service provider login.',
-                code='NID_REQUIRED',
-                status_code=400
-            )
-        has_matching_nid = profile.documents.filter(
-            documentType='GOVERNMENT_ID',
-            documentNumber=nid_input
-        ).exists()
-        if not has_matching_nid:
-            return api_error(
-                'Invalid NID number for this service provider account.',
-                code='INVALID_NID',
-                status_code=401
-            )
 
     access_token, refresh_token = generate_tokens(user)
     res = api_success(
@@ -274,6 +257,36 @@ def me_view(request):
         return api_success(data=UserSerializer(request.user).data, message='Profile updated successfully.')
 
     return api_success(data=UserSerializer(request.user).data)
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def my_avatar_view(request):
+    from django.core.files.storage import default_storage
+
+    if request.method == 'DELETE':
+        old_url = request.user.avatarUrl or ''
+        if old_url.startswith('/uploads/'):
+            rel_path = old_url[len('/uploads/'):]
+            if default_storage.exists(rel_path):
+                default_storage.delete(rel_path)
+        request.user.avatarUrl = ''
+        request.user.save(update_fields=['avatarUrl'])
+        return api_success(data=UserSerializer(request.user).data, message='Profile picture deleted.')
+
+    if 'avatar' in request.FILES:
+        file = request.FILES['avatar']
+        file_path = default_storage.save(f"avatars/{request.user.id}_{file.name}", file)
+        request.user.avatarUrl = f"/uploads/{file_path}"
+    elif request.data.get('avatarUrl'):
+        avatar_url = str(request.data.get('avatarUrl')).strip()
+        if not (avatar_url.startswith('http://') or avatar_url.startswith('https://') or avatar_url.startswith('/')):
+            return api_error('Invalid avatar URL.', code='VALIDATION_ERROR', status_code=400)
+        request.user.avatarUrl = avatar_url
+    else:
+        return api_error('Please provide an image file or URL.', code='VALIDATION_ERROR', status_code=400)
+
+    request.user.save(update_fields=['avatarUrl'])
+    return api_success(data=UserSerializer(request.user).data, message='Profile picture updated successfully.')
 
 # Notifications
 @api_view(['GET'])

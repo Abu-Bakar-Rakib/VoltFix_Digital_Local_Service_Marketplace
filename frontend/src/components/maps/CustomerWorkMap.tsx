@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, ZoomControl } from 'react-leaflet';
+import React, { useState, useEffect, useMemo } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Booking } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { ManualLocationButton } from './ManualLocationPicker';
+import { formatBdDateTime, getBdStartOfToday } from '../../utils/dateTime';
 import {
   MapPin,
   Wrench,
-  AlertTriangle,
   Clock,
   Navigation,
   ArrowRight,
@@ -14,14 +15,14 @@ import {
   CheckCircle2,
   Maximize2,
   Minimize2,
-  Filter,
   User,
-  ShieldCheck,
   Compass,
+  Search,
+  LocateFixed,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-// Fix Leaflet marker icons in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -29,7 +30,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-// Calculate Haversine distance in km
 function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -37,157 +37,91 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-    Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLon / 2) *
-    Math.sin(dLon / 2);
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.max(0.1, R * c);
 }
 
-// 1. Service Provider Base Marker Icon
 const createProviderBaseIcon = () => {
   return L.divIcon({
     className: 'custom-pro-base-icon',
     html: `
-      <div style="position: relative; width: 44px; height: 44px;">
+      <div style="position: relative; width: 40px; height: 40px;">
         <div style="
-          position: absolute;
-          inset: -6px;
+          width: 40px;
+          height: 40px;
           border-radius: 50%;
-          background: rgba(245, 158, 11, 0.35);
-          animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-        "></div>
-        <div style="
-          position: relative;
-          width: 44px;
-          height: 44px;
-          border-radius: 50%;
-          background: #0f172a;
-          border: 3px solid #f59e0b;
-          box-shadow: 0 4px 18px rgba(245, 158, 11, 0.7);
+          background: #111827;
+          border: 2.5px solid #f59e0b;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
           display: flex;
           align-items: center;
           justify-content: center;
           color: #f59e0b;
         ">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
           </svg>
-          <span style="
-            position: absolute;
-            bottom: -8px;
-            background: #f59e0b;
-            color: #0f172a;
-            font-size: 8px;
-            font-weight: 900;
-            padding: 1px 4px;
-            border-radius: 4px;
-            white-space: nowrap;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-          ">YOU</span>
         </div>
       </div>
     `,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -22],
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    popupAnchor: [0, -20],
   });
 };
 
-// 2. Customer Work Location Marker Icon
 const createCustomerJobIcon = (job: Booking, isSelected: boolean) => {
   const isEmergency = job.isEmergency;
   const isOpenRequest = job.type === 'OPEN_REQUEST';
 
-  let borderColor = '#10b981'; // Green for direct/assigned
-  let bgColor = '#0f172a';
-  let pinText = 'JOB';
-  let badgeSvg = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-      <circle cx="12" cy="10" r="3"></circle>
-    </svg>
-  `;
-
+  let borderColor = '#10b981';
+  let strokeColor = '#10b981';
   if (isEmergency) {
-    borderColor = '#ef4444'; // Red for emergency
-    pinText = 'URGENT';
-    badgeSvg = `
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="#ef4444" stroke="#ef4444" stroke-width="1">
-        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
-      </svg>
-    `;
+    borderColor = '#e11d48';
+    strokeColor = '#e11d48';
   } else if (isOpenRequest) {
-    borderColor = '#8b5cf6'; // Violet for open bids
-    pinText = 'BID';
-    badgeSvg = `
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m3 11 18-5v12L3 14v-3z"></path>
-        <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path>
-      </svg>
-    `;
+    borderColor = '#6366f1';
+    strokeColor = '#818cf8';
   }
 
-  const scale = isSelected ? 'transform: scale(1.18); z-index: 999;' : '';
+  const ring = isSelected ? 'outline: 3px solid rgba(245, 158, 11, 0.65);' : '';
+  const scale = isSelected ? 'transform: scale(1.12);' : '';
 
   return L.divIcon({
     className: 'custom-customer-job-icon',
     html: `
-      <div style="position: relative; width: 40px; height: 40px; ${scale} transition: transform 0.2s ease;">
-        ${isEmergency
-        ? `<div style="
-                position: absolute;
-                inset: -6px;
-                border-radius: 50%;
-                background: rgba(239, 68, 68, 0.4);
-                animation: ping 1.2s cubic-bezier(0, 0, 0.2, 1) infinite;
-              "></div>`
-        : ''
-      }
+      <div style="position: relative; width: 34px; height: 34px; ${scale} transition: transform 150ms ease;">
         <div style="
-          position: relative;
-          width: 40px;
-          height: 40px;
+          width: 34px;
+          height: 34px;
           border-radius: 50% 50% 50% 0;
           transform: rotate(-45deg);
-          background: ${bgColor};
-          border: 3px solid ${borderColor};
-          box-shadow: 0 4px 16px ${isEmergency ? 'rgba(239, 68, 68, 0.7)' : 'rgba(0,0,0,0.6)'};
+          background: #111827;
+          border: 2.5px solid ${borderColor};
+          ${ring}
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
           display: flex;
           align-items: center;
           justify-content: center;
         ">
           <div style="transform: rotate(45deg); display: flex; align-items: center; justify-content: center;">
-            ${badgeSvg}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
           </div>
-        </div>
-        <div style="
-          position: absolute;
-          top: -12px;
-          left: 50%;
-          transform: translateX(-50%);
-          background: ${borderColor};
-          color: #ffffff;
-          font-size: 8px;
-          font-weight: 900;
-          padding: 1px 5px;
-          border-radius: 9999px;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.4);
-          letter-spacing: 0.5px;
-          white-space: nowrap;
-        ">
-          ${pinText}
         </div>
       </div>
     `,
-    iconSize: [40, 40],
-    iconAnchor: [20, 40],
-    popupAnchor: [0, -40],
+    iconSize: [34, 34],
+    iconAnchor: [17, 34],
+    popupAnchor: [0, -34],
   });
 };
 
-// Map helper to invalidate size on resize
 const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
   const map = useMap();
   useEffect(() => {
@@ -199,16 +133,29 @@ const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
   return null;
 };
 
-// Controller to fly smoothly to a selected customer location or center (primitive deps avoid auto-zoom on poll)
 const MapPanController: React.FC<{ targetCoords: [number, number] | null }> = ({ targetCoords }) => {
   const map = useMap();
   const targetLat = targetCoords?.[0];
   const targetLng = targetCoords?.[1];
   useEffect(() => {
     if (typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng)) {
-      map.flyTo([targetLat, targetLng], map.getZoom(), { duration: 0.6 });
+      map.flyTo([targetLat, targetLng], map.getZoom(), { duration: 0.5 });
     }
   }, [targetLat, targetLng, map]);
+  return null;
+};
+
+const BaseMapClickHandler: React.FC<{ enabled: boolean; onPick: (lat: number, lng: number) => void }> = ({
+  enabled,
+  onPick,
+}) => {
+  useMapEvents({
+    click(e) {
+      if (enabled) {
+        onPick(Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6)));
+      }
+    },
+  });
   return null;
 };
 
@@ -222,9 +169,809 @@ export interface CustomerWorkMapProps {
   onSelectJob?: (job: Booking) => void;
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
+  onUpdateLocation?: (lat: number, lng: number) => Promise<void> | void;
   className?: string;
   height?: string;
 }
+
+const formatAddress = (job: Booking, isBn: boolean) => {
+  if (!job.addressStreet || job.addressStreet.startsWith('[Protected')) {
+    return `${job.addressCity || 'Dhaka'} (${isBn ? 'নিশ্চিত হলে ঠিকানা দেখাবে' : 'Area pin until accepted'})`;
+  }
+  return `${job.addressStreet}, ${job.addressCity}`;
+};
+
+export interface CustomerWorkMapStateProps {
+  providerLocation: [number, number];
+  providerRadiusKm?: number;
+  bookings: Booking[];
+  openRequests: Booking[];
+  selectedJobId?: string | null;
+  onUpdateLocation?: (lat: number, lng: number) => Promise<void> | void;
+}
+
+export function useCustomerWorkMap({
+  providerLocation,
+  providerRadiusKm = 15,
+  bookings,
+  openRequests,
+  selectedJobId,
+  onUpdateLocation,
+}: CustomerWorkMapStateProps) {
+  const { language } = useLanguage();
+  const isBn = language === 'bn';
+
+  const [filterType, setFilterType] = useState<'ALL' | 'DIRECT' | 'OPEN_REQUEST' | 'EMERGENCY'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [withinRadiusOnly, setWithinRadiusOnly] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [liveLocation, setLiveLocation] = useState<[number, number]>(providerLocation);
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [activeCoords, setActiveCoords] = useState<[number, number] | null>(null);
+  const [isSettingLocation, setIsSettingLocation] = useState(false);
+  const [showManualPicker, setShowManualPicker] = useState(false);
+
+  useEffect(() => {
+    setLiveLocation(providerLocation);
+  }, [providerLocation[0], providerLocation[1]]);
+
+  const validJobs = useMemo(() => {
+    const startOfToday = getBdStartOfToday();
+
+    const seen = new Set<string>();
+    const all = [...bookings, ...openRequests].filter((job) => {
+      if (seen.has(job.id)) return false;
+      seen.add(job.id);
+      return true;
+    });
+
+    return all
+      .filter((job) => {
+        if (job.status === 'COMPLETED' || job.status === 'CANCELLED') {
+          return false;
+        }
+        if (job.status === 'PENDING' && job.scheduledAt) {
+          const scheduled = new Date(job.scheduledAt);
+          if (!isNaN(scheduled.getTime()) && scheduled < startOfToday) {
+            return false;
+          }
+        }
+        const lat = job.addressLat;
+        const lng = job.addressLng;
+        return typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng) && lat !== 0;
+      })
+      .map((job) => ({
+        job,
+        distanceKm: calculateDistanceKm(liveLocation[0], liveLocation[1], job.addressLat, job.addressLng),
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+  }, [bookings, openRequests, liveLocation]);
+
+  const filteredJobs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return validJobs.filter(({ job, distanceKm }) => {
+      if (withinRadiusOnly && distanceKm > providerRadiusKm) return false;
+      if (filterType === 'DIRECT' && job.type !== 'DIRECT') return false;
+      if (filterType === 'OPEN_REQUEST' && job.type !== 'OPEN_REQUEST') return false;
+      if (filterType === 'EMERGENCY' && !job.isEmergency) return false;
+      if (q) {
+        const customerName = (job.customer?.name || '').toLowerCase();
+        const desc = (job.problemDescription || '').toLowerCase();
+        const city = (job.addressCity || '').toLowerCase();
+        const street = job.addressStreet?.startsWith('[Protected') ? '' : (job.addressStreet || '').toLowerCase();
+        if (!customerName.includes(q) && !desc.includes(q) && !city.includes(q) && !street.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [validJobs, filterType, searchQuery, withinRadiusOnly, providerRadiusKm]);
+
+  useEffect(() => {
+    if (selectedJobId) {
+      const match = validJobs.find(({ job }) => job.id === selectedJobId);
+      if (match) {
+        setActiveCoords([match.job.addressLat, match.job.addressLng]);
+      }
+    }
+  }, [selectedJobId, validJobs]);
+
+  const selectedEntry = useMemo(
+    () => validJobs.find(({ job }) => job.id === selectedJobId) || null,
+    [validJobs, selectedJobId]
+  );
+
+  const emergencyCount = useMemo(() => validJobs.filter(({ job }) => job.isEmergency).length, [validJobs]);
+  const directCount = useMemo(() => validJobs.filter(({ job }) => job.type === 'DIRECT').length, [validJobs]);
+  const openCount = useMemo(() => validJobs.filter(({ job }) => job.type === 'OPEN_REQUEST').length, [validJobs]);
+
+  const handleSetManualLocation = async (nextLat: number, nextLng: number, areaLabel?: string) => {
+    setLiveLocation([nextLat, nextLng]);
+    setActiveCoords([nextLat, nextLng]);
+    setIsSettingLocation(false);
+    setShowManualPicker(false);
+    try {
+      if (onUpdateLocation) {
+        await onUpdateLocation(nextLat, nextLng);
+      }
+      setLocationNotice(
+        areaLabel
+          ? isBn
+            ? `অবস্থান সেট করা হয়েছে: ${areaLabel}`
+            : `Location set to ${areaLabel}`
+          : isBn
+            ? 'আপনার অবস্থান ম্যাপে সেট করা হয়েছে'
+            : 'Manual location updated on map'
+      );
+    } catch {
+      setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Updated map base location');
+    }
+  };
+
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationNotice(
+        isBn
+          ? 'জিপিএস চালু নেই — পাশের লোকেশন পিন আইকন দিয়ে এলাকা সেট করুন'
+          : 'GPS unavailable — use the Map Pin icon to set your location'
+      );
+      setShowManualPicker(true);
+      return;
+    }
+    setLocating(true);
+    setLocationNotice(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const nextLat = Number(pos.coords.latitude.toFixed(6));
+        const nextLng = Number(pos.coords.longitude.toFixed(6));
+        setLiveLocation([nextLat, nextLng]);
+        setActiveCoords([nextLat, nextLng]);
+        try {
+          if (onUpdateLocation) {
+            await onUpdateLocation(nextLat, nextLng);
+          }
+          setLocationNotice(
+            isBn ? 'আপনার বর্তমান অবস্থান অনুযায়ী কাজ সাজানো হয়েছে' : 'Updated location and sorted nearby customers'
+          );
+        } catch {
+          setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current GPS location');
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setLocating(false);
+        setLocationNotice(
+          isBn
+            ? 'লোকেশন কাজ করছে না — পিন আইকন দিয়ে ম্যানুয়ালি সেট করুন'
+            : 'GPS blocked/unavailable — use Set Location icon to pick manually'
+        );
+        setShowManualPicker(true);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  return {
+    filterType,
+    setFilterType,
+    searchQuery,
+    setSearchQuery,
+    withinRadiusOnly,
+    setWithinRadiusOnly,
+    isFullscreen,
+    setIsFullscreen,
+    liveLocation,
+    locating,
+    locationNotice,
+    setLocationNotice,
+    activeCoords,
+    setActiveCoords,
+    isSettingLocation,
+    setIsSettingLocation,
+    showManualPicker,
+    setShowManualPicker,
+    validJobs,
+    filteredJobs,
+    selectedEntry,
+    emergencyCount,
+    directCount,
+    openCount,
+    handleUseMyLocation,
+    handleSetManualLocation,
+  };
+}
+
+export type CustomerWorkMapState = ReturnType<typeof useCustomerWorkMap>;
+
+interface CustomerJobOptionsPanelProps {
+  state: CustomerWorkMapState;
+  providerRadiusKm?: number;
+  selectedJobId?: string | null;
+  onSelectJob?: (job: Booking) => void;
+  onSubmitQuote?: (job: Booking) => void;
+  onAcceptBooking?: (bookingId: string) => void;
+  className?: string;
+}
+
+export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = ({
+  state,
+  providerRadiusKm = 15,
+  selectedJobId,
+  onSelectJob,
+  onSubmitQuote,
+  onAcceptBooking,
+  className = '',
+}) => {
+  const { language } = useLanguage();
+  const isBn = language === 'bn';
+  const {
+    filterType,
+    setFilterType,
+    searchQuery,
+    setSearchQuery,
+    withinRadiusOnly,
+    setWithinRadiusOnly,
+    locating,
+    locationNotice,
+    setLocationNotice,
+    setActiveCoords,
+    validJobs,
+    filteredJobs,
+    emergencyCount,
+    directCount,
+    openCount,
+    handleUseMyLocation,
+    liveLocation,
+    isSettingLocation,
+    setIsSettingLocation,
+    showManualPicker,
+    setShowManualPicker,
+    handleSetManualLocation,
+  } = state;
+
+  return (
+    <div className={`rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs p-3.5 flex flex-col gap-3 ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+            {isBn ? 'গ্রাহক ও কাজের তালিকা' : 'Nearby customers'}
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            {isBn
+              ? `${filteredJobs.length}টি কাজ • ±${providerRadiusKm} কিমি`
+              : `${filteredJobs.length} active • ±${providerRadiusKm} km`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <ManualLocationButton
+            lat={liveLocation[0]}
+            lng={liveLocation[1]}
+            onSelectLocation={handleSetManualLocation}
+            onToggleMapClickMode={() => setIsSettingLocation((prev) => !prev)}
+            isMapClickMode={isSettingLocation}
+            isOpen={showManualPicker}
+            onToggle={() => setShowManualPicker((prev) => !prev)}
+            onClose={() => setShowManualPicker(false)}
+            buttonLabel={isBn ? 'সেট করুন' : 'Set'}
+            buttonClassName="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:border-amber-500 text-slate-700 dark:text-slate-200 text-[11px] font-semibold"
+            align="left"
+          />
+
+          <button
+            type="button"
+            onClick={handleUseMyLocation}
+            disabled={locating}
+            className="h-7 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            <LocateFixed className="w-3 h-3 stroke-[1.75]" />
+            <span>{locating ? (isBn ? 'খুঁজছে' : 'Locating') : isBn ? 'জিপিএস' : 'GPS'}</span>
+          </button>
+        </div>
+      </div>
+
+      {locationNotice && (
+        <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2">
+          <span>{locationNotice}</span>
+          <button type="button" onClick={() => setLocationNotice(null)} className="text-slate-400 hover:text-slate-600">
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
+      {/* Search customer / area / problem */}
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 stroke-[1.5] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={isBn ? 'গ্রাহক, এলাকা বা কাজ খুঁজুন' : 'Search customer, area, or job'}
+          className="w-full h-8 pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-500 transition-colors"
+        />
+      </div>
+
+      {/* Filter Chips */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'ALL', label: isBn ? `সব (${validJobs.length})` : `All (${validJobs.length})` },
+            { id: 'DIRECT', label: isBn ? `নির্ধারিত (${directCount})` : `Assigned (${directCount})` },
+            { id: 'OPEN_REQUEST', label: isBn ? `বিড (${openCount})` : `Bids (${openCount})` },
+            ...(emergencyCount > 0
+              ? [{ id: 'EMERGENCY', label: isBn ? `জরুরি (${emergencyCount})` : `Urgent (${emergencyCount})` }]
+              : []),
+          ].map((f) => {
+            const active = filterType === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilterType(f.id as any)}
+                className={`h-7 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer tabular-nums ${
+                  active
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                    : 'bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.08]'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={withinRadiusOnly}
+            onChange={(e) => setWithinRadiusOnly(e.target.checked)}
+            className="rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-amber-500"
+          />
+          <span>{isBn ? `${providerRadiusKm} কিমির মধ্যে` : `Within ${providerRadiusKm} km radius`}</span>
+        </label>
+      </div>
+
+      {/* Scrollable Customer Cards List */}
+      <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+          {filteredJobs.length === 0 ? (
+            <div className="md:col-span-2 py-8 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-white/[0.08] text-xs text-slate-500 dark:text-slate-400">
+              {isBn
+                ? 'এই ফিল্টারের সাথে কোনো গ্রাহক বা কাজ পাওয়া যায়নি'
+                : 'No matching customers or jobs for your current filter'}
+            </div>
+          ) : (
+            filteredJobs.map(({ job, distanceKm }) => {
+              const isSelected = selectedJobId === job.id;
+              const statusDotColor = job.isEmergency
+                ? 'bg-rose-500'
+                : job.type === 'OPEN_REQUEST'
+                  ? 'bg-indigo-500'
+                  : 'bg-emerald-500';
+              const statusLabel = job.isEmergency
+                ? isBn
+                  ? 'জরুরি'
+                  : 'Urgent'
+                : job.type === 'OPEN_REQUEST'
+                  ? isBn
+                    ? 'উন্মুক্ত বিড'
+                    : 'Open bid'
+                  : isBn
+                    ? 'নির্ধারিত'
+                    : 'Assigned';
+
+              return (
+                <div
+                  key={job.id}
+                  onClick={() => {
+                    if (onSelectJob) onSelectJob(job);
+                    setActiveCoords([job.addressLat, job.addressLng]);
+                  }}
+                  className={`p-3 rounded-xl border cursor-pointer transition-colors space-y-2 ${
+                    isSelected
+                      ? 'bg-slate-100/90 dark:bg-white/[0.07] border-amber-500/70'
+                      : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200/70 dark:border-white/[0.06] hover:border-slate-300 dark:hover:border-white/[0.14]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotColor}`} />
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        {job.customer?.name || (isBn ? 'গ্রাহক' : 'Customer')}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono font-medium text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+                      {distanceKm.toFixed(1)} km
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-700 dark:text-slate-300 line-clamp-2">
+                    {job.problemDescription}
+                  </p>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="flex items-center gap-1 truncate">
+                      <MapPin className="w-3.5 h-3.5 stroke-[1.5] shrink-0" />
+                      <span className="truncate">{formatAddress(job, isBn)}</span>
+                    </span>
+                    <span className="font-mono tabular-nums shrink-0">#{job.bookingNumber}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
+                    {job.type === 'OPEN_REQUEST' && onSubmitQuote && (
+                      <button
+                        type="button"
+                        onClick={() => onSubmitQuote(job)}
+                        className="h-7 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3 h-3 stroke-[1.5]" />
+                        <span>{isBn ? 'কোট পাঠান' : 'Send quote'}</span>
+                      </button>
+                    )}
+
+                    {job.type === 'DIRECT' && job.status === 'PENDING' && onAcceptBooking && (
+                      <button
+                        type="button"
+                        onClick={() => onAcceptBooking(job.id)}
+                        className="h-7 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3 h-3 stroke-[1.5]" />
+                        <span>{isBn ? 'গ্রহণ করুন' : 'Accept'}</span>
+                      </button>
+                    )}
+
+                    {job.type === 'DIRECT' && (
+                      <Link
+                        to={`/bookings/${job.id}`}
+                        className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-medium flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                      >
+                        <span>{isBn ? 'পরিচালনা' : 'Manage'}</span>
+                        <ArrowRight className="w-3 h-3 stroke-[1.5]" />
+                      </Link>
+                    )}
+
+                    <a
+                      href={
+                        job.addressStreet && !job.addressStreet.startsWith('[Protected')
+                          ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
+                          : `https://maps.google.com/?q=${job.addressLat},${job.addressLng}`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-medium flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ml-auto"
+                    >
+                      <Navigation className="w-3 h-3 stroke-[1.5]" />
+                      <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
+                    </a>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+};
+
+interface CustomerWorkMapCanvasProps {
+  state: CustomerWorkMapState;
+  providerCity?: string;
+  providerRadiusKm?: number;
+  selectedJobId?: string | null;
+  onSelectJob?: (job: Booking) => void;
+  onSubmitQuote?: (job: Booking) => void;
+  onAcceptBooking?: (bookingId: string) => void;
+  height?: string;
+  className?: string;
+}
+
+export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
+  state,
+  providerCity = 'Dhaka',
+  providerRadiusKm = 15,
+  selectedJobId,
+  onSelectJob,
+  onSubmitQuote,
+  onAcceptBooking,
+  height = '580px',
+  className = '',
+}) => {
+  const { language } = useLanguage();
+  const isBn = language === 'bn';
+  const {
+    isFullscreen,
+    setIsFullscreen,
+    liveLocation,
+    activeCoords,
+    setActiveCoords,
+    filteredJobs,
+    selectedEntry,
+    isSettingLocation,
+    setIsSettingLocation,
+    handleSetManualLocation,
+  } = state;
+
+  return (
+    <div
+      className={`${
+        isFullscreen ? 'fixed inset-4 z-50 rounded-2xl shadow-2xl' : 'relative rounded-2xl'
+      } overflow-hidden border border-slate-200/80 dark:border-white/[0.08] bg-slate-900 ${className}`}
+      style={{ height: isFullscreen ? 'calc(100vh - 2rem)' : height }}
+    >
+        {isSettingLocation && (
+          <div className="absolute top-3 left-3 z-[400] px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold shadow-lg flex items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {isBn ? 'অবস্থান সেট করতে ম্যাপে ক্লিক করুন' : 'Click anywhere on the map to set your location'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsSettingLocation(false)}
+              className="ml-1 px-1.5 py-0.5 rounded bg-slate-950/15 hover:bg-slate-950/25 text-[11px] cursor-pointer"
+            >
+              {isBn ? 'বাতিল' : 'Cancel'}
+            </button>
+          </div>
+        )}
+
+        {/* Top-Right Quiet Map Controls */}
+        <div className="absolute top-3 right-3 z-[400] flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsSettingLocation((prev) => !prev)}
+            className={`h-8 px-3 rounded-lg backdrop-blur-md border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isSettingLocation
+                ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                : 'bg-white/95 dark:bg-slate-900/95 border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500'
+            }`}
+            title={isBn ? 'ম্যাপে ক্লিক করে অবস্থান সেট করুন' : 'Click map to set your location'}
+          >
+            <MapPin className={`w-3.5 h-3.5 stroke-[1.75] ${isSettingLocation ? 'text-slate-950' : 'text-amber-500'}`} />
+            <span>{isBn ? 'অবস্থান পিন' : 'Set location'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveCoords([liveLocation[0], liveLocation[1]])}
+            className="h-8 px-3 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+            title={isBn ? 'আমার অবস্থানে ম্যাপ আনুন' : 'Center map on your location'}
+          >
+            <Compass className="w-3.5 h-3.5 stroke-[1.5] text-amber-500" />
+            <span>{isBn ? 'আমার অবস্থান' : 'My base'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            className="h-8 w-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 flex items-center justify-center cursor-pointer transition-colors"
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 stroke-[1.5]" /> : <Maximize2 className="w-3.5 h-3.5 stroke-[1.5]" />}
+          </button>
+        </div>
+
+        <MapContainer
+          center={liveLocation}
+          zoom={12}
+          zoomControl={false}
+          className={`w-full h-full z-0 ${isSettingLocation ? 'cursor-crosshair' : ''}`}
+          scrollWheelZoom={false}
+        >
+          <ZoomControl position="bottomright" />
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+
+          <MapResizer isFullscreen={isFullscreen} />
+          <MapPanController targetCoords={activeCoords} />
+          <BaseMapClickHandler enabled={isSettingLocation} onPick={(newLat, newLng) => handleSetManualLocation(newLat, newLng)} />
+
+          {/* Service Provider Base / Live GPS (Draggable for manual relocation) */}
+          <Marker
+            position={liveLocation}
+            icon={createProviderBaseIcon()}
+            draggable={true}
+            eventHandlers={{
+              dragend: (e) => {
+                const pos = e.target.getLatLng();
+                handleSetManualLocation(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+              },
+            }}
+          >
+            <Popup className="custom-leaflet-popup">
+              <div className="p-2 text-slate-900 dark:text-white space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  <Wrench className="w-3.5 h-3.5 stroke-[1.5]" />
+                  <span>{isBn ? 'আপনার সার্ভিস অবস্থান' : 'Your service location'}</span>
+                </div>
+                <p className="text-xs font-medium">{providerCity}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {isBn ? `±${providerRadiusKm} কিমি কভারেজ` : `±${providerRadiusKm} km coverage radius`}
+                </p>
+              </div>
+            </Popup>
+          </Marker>
+
+          <Circle
+            center={liveLocation}
+            radius={providerRadiusKm * 1000}
+            pathOptions={{
+              color: '#f59e0b',
+              fillColor: '#f59e0b',
+              fillOpacity: 0.04,
+              weight: 1.5,
+              dashArray: '6, 6',
+            }}
+          />
+
+          {/* Connector line to selected customer */}
+          {selectedEntry && (
+            <Polyline
+              positions={[liveLocation, [selectedEntry.job.addressLat, selectedEntry.job.addressLng]]}
+              pathOptions={{ color: '#f59e0b', weight: 2, dashArray: '5, 6', opacity: 0.85 }}
+            />
+          )}
+
+          {/* Customer Job Markers */}
+          {filteredJobs.map(({ job, distanceKm }) => {
+            const lat = job.addressLat;
+            const lng = job.addressLng;
+            const isSelected = selectedJobId === job.id;
+
+            return (
+              <Marker
+                key={job.id}
+                position={[lat, lng]}
+                icon={createCustomerJobIcon(job, isSelected)}
+                eventHandlers={{
+                  click: () => {
+                    if (onSelectJob) onSelectJob(job);
+                    setActiveCoords([lat, lng]);
+                  },
+                }}
+              >
+                <Popup className="custom-leaflet-popup min-w-[260px]">
+                  <div className="p-3 text-slate-900 dark:text-white space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
+                      <span className="text-xs font-mono font-medium text-amber-600 dark:text-amber-400">
+                        #{job.bookingNumber}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        {job.isEmergency
+                          ? isBn
+                            ? 'জরুরি'
+                            : 'Urgent'
+                          : job.type === 'OPEN_REQUEST'
+                            ? isBn
+                              ? 'উন্মুক্ত বিড'
+                              : 'Open bid'
+                            : isBn
+                              ? 'নির্ধারিত অর্ডার'
+                              : 'Assigned order'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h4 className="text-xs font-semibold text-slate-900 dark:text-white leading-snug">
+                        {job.problemDescription}
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3 h-3 stroke-[1.5] shrink-0" />
+                        <span>
+                          {formatBdDateTime(job.scheduledAt)}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
+                          {job.customer?.name || (isBn ? 'গ্রাহকের ঠিকানা' : 'Customer site')}
+                        </span>
+                        <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                          {distanceKm.toFixed(1)} km
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1">
+                        <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-amber-500 shrink-0 mt-0.5" />
+                        <span className="break-words">{formatAddress(job, isBn)}</span>
+                      </p>
+
+                      {job.customerPhone && !job.customerPhone.startsWith('[Protected') && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isBn ? 'ফোন:' : 'Phone:'}{' '}
+                          <a href={`tel:${job.customerPhone}`} className="text-amber-600 dark:text-amber-400 font-medium hover:underline">
+                            {job.customerPhone}
+                          </a>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={
+                          job.addressStreet && !job.addressStreet.startsWith('[Protected')
+                            ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
+                            : `https://maps.google.com/?q=${lat},${lng}`
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Navigation className="w-3 h-3 stroke-[1.5]" />
+                        <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
+                      </a>
+
+                      {job.type === 'OPEN_REQUEST' && onSubmitQuote && (
+                        <button
+                          type="button"
+                          onClick={() => onSubmitQuote(job)}
+                          className="flex-1 h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Send className="w-3 h-3 stroke-[1.5]" />
+                          <span>{isBn ? 'কোট পাঠান' : 'Send quote'}</span>
+                        </button>
+                      )}
+
+                      {job.type === 'DIRECT' && job.status === 'PENDING' && onAcceptBooking && (
+                        <button
+                          type="button"
+                          onClick={() => onAcceptBooking(job.id)}
+                          className="flex-1 h-8 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <CheckCircle2 className="w-3 h-3 stroke-[1.5]" />
+                          <span>{isBn ? 'গ্রহণ করুন' : 'Accept'}</span>
+                        </button>
+                      )}
+
+                      {job.type === 'DIRECT' && (
+                        <Link
+                          to={`/bookings/${job.id}`}
+                          className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                        >
+                          <span>{isBn ? 'পরিচালনা' : 'Manage'}</span>
+                          <ArrowRight className="w-3 h-3 stroke-[1.5]" />
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </Popup>
+              </Marker>
+            );
+          })}
+        </MapContainer>
+
+        {/* Bottom Quiet Legend */}
+        <div className="absolute bottom-3 left-3 z-[400] pointer-events-none">
+          <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-slate-300 pointer-events-auto">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span>{isBn ? 'আপনার অবস্থান' : 'Your location'}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>{isBn ? 'নির্ধারিত কাজ' : 'Assigned'}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-indigo-500" />
+              <span>{isBn ? 'উন্মুক্ত বিড' : 'Open bid'}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              <span>{isBn ? 'জরুরি' : 'Urgent'}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+};
 
 export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
   providerLocation,
@@ -236,340 +983,39 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
   onSelectJob,
   onSubmitQuote,
   onAcceptBooking,
+  onUpdateLocation,
   className = '',
-  height = '500px',
+  height = '480px',
 }) => {
-  const [filterType, setFilterType] = useState<'ALL' | 'DIRECT' | 'OPEN_REQUEST' | 'EMERGENCY'>('ALL');
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [activeCoords, setActiveCoords] = useState<[number, number] | null>(null);
-
-  // Combine active, current-day/upcoming jobs with valid location coordinates
-  const validJobs = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-
-    const all = [...bookings, ...openRequests];
-    return all.filter((job) => {
-      if (job.status === 'COMPLETED' || job.status === 'CANCELLED') {
-        return false;
-      }
-      if (job.status === 'PENDING' && job.scheduledAt) {
-        const scheduled = new Date(job.scheduledAt);
-        if (!isNaN(scheduled.getTime()) && scheduled < startOfToday) {
-          return false;
-        }
-      }
-      const lat = job.addressLat;
-      const lng = job.addressLng;
-      return typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng) && lat !== 0;
-    });
-  }, [bookings, openRequests]);
-
-  // Filtered jobs according to active filter
-  const filteredJobs = useMemo(() => {
-    return validJobs.filter((job) => {
-      if (filterType === 'DIRECT') return job.type === 'DIRECT';
-      if (filterType === 'OPEN_REQUEST') return job.type === 'OPEN_REQUEST';
-      if (filterType === 'EMERGENCY') return job.isEmergency;
-      return true;
-    });
-  }, [validJobs, filterType]);
-
-  // Update active coords when selectedJobId changes
-  useEffect(() => {
-    if (selectedJobId) {
-      const match = validJobs.find((j) => j.id === selectedJobId);
-      if (match) {
-        setActiveCoords([match.addressLat, match.addressLng]);
-      }
-    }
-  }, [selectedJobId, validJobs]);
-
-  const { language } = useLanguage();
-  const isBn = language === 'bn';
-
-  const emergencyCount = useMemo(() => validJobs.filter((j) => j.isEmergency).length, [validJobs]);
-  const directCount = useMemo(() => validJobs.filter((j) => j.type === 'DIRECT').length, [validJobs]);
-  const openCount = useMemo(() => validJobs.filter((j) => j.type === 'OPEN_REQUEST').length, [validJobs]);
+  const state = useCustomerWorkMap({
+    providerLocation,
+    providerRadiusKm,
+    bookings,
+    openRequests,
+    selectedJobId,
+    onUpdateLocation,
+  });
 
   return (
-    <div
-      className={`relative rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 shadow-xl transition-all ${isFullscreen ? 'fixed inset-4 z-50 !h-[calc(100vh-32px)]' : ''
-        } ${className}`}
-      style={{ height: isFullscreen ? undefined : height }}
-    >
-      {/* Top Overlay Bar: Filter Chips & Legend */}
-      <div className="absolute top-3 left-3 right-3 z-[400] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-lg pointer-events-auto">
-          <button
-            type="button"
-            onClick={() => setFilterType('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${filterType === 'ALL'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-              }`}
-          >
-            {isBn ? `সব কাজ (${validJobs.length})` : `All Work (${validJobs.length})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType('DIRECT')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${filterType === 'DIRECT'
-                ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-emerald-500'
-              }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            {isBn ? `নির্ধারিত (${directCount})` : `Assigned (${directCount})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType('OPEN_REQUEST')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${filterType === 'OPEN_REQUEST'
-                ? 'bg-violet-500 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-violet-500'
-              }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-violet-400"></span>
-            {isBn ? `উন্মুক্ত বিড (${openCount})` : `Open Bids (${openCount})`}
-          </button>
-          {emergencyCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setFilterType('EMERGENCY')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${filterType === 'EMERGENCY'
-                  ? 'bg-rose-500 text-white shadow-sm animate-pulse'
-                  : 'text-rose-600 dark:text-rose-400 hover:text-rose-500'
-                }`}
-            >
-              <AlertTriangle className="w-3 h-3 text-rose-500" />
-              {isBn ? `জরুরি (${emergencyCount})` : `Emergency (${emergencyCount})`}
-            </button>
-          )}
-        </div>
-
-        {/* Action Controls: Recenter to Base & Fullscreen */}
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <button
-            type="button"
-            onClick={() => setActiveCoords([providerLocation[0], providerLocation[1]])}
-            className="p-2 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-amber-500 shadow-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
-            title="Recenter to your service base"
-          >
-            <Compass className="w-4 h-4 text-amber-500" />
-            <span className="hidden sm:inline">{isBn ? 'আমার বেস' : 'My Base'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            className="p-2 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-amber-500 shadow-lg cursor-pointer transition-all"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Map'}
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Leaflet Map Container */}
-      <MapContainer
-        center={providerLocation}
-        zoom={12}
-        zoomControl={false}
-        className="w-full h-full z-0"
-        scrollWheelZoom={false}
-      >
-        <ZoomControl position="bottomright" />
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-
-        <MapResizer isFullscreen={isFullscreen} />
-        <MapPanController targetCoords={activeCoords} />
-
-        {/* 1. Service Provider Base Hub & Service Radius */}
-        <Marker position={providerLocation} icon={createProviderBaseIcon()}>
-          <Popup className="custom-leaflet-popup">
-            <div className="p-2 text-slate-900 dark:text-white space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                <Wrench className="w-3.5 h-3.5" />
-                <span>YOUR SERVICE BASE</span>
-              </div>
-              <p className="text-xs font-semibold">{providerCity} Central Hub</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Covering ±{providerRadiusKm} km dispatch radius
-              </p>
-            </div>
-          </Popup>
-        </Marker>
-
-        {/* Service Coverage Radius Circle */}
-        <Circle
-          center={providerLocation}
-          radius={providerRadiusKm * 1000}
-          pathOptions={{
-            color: '#f59e0b',
-            fillColor: '#f59e0b',
-            fillOpacity: 0.04,
-            weight: 1.5,
-            dashArray: '6, 6',
-          }}
-        />
-
-        {/* 2. Customer Work Location Markers */}
-        {filteredJobs.map((job) => {
-          const lat = job.addressLat;
-          const lng = job.addressLng;
-          const isSelected = selectedJobId === job.id;
-          const distKm = calculateDistanceKm(providerLocation[0], providerLocation[1], lat, lng);
-
-          return (
-            <Marker
-              key={job.id}
-              position={[lat, lng]}
-              icon={createCustomerJobIcon(job, isSelected)}
-              eventHandlers={{
-                click: () => {
-                  if (onSelectJob) onSelectJob(job);
-                  setActiveCoords([lat, lng]);
-                },
-              }}
-            >
-              <Popup className="custom-leaflet-popup min-w-[280px]">
-                <div className="p-3 text-slate-900 dark:text-white space-y-2.5">
-                  {/* Top Bar: Job Type & Urgency */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
-                    <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
-                      #{job.bookingNumber}
-                    </span>
-                    {job.isEmergency ? (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3 text-rose-500" />
-                        24/7 EMERGENCY
-                      </span>
-                    ) : job.type === 'OPEN_REQUEST' ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-                        OPEN BIDDING
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        ASSIGNED ORDER
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Work Description */}
-                  <div>
-                    <h4 className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {job.problemDescription}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                      <span>Scheduled: {new Date(job.scheduledAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
-                    </p>
-                  </div>
-
-                  {/* Customer & Location Details */}
-                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                        <User className="w-3.5 h-3.5 text-slate-400" />
-                        {job.customer?.name || 'Customer Work Site'}
-                      </span>
-                      <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">
-                        ~{distKm.toFixed(1)} km away
-                      </span>
-                    </div>
-
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                      <span className="break-words">{job.addressStreet}, {job.addressCity}</span>
-                    </p>
-
-                    {job.customerPhone && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                        <span>Phone:</span>
-                        <a href={`tel:${job.customerPhone}`} className="text-amber-600 dark:text-amber-400 font-semibold hover:underline">
-                          {job.customerPhone}
-                        </a>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center gap-2 pt-1">
-                    <a
-                      href={`https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
-                    >
-                      <Navigation className="w-3 h-3 text-blue-500" />
-                      <span>Directions</span>
-                    </a>
-
-                    {job.type === 'OPEN_REQUEST' && onSubmitQuote && (
-                      <button
-                        type="button"
-                        onClick={() => onSubmitQuote(job)}
-                        className="flex-1 py-1.5 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs cursor-pointer transition-colors"
-                      >
-                        <Send className="w-3 h-3" />
-                        <span>Send Quote</span>
-                      </button>
-                    )}
-
-                    {job.type === 'DIRECT' && job.status === 'PENDING' && onAcceptBooking && (
-                      <button
-                        type="button"
-                        onClick={() => onAcceptBooking(job.id)}
-                        className="flex-1 py-1.5 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs cursor-pointer transition-colors"
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>Accept</span>
-                      </button>
-                    )}
-
-                    {job.type === 'DIRECT' && (
-                      <Link
-                        to={`/bookings/${job.id}`}
-                        className="py-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors"
-                      >
-                        <span>Manage</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-      </MapContainer>
-
-      {/* Bottom Bar: Quick Legend */}
-      <div className="absolute bottom-3 left-3 right-14 z-[400] pointer-events-none flex justify-center sm:left-14">
-        <div className="flex flex-wrap items-center justify-center gap-3 px-3.5 py-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-lg text-[10px] font-bold text-slate-700 dark:text-slate-300 pointer-events-auto">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-slate-900"></span>
-            <span>{isBn ? 'আপনার বেস' : 'Your Base'}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
-            <span>{isBn ? 'জরুরি কাজ' : 'Emergency Customer Job'}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span>{isBn ? 'নির্ধারিত অর্ডার' : 'Assigned Customer Order'}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
-            <span>{isBn ? 'উন্মুক্ত বিড অনুরোধ' : 'Open Bidding Request'}</span>
-          </div>
-        </div>
-      </div>
+    <div className={`flex flex-col gap-4 ${className}`}>
+      <CustomerWorkMapCanvas
+        state={state}
+        providerCity={providerCity}
+        providerRadiusKm={providerRadiusKm}
+        selectedJobId={selectedJobId}
+        onSelectJob={onSelectJob}
+        onSubmitQuote={onSubmitQuote}
+        onAcceptBooking={onAcceptBooking}
+        height={height}
+      />
+      <CustomerJobOptionsPanel
+        state={state}
+        providerRadiusKm={providerRadiusKm}
+        selectedJobId={selectedJobId}
+        onSelectJob={onSelectJob}
+        onSubmitQuote={onSubmitQuote}
+        onAcceptBooking={onAcceptBooking}
+      />
     </div>
   );
 };

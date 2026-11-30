@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { ShieldCheck, Clock, MapPin, Star, ArrowRight } from 'lucide-react';
 
 interface DispatchScenario {
@@ -124,6 +125,7 @@ const SCENARIOS: DispatchScenario[] = [
 
 export const HeroDispatchIllustration: React.FC = () => {
   const { language } = useLanguage();
+  const { isElectrician, isAdmin } = useAuth();
   const isBn = language === 'bn';
   const [activeIdx, setActiveIdx] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -438,10 +440,16 @@ export const HeroDispatchIllustration: React.FC = () => {
                   </span>
                 </div>
                 <Link
-                  to="/search"
+                  to={isAdmin ? '/admin' : isElectrician ? '/electrician/dashboard?tab=map' : '/search'}
                   className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
                 >
-                  <span>{isBn ? 'খুঁজুন' : 'Book now'}</span>
+                  <span>
+                    {isAdmin
+                      ? (isBn ? 'অ্যাডমিন কনসোল' : 'Open admin console')
+                      : isElectrician
+                        ? (isBn ? 'ম্যাপে দেখুন' : 'Open job map')
+                        : (isBn ? 'খুঁজুন' : 'Book now')}
+                  </span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>

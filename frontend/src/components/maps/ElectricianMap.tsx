@@ -6,6 +6,7 @@ import { Star, ShieldCheck, Zap, Maximize2, Minimize2, Navigation, Check } from 
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
+import { ManualLocationButton } from './ManualLocationPicker';
 
 // Fix Leaflet standard marker icon paths in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -110,6 +111,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
   const [isLocating, setIsLocating] = useState(false);
   const [localFixed, setLocalFixed] = useState(false);
   const [locationToast, setLocationToast] = useState<string | null>(null);
+  const [showManualPicker, setShowManualPicker] = useState(false);
 
   const isFixed = isLocationFixed !== undefined ? isLocationFixed : localFixed;
 
@@ -133,6 +135,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
   const handleUseDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationToast(t('locationAccessDenied'));
+      setShowManualPicker(true);
       setTimeout(() => setLocationToast(null), 5000);
       return;
     }
@@ -144,6 +147,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
       (pos) => {
         setIsLocating(false);
         setLocalFixed(true);
+        setShowManualPicker(false);
         if (onSetLocationFixed) {
           onSetLocationFixed(true);
         }
@@ -157,6 +161,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         setIsLocating(false);
         console.warn('Geolocation error:', err);
         setLocationToast(t('locationAccessDenied'));
+        setShowManualPicker(true);
         setTimeout(() => setLocationToast(null), 5000);
       },
       {
@@ -199,8 +204,25 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
           </div>
         </div>
 
-        {/* Right Actions: GPS Device Location Fixed + Fullscreen Toggle */}
+        {/* Right Actions: Manual Set Location + GPS Device Location Fixed + Fullscreen Toggle */}
         <div className="flex items-center gap-2 pointer-events-auto">
+          <ManualLocationButton
+            lat={center[0]}
+            lng={center[1]}
+            isOpen={showManualPicker}
+            onToggle={() => setShowManualPicker((prev) => !prev)}
+            onClose={() => setShowManualPicker(false)}
+            onSelectLocation={(newLat, newLng, label) => {
+              setLocalFixed(true);
+              if (onSetLocationFixed) onSetLocationFixed(true);
+              if (onLocationChange) onLocationChange(newLat, newLng);
+              setLocationToast(label ? `Location set: ${label}` : 'Location updated!');
+              setTimeout(() => setLocationToast(null), 4000);
+            }}
+            buttonClassName="px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-amber-500 shadow-md"
+            align="right"
+          />
+
           <button
             type="button"
             onClick={handleUseDeviceLocation}

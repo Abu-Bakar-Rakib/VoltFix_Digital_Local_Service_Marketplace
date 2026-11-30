@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-lea
 import L from 'leaflet';
 import { Navigation, MapPin } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { ManualLocationButton } from './ManualLocationPicker';
 
 // Custom glowing pin icon for location picker
 const createPickerPinIcon = () => {
@@ -82,10 +83,12 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
   const { t } = useLanguage();
   const [isLocating, setIsLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const [showManualPicker, setShowManualPicker] = useState(false);
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setLocateError('Geolocation is not supported by your browser.');
+      setLocateError('GPS not supported — use Set Location to choose manually.');
+      setShowManualPicker(true);
       return;
     }
 
@@ -95,11 +98,13 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false);
+        setShowManualPicker(false);
         onChange(pos.coords.latitude, pos.coords.longitude);
       },
-      (err) => {
+      () => {
         setIsLocating(false);
-        setLocateError(err.message || 'Unable to retrieve location.');
+        setLocateError('GPS unavailable — tap Set Location or click/drag the map pin.');
+        setShowManualPicker(true);
       },
       { timeout: 10000, enableHighAccuracy: true }
     );
@@ -107,20 +112,35 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-slate-600 dark:text-slate-400 flex items-center gap-1.5 font-medium">
           <MapPin className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
           {t('clickDragPin')}
         </span>
-        <button
-          type="button"
-          onClick={handleGetCurrentLocation}
-          disabled={isLocating}
-          className="text-volt-600 dark:text-volt-400 hover:text-volt-500 dark:hover:text-volt-300 font-semibold flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 transition-colors disabled:opacity-50"
-        >
-          <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
-          {isLocating ? t('locating') : t('useMyGps')}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <ManualLocationButton
+            lat={lat}
+            lng={lng}
+            isOpen={showManualPicker}
+            onToggle={() => setShowManualPicker((prev) => !prev)}
+            onClose={() => setShowManualPicker(false)}
+            onSelectLocation={(newLat, newLng) => {
+              setLocateError(null);
+              onChange(newLat, newLng);
+            }}
+            buttonClassName="font-semibold text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2.5 py-1 rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
+            align="right"
+          />
+          <button
+            type="button"
+            onClick={handleGetCurrentLocation}
+            disabled={isLocating}
+            className="text-volt-600 dark:text-volt-400 hover:text-volt-500 dark:hover:text-volt-300 font-semibold flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 transition-colors disabled:opacity-50"
+          >
+            <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
+            {isLocating ? t('locating') : t('useMyGps')}
+          </button>
+        </div>
       </div>
 
       {locateError && (

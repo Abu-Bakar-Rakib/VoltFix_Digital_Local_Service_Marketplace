@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { adminService } from '../services/admin.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -7,6 +8,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { formatBdDate, formatBdDateTime } from '../utils/dateTime';
 import {
   ShieldAlert,
   Users,
@@ -33,6 +35,7 @@ import {
 export const AdminDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
   const { t, language } = useLanguage();
+  const [searchParams] = useSearchParams();
   const isBn = language === 'bn';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -116,6 +119,20 @@ export const AdminDashboard: React.FC = () => {
       window.removeEventListener('focus', onFocus);
     };
   }, []);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (
+      tabParam === 'overview' ||
+      tabParam === 'verifications' ||
+      tabParam === 'users' ||
+      tabParam === 'disputes' ||
+      tabParam === 'categories' ||
+      tabParam === 'logs'
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
 
   const handleReviewVerification = async (status: 'APPROVED' | 'REJECTED') => {
     if (!selectedProfile) return;
@@ -346,8 +363,8 @@ export const AdminDashboard: React.FC = () => {
                       type="button"
                       onClick={() => setActiveTab(mod.id as any)}
                       className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${isActive
-                          ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -357,10 +374,10 @@ export const AdminDashboard: React.FC = () => {
                       {mod.count !== undefined && (
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${mod.alert
-                              ? 'bg-amber-500 text-slate-950'
-                              : isActive
-                                ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
-                                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            ? 'bg-amber-500 text-slate-950'
+                            : isActive
+                              ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                             }`}
                         >
                           {mod.count}
@@ -394,7 +411,7 @@ export const AdminDashboard: React.FC = () => {
                   <span>{isBn ? 'ছবি আপলোড করুন' : 'Upload Avatar'}</span>
                 </button>
                 <a
-                  href="http://localhost:5000/admin/"
+                  href={`http://${window.location.hostname}:5000/admin/`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 transition-all flex items-center justify-between gap-2"
@@ -716,7 +733,7 @@ export const AdminDashboard: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
-                              {new Date(u.createdAt).toLocaleDateString()}
+                              {formatBdDate(u.createdAt)}
                             </td>
                             <td className="py-3 px-4 text-right">
                               {u.role !== 'ADMIN' && (
@@ -857,7 +874,7 @@ export const AdminDashboard: React.FC = () => {
                           )}
                         </div>
                         <span className="text-[10px] text-slate-400 shrink-0">
-                          {new Date(log.createdAt).toLocaleString()}
+                          {formatBdDateTime(log.createdAt)}
                         </span>
                       </div>
                     ))
@@ -933,11 +950,10 @@ export const AdminDashboard: React.FC = () => {
                           await adminService.toggleCategory(cat.id, !cat.isActive);
                           fetchAdminData(false);
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
-                          cat.isActive
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
-                        }`}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${cat.isActive
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+                          }`}
                       >
                         {cat.isActive ? 'Active' : 'Inactive'}
                       </button>

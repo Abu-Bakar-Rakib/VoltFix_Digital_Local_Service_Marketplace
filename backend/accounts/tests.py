@@ -70,7 +70,6 @@ class AuthAPITests(TestCase):
         login_res = self.client.post('/api/auth/login', {
             'email': 'newpro@example.com',
             'password': 'Password@123',
-            'nidNumber': '1999123456789',
         }, format='json')
         self.assertEqual(login_res.status_code, 403)
 
@@ -88,19 +87,11 @@ class AuthAPITests(TestCase):
         dir_after = self.client.get('/api/admin/users')
         self.assertTrue(any(u['email'] == 'newpro@example.com' for u in dir_after.data['data']))
 
-        # Now login fails with wrong NID, succeeds with matching NID
+        # Now login succeeds with email and password only (no NID required on sign in)
         self.client.force_authenticate(user=None)
-        bad_nid = self.client.post('/api/auth/login', {
-            'email': 'newpro@example.com',
-            'password': 'Password@123',
-            'nidNumber': '0000000000000',
-        }, format='json')
-        self.assertEqual(bad_nid.status_code, 401)
-
         ok_login = self.client.post('/api/auth/login', {
             'email': 'newpro@example.com',
             'password': 'Password@123',
-            'nidNumber': '1999123456789',
         }, format='json')
         self.assertEqual(ok_login.status_code, 200)
         self.assertIn('accessToken', ok_login.data['data'])

@@ -4,8 +4,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
 import { authService } from '../services/auth.service';
 import { electricianService } from '../services/electrician.service';
+import { Category, Service } from '../types';
+import {
+  WeeklyScheduleEditor,
+  extractScheduleFromSlots,
+  buildAllDaysPayload,
+} from '../components/common/WeeklyScheduleEditor';
 import {
   User as UserIcon,
   Mail,
@@ -23,6 +30,11 @@ import {
   Clock,
   MapPin,
   Edit3,
+  Camera,
+  Trash2,
+  Wrench,
+  Plus,
+  Calendar,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -37,24 +49,56 @@ export const SettingsPage: React.FC = () => {
   const [smsNotifications, setSmsNotifications] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const isBn = language === 'bn';
 
-  // Service Provider Rates & Profile state
+  // Service Provider Rates, Services & Working Schedule state
   const [hourlyRate, setHourlyRate] = useState<number>(200);
   const [serviceRadiusKm, setServiceRadiusKm] = useState<number>(15);
   const [bio, setBio] = useState<string>('');
+  const [availDays, setAvailDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [availStart, setAvailStart] = useState<string>('08:00');
+  const [availEnd, setAvailEnd] = useState<string>('20:00');
+  const [services, setServices] = useState<Service[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [newServiceTitle, setNewServiceTitle] = useState('');
+  const [newServiceCategory, setNewServiceCategory] = useState('');
+  const [newServiceType, setNewServiceType] = useState<'FIXED' | 'HOURLY' | 'INSPECTION'>('FIXED');
+  const [newServicePrice, setNewServicePrice] = useState<number>(350);
+  const [addingService, setAddingService] = useState(false);
+  const [timeOffStart, setTimeOffStart] = useState('');
+  const [timeOffEnd, setTimeOffEnd] = useState('');
+  const [timeOffReason, setTimeOffReason] = useState('');
+  const [providerNotice, setProviderNotice] = useState<string | null>(null);
+
+  const loadProviderData = async () => {
+    try {
+      const [p, cats] = await Promise.all([
+        electricianService.getMyProfile(),
+        electricianService.getCategories().catch(() => []),
+      ]);
+      if (p) {
+        if (p.hourlyRate) setHourlyRate(p.hourlyRate);
+        if (p.serviceRadiusKm) setServiceRadiusKm(p.serviceRadiusKm);
+        if (p.bio) setBio(p.bio);
+        setServices(p.services || []);
+        const extracted = extractScheduleFromSlots(p.availabilitySlots);
+        setAvailDays(extracted.days);
+        setAvailStart(extracted.startTime);
+        setAvailEnd(extracted.endTime);
+      }
+      setCategories(cats);
+      if (cats.length > 0 && !newServiceCategory) {
+        setNewServiceCategory(cats[0].id);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   useEffect(() => {
     if (isElectrician) {
-      electricianService
-        .getMyProfile()
-        .then((p) => {
-          if (p) {
-            if (p.hourlyRate) setHourlyRate(p.hourlyRate);
-            if (p.serviceRadiusKm) setServiceRadiusKm(p.serviceRadiusKm);
-            if (p.bio) setBio(p.bio);
-          }
-        })
-        .catch(console.error);
+      loadProviderData();
     }
   }, [isElectrician]);
 
@@ -73,11 +117,16 @@ export const SettingsPage: React.FC = () => {
       });
       await refreshUser();
       if (isElectrician) {
-        await electricianService.updateProfile({
-          hourlyRate,
-          serviceRadiusKm,
-          bio,
-        });
+        await Promise.all([
+          electricianService.updateProfile({
+            hourlyRate,
+            serviceRadiusKm,
+            bio,
+          }),
+          electricianService.setAvailability(
+            buildAllDaysPayload(availDays, availStart, availEnd)
+          ),
+        ]);
       }
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
@@ -135,13 +184,23 @@ export const SettingsPage: React.FC = () => {
 
         {/* Profile Card */}
         <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-4">
-              <UserAvatar
-                name={name || user.name}
-                avatarUrl={user.avatarUrl}
-                className="w-14 h-14 rounded-2xl text-lg shadow-sm"
-              />
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(true)}
+                className="relative group cursor-pointer shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                title={isBn ? 'ছবি দেখুন বা পরিবর্তন করুন' : 'View or manage photo'}
+              >
+                <UserAvatar
+                  name={name || user.name}
+                  avatarUrl={user.avatarUrl}
+                  className="w-14 h-14 rounded-2xl text-lg shadow-sm"
+                />
+                <div className="absolute inset-0 bg-slate-950/55 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white backdrop-blur-[1px]">
+                  <Camera className="w-4 h-4 text-amber-400" />
+                </div>
+              </button>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {name || user.name}
@@ -159,6 +218,34 @@ export const SettingsPage: React.FC = () => {
                   )}
                 </div>
               </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(true)}
+                className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{user.avatarUrl ? (isBn ? 'ছবি পরিবর্তন' : 'Change Photo') : (isBn ? 'ছবি যোগ করুন' : 'Add Photo')}</span>
+              </button>
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await authService.deleteMyAvatar();
+                      await refreshUser();
+                    } catch (err) {
+                      console.error(err);
+                    }
+                  }}
+                  className="py-1.5 px-3 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isBn ? 'ছবি মুছুন' : 'Delete Photo'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -236,7 +323,7 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-amber-500" />
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                  {t('ratesAndServiceArea')}
+                  {isBn ? 'রেট, প্রোফাইল ও কাজের দিন' : 'Rates, Profile & Working Days'}
                 </h4>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
@@ -295,17 +382,222 @@ export const SettingsPage: React.FC = () => {
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs text-slate-900 dark:text-white resize-none focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
+
+              <div className="sm:col-span-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <WeeklyScheduleEditor
+                  days={availDays}
+                  onChangeDays={setAvailDays}
+                  startTime={availStart}
+                  onChangeStartTime={setAvailStart}
+                  endTime={availEnd}
+                  onChangeEndTime={setAvailEnd}
+                />
+              </div>
             </div>
 
             <div className="flex justify-end pt-2">
               <button
                 type="button"
                 onClick={handleSave}
-                className="btn-primary !text-xs !py-2 !px-4 flex items-center gap-1.5"
+                className="btn-primary !text-xs !py-2 !px-4 flex items-center gap-1.5 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{t('saveSettings')}</span>
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* Merged Service Catalog & Time-Off Management (Providers) */}
+        {isElectrician && (
+          <div className="space-y-6">
+            {providerNotice && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  {providerNotice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setProviderNotice(null)}
+                  className="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* My Service Catalog */}
+              <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-amber-500" />
+                  <span>{isBn ? 'আমার সার্ভিস ক্যাটালগ' : 'My Service Catalog'} ({services.length})</span>
+                </h4>
+
+                <div className="space-y-2 max-h-52 overflow-y-auto">
+                  {services.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">No services added yet.</p>
+                  ) : (
+                    services.map((srv) => (
+                      <div
+                        key={srv.id}
+                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">{srv.title}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {srv.pricingType} • ৳{srv.basePrice}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await electricianService.deleteService(srv.id);
+                            setProviderNotice('Service removed from catalog.');
+                            loadProviderData();
+                          }}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          title="Delete service"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newServiceTitle.trim() || !newServiceCategory) return;
+                    setAddingService(true);
+                    try {
+                      await electricianService.addService({
+                        title: newServiceTitle.trim(),
+                        categoryId: newServiceCategory,
+                        pricingType: newServiceType,
+                        basePrice: Number(newServicePrice),
+                        estimatedDurationMin: 60,
+                      } as any);
+                      setNewServiceTitle('');
+                      setProviderNotice('Service added to your catalog.');
+                      loadProviderData();
+                    } finally {
+                      setAddingService(false);
+                    }
+                  }}
+                  className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2.5"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newServiceTitle}
+                    onChange={(e) => setNewServiceTitle(e.target.value)}
+                    placeholder="Service title (e.g. Ceiling Fan Installation)"
+                    className="input-base text-xs"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={newServiceCategory}
+                      onChange={(e) => setNewServiceCategory(e.target.value)}
+                      className="input-base text-xs"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newServiceType}
+                      onChange={(e) => setNewServiceType(e.target.value as any)}
+                      className="input-base text-xs"
+                    >
+                      <option value="FIXED">FIXED</option>
+                      <option value="HOURLY">HOURLY</option>
+                      <option value="INSPECTION">INSPECTION</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="10"
+                      required
+                      value={newServicePrice}
+                      onChange={(e) => setNewServicePrice(Number(e.target.value))}
+                      className="input-base text-xs"
+                    />
+                  </div>
+                  <button type="submit" disabled={addingService} className="btn-primary w-full justify-center !py-2 text-xs cursor-pointer">
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{addingService ? 'Adding...' : 'Add Service'}</span>
+                  </button>
+                </form>
+              </div>
+
+              {/* Schedule Time-Off */}
+              <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-sky-500" />
+                  <span>{isBn ? 'ছুটি বা অনুপস্থিতির সময়সূচী' : 'Schedule Time-Off'}</span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Block dates when you are unavailable so customers only book open days.
+                </p>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!timeOffStart || !timeOffEnd) return;
+                    await electricianService.addTimeOff({
+                      startDate: timeOffStart,
+                      endDate: timeOffEnd,
+                      reason: timeOffReason,
+                    });
+                    setTimeOffStart('');
+                    setTimeOffEnd('');
+                    setTimeOffReason('');
+                    setProviderNotice('Time-off dates registered.');
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Start Date
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={timeOffStart}
+                        onChange={(e) => setTimeOffStart(e.target.value)}
+                        className="input-base text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        End Date
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={timeOffEnd}
+                        onChange={(e) => setTimeOffEnd(e.target.value)}
+                        className="input-base text-xs"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={timeOffReason}
+                    onChange={(e) => setTimeOffReason(e.target.value)}
+                    placeholder="Reason (optional)"
+                    className="input-base text-xs"
+                  />
+                  <button type="submit" className="btn-secondary w-full justify-center !py-2 text-xs font-bold cursor-pointer">
+                    Register Time-Off
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         )}
@@ -356,22 +648,20 @@ export const SettingsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    language === 'en'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${language === 'en'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                    }`}
                 >
                   EN
                 </button>
                 <button
                   type="button"
                   onClick={() => setLanguage('bn')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    language === 'bn'
-                      ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${language === 'bn'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                    }`}
                 >
                   বাং
                 </button>
@@ -380,16 +670,16 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Notifications & Dispatch Alerts */}
+        {/* Notifications, Dispatch Alerts & Account Access */}
         <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-4">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
             {t('notificationsTitle')}
           </h4>
 
-          <div className="space-y-3">
-            <label className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <label className="flex items-center justify-between py-3 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
               <div className="flex items-center gap-3">
-                <Bell className="w-4 h-4 text-amber-500" />
+                <Bell className="w-4 h-4 text-amber-500 shrink-0" />
                 <div>
                   <p className="text-xs font-semibold text-slate-900 dark:text-white">
                     {t('smsNotifications')}
@@ -407,9 +697,9 @@ export const SettingsPage: React.FC = () => {
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+            <label className="flex items-center justify-between py-3 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
               <div className="flex items-center gap-3">
-                <Mail className="w-4 h-4 text-slate-400" />
+                <Mail className="w-4 h-4 text-slate-400 shrink-0" />
                 <div>
                   <p className="text-xs font-semibold text-slate-900 dark:text-white">
                     {t('emailNotifications')}
@@ -426,30 +716,36 @@ export const SettingsPage: React.FC = () => {
                 className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600"
               />
             </label>
-          </div>
-        </div>
 
-        {/* Security / Switch Role */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
-              <Shield className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900 dark:text-white">Account Roles & Access</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Need to access VoltFix as another role or specialist account?
-              </p>
+            <div className="pt-4 pb-1 px-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <Shield className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">Account Roles & Access</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Need to access VoltFix as another role or specialist account?
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/login"
+                className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
+              >
+                Switch Account Role
+              </Link>
             </div>
           </div>
-          <Link
-            to="/login"
-            className="btn-secondary !text-xs !py-1.5 !px-3"
-          >
-            Switch Account Role
-          </Link>
         </div>
       </div>
+
+      <ProfilePhotoModal
+        isOpen={photoModalOpen}
+        onClose={() => setPhotoModalOpen(false)}
+        name={name || user.name}
+        avatarUrl={user.avatarUrl}
+      />
     </div>
   );
 };

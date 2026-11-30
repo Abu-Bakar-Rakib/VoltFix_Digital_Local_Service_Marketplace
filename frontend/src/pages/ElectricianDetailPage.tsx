@@ -8,21 +8,17 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { BookingWizardModal } from '../components/booking/BookingWizardModal';
 import { AuthRequiredModal } from '../components/booking/AuthRequiredModal';
+import { formatTime24To12h, getBdDayOfWeek } from '../utils/dateTime';
 import {
   ShieldCheck,
   MapPin,
-  Clock,
   Calendar,
-  CheckCircle2,
   Zap,
-  Phone,
-  MessageSquare,
-  Wrench,
-  Award,
-  ChevronRight,
-  Sparkles,
   Heart,
+  ArrowLeft,
 } from 'lucide-react';
+
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const ElectricianDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -127,269 +123,231 @@ export const ElectricianDetailPage: React.FC = () => {
     navigate(`/bookings/${bookingId}?showDispatch=true`);
   };
 
+  const todayIndex = getBdDayOfWeek();
+  const weeklySchedule = SHORT_DAYS.map((dayLabel, dayIndex) => {
+    const slot = electrician.availabilitySlots?.find((s) => s.dayOfWeek === dayIndex);
+    if (electrician.availabilitySlots && electrician.availabilitySlots.length > 0) {
+      const active = Boolean(slot && slot.isActive);
+      return {
+        dayLabel,
+        dayIndex,
+        active,
+        hours: active && slot ? `${formatTime24To12h(slot.startTime)} – ${formatTime24To12h(slot.endTime)}` : 'Off',
+      };
+    }
+    const active = dayIndex !== 0;
+    return {
+      dayLabel,
+      dayIndex,
+      active,
+      hours: active ? '8:00 AM – 8:00 PM' : 'Off',
+    };
+  });
+  const todaySchedule = weeklySchedule[todayIndex];
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-20 transition-colors">
-      {/* Profile Header Hero */}
-      <section className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 pt-10 pb-12 px-4 sm:px-6 lg:px-10 transition-colors w-full">
-        <div className="w-full flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex items-start gap-5">
-            <div className="relative shrink-0">
-              <UserAvatar
-                name={electrician.user?.name}
-                avatarUrl={electrician.user?.avatarUrl}
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl text-2xl shadow-xl"
-              />
-              {electrician.isOnline && (
-                <span
-                  className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 border-3 border-white dark:border-slate-900"
-                  title="Available for immediate dispatch"
-                />
-              )}
-            </div>
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0B0D14] text-slate-900 dark:text-slate-100 py-5 pb-14 px-4 sm:px-6 transition-colors">
+      <div className="max-w-5xl mx-auto space-y-4">
+        {/* Compact Top Navigation Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/search'))}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Specialists</span>
+          </button>
 
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-                  {electrician.user?.name}
-                </h1>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-600 dark:text-cyan-400 text-xs font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Verified Specialist
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-                <StarRating rating={electrician.ratingAverage} showText reviewCount={electrician.reviewCount} />
-                <span className="text-slate-300 dark:text-slate-700">•</span>
-                <span className="font-medium">{electrician.experienceYears} Years Experience</span>
-                <span className="text-slate-300 dark:text-slate-700">•</span>
-                <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-medium">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                  {electrician.addressText || electrician.city}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {electrician.skills?.map((sk, idx) => (
-                  <span
-                    key={idx}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold border border-slate-200/80 dark:border-slate-700/80"
-                  >
-                    {sk}
-                  </span>
-                ))}
-              </div>
-            </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                electrician.isOnline
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${electrician.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+              {electrician.isOnline ? 'Online • Available Now' : 'Currently Offline'}
+            </span>
+            {electrician.emergencyAvailable && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-[11px] font-semibold">
+                <Zap className="w-3 h-3" />
+                24/7 Emergency
+              </span>
+            )}
           </div>
+        </div>
 
-          {/* Quick Price & Action Card */}
-          <div className="flex sm:flex-col items-center sm:items-end justify-between w-full md:w-auto gap-3 p-4 sm:p-5 rounded-2xl glass-panel border border-slate-200 dark:border-slate-800/80 shadow-sm shrink-0">
-            <div className="text-left sm:text-right">
-              <span className="text-2xl font-black text-slate-900 dark:text-white">৳{electrician.hourlyRate}</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Standard Hourly Rate</span>
+        {/* Compact Unified Profile Header Card */}
+        <section className="rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs p-4 sm:p-5 transition-colors">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="relative shrink-0">
+                <UserAvatar
+                  name={electrician.user?.name}
+                  avatarUrl={electrician.user?.avatarUrl}
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl text-xl shadow-sm"
+                />
+                {electrician.isOnline && (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0D1322]"
+                    title="Available for immediate dispatch"
+                  />
+                )}
+              </div>
+
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                    {electrician.user?.name}
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-700 dark:text-cyan-400 text-[11px] font-semibold">
+                    <ShieldCheck className="w-3 h-3" />
+                    Verified
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                  <StarRating rating={electrician.ratingAverage} showText reviewCount={electrician.reviewCount} />
+                  <span className="text-slate-300 dark:text-slate-700">•</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {electrician.experienceYears} yrs exp
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">•</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                    <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                    {electrician.addressText || electrician.city}
+                    {electrician.serviceRadiusKm ? ` (±${electrician.serviceRadiusKm} km)` : ''}
+                  </span>
+                </div>
+
+                {electrician.skills && electrician.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {electrician.skills.map((sk, idx) => (
+                      <span
+                        key={idx}
+                        className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 font-medium border border-slate-200/80 dark:border-slate-700/70"
+                      >
+                        {sk}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              {(!user || user.role === 'CUSTOMER') && (
+
+            {/* Integrated Rate & Quick Actions */}
+            <div className="flex items-center justify-between md:justify-end gap-4 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-slate-100 dark:border-white/[0.06] md:pl-5 shrink-0">
+              <div className="text-left md:text-right">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    ৳{electrician.hourlyRate}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">/hr</span>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Standard Rate</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {(!user || user.role === 'CUSTOMER') && (
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    disabled={togglingFav}
+                    title={isFavorite ? 'Remove from saved' : 'Save specialist'}
+                    className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isFavorite
+                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                        : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400'
+                    }`}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current text-rose-500' : ''}`} />
+                    <span>{isFavorite ? 'Saved' : 'Save'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleToggleFavorite}
-                  disabled={togglingFav}
-                  className={`h-10 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    isFavorite
-                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400'
+                  onClick={() => handleBookService()}
+                  className="btn-primary !h-9 !py-0 !px-4 !text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-current" />
+                  <span>Book Specialist</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Portfolio Photos (only if present) */}
+        {electrician.portfolioPhotos && electrician.portfolioPhotos.length > 0 && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mb-3">
+              Recent Job Photos
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {electrician.portfolioPhotos.map((photo, i) => (
+                <img
+                  key={i}
+                  src={photo}
+                  alt={`Portfolio ${i + 1}`}
+                  className="rounded-xl h-28 w-full object-cover border border-slate-200 dark:border-white/[0.08]"
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Compact Weekly Hours */}
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-amber-500" />
+              Weekly Hours
+            </h3>
+            <span
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                todaySchedule.active
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {todaySchedule.active ? 'Open Today' : 'Off Today'}
+            </span>
+          </div>
+
+          <div className="space-y-1 text-xs">
+            {weeklySchedule.map(({ dayLabel, dayIndex, active, hours }) => {
+              const isToday = dayIndex === todayIndex;
+              return (
+                <div
+                  key={dayLabel}
+                  className={`flex items-center justify-between py-1 px-2 rounded-lg ${
+                    isToday
+                      ? 'bg-amber-500/10 text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current text-rose-500' : ''}`} />
-                  <span>{isFavorite ? 'Saved' : 'Save'}</span>
-                </button>
-              )}
-              <button
-                onClick={() => handleBookService()}
-                className="btn-primary"
-              >
-                <Zap className="w-4 h-4 fill-current" />
-                <span>Book Specialist</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Main Details Body */}
-      <div className="w-full px-4 sm:px-6 lg:px-10 mt-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Bio, Services, Reviews */}
-        <div className="lg:col-span-2 space-y-10">
-          {/* About */}
-          <div className="p-6 sm:p-7 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Award className="w-4 h-4 text-amber-500" />
-              About & Experience
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line font-normal">
-              {electrician.bio || 'Licensed and background-verified trade specialist.'}
-            </p>
-          </div>
-
-          {/* Services Catalog */}
-          <div className="p-6 sm:p-7 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-amber-500" />
-              Services & Standard Pricing
-            </h3>
-
-            <div className="space-y-3">
-              {electrician.services && electrician.services.length > 0 ? (
-                electrician.services.map((srv) => (
-                  <div
-                    key={srv.id}
-                    className="p-4 sm:p-4.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-white/[0.06] hover:border-slate-300 dark:hover:border-white/[0.12] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1">
-                      <h4 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">{srv.title}</h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl">{srv.description}</p>
-                      <div className="flex items-center gap-2.5 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          ~{srv.estimatedDurationMin} mins
-                        </span>
-                        <span>•</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
-                          {srv.pricingType}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
-                      <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                        ৳{srv.basePrice}
+                  <span className="flex items-center gap-1.5">
+                    <span>{dayLabel}</span>
+                    {isToday && (
+                      <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold">
+                        Today
                       </span>
-                      <button
-                        onClick={() => handleBookService(srv)}
-                        className="btn-secondary !py-1.5 !px-3.5"
-                      >
-                        Book
-                      </button>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-500 dark:text-slate-400">General service available at base hourly rate.</p>
-              )}
-            </div>
-          </div>
-
-          {/* Portfolio Photos */}
-          {electrician.portfolioPhotos && electrician.portfolioPhotos.length > 0 && (
-            <div className="p-6 sm:p-7 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">
-                Recent Job Photos
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {electrician.portfolioPhotos.map((photo, i) => (
-                  <img
-                    key={i}
-                    src={photo}
-                    alt={`Portfolio ${i + 1}`}
-                    className="rounded-xl h-36 w-full object-cover border border-slate-200 dark:border-white/[0.08]"
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Verified Customer Reviews */}
-          <div className="p-6 sm:p-7 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-            <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-200/80 dark:border-white/[0.06]">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Verified Reviews
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Submitted only after completed service calls</p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <StarRating rating={electrician.ratingAverage} showText reviewCount={electrician.reviewCount} />
-              </div>
-            </div>
-
-            <div className="space-y-3.5">
-              {electrician.reviews && electrician.reviews.length > 0 ? (
-                electrician.reviews.map((rev) => (
-                  <div key={rev.id} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/80 dark:border-white/[0.06]">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <UserAvatar
-                          name={rev.customer?.name || 'Homeowner'}
-                          avatarUrl={rev.customer?.avatarUrl}
-                          className="w-7 h-7 rounded-full text-[10px]"
-                        />
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white">{rev.customer?.name || 'Homeowner'}</span>
-                      </div>
-                      <StarRating rating={rev.rating} />
-                    </div>
-
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">{rev.comment}</p>
-                    <span className="text-[10px] text-slate-400 mt-2 block font-normal">
-                      {new Date(rev.createdAt).toLocaleDateString()}
-                    </span>
-
-                    {/* Electrician Reply */}
-                    {rev.replyComment && (
-                      <div className="mt-2.5 p-3 rounded-lg bg-slate-100 dark:bg-slate-800/80 border-l-2 border-amber-500 text-xs text-slate-700 dark:text-slate-300">
-                        <strong className="text-amber-600 dark:text-amber-400 text-[11px] block mb-0.5 font-semibold">Specialist Reply:</strong>
-                        <p className="font-normal">{rev.replyComment}</p>
-                      </div>
                     )}
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-400 text-center py-6">No reviews yet for this specialist.</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Sidebar: Availability & Credentials */}
-        <div className="space-y-5">
-          <div className="p-6 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white mb-3.5 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-amber-500" />
-              Weekly Working Hours
-            </h3>
-
-            <div className="space-y-2 text-xs">
-              {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
-                (dayName, dayIndex) => (
-                  <div key={dayName} className="flex justify-between py-1 border-b border-slate-100 dark:border-white/[0.04]">
-                    <span className="text-slate-500 dark:text-slate-400">{dayName}</span>
-                    <span className="text-slate-800 dark:text-slate-200 font-medium">
-                      {dayIndex === 0 ? 'Off' : '08:00 AM - 08:00 PM'}
-                    </span>
-                  </div>
-                )
-              )}
-            </div>
-          </div>
-
-          <div className="p-6 rounded-2xl glass-panel border border-slate-200 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-cyan-500" />
-              VoltFix Guarantee
-            </h3>
-            <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-400">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>100% background-checked & certified specialist</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>30-day workmanship warranty on all completed jobs</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Direct itemized flat pricing with 0 surprise fees</span>
-              </li>
-            </ul>
+                  </span>
+                  <span
+                    className={`tabular-nums text-[11px] ${
+                      active
+                        ? 'text-slate-800 dark:text-slate-200 font-medium'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {hours}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

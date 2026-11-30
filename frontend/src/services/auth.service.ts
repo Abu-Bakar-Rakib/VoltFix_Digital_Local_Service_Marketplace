@@ -27,6 +27,17 @@ export const authService = {
     return res.data.data;
   },
 
+  async updateMyAvatar(formDataOrUrl: FormData | { avatarUrl: string }): Promise<User> {
+    const headers = formDataOrUrl instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : {};
+    const res = await api.post<ApiResponse<User>>('/auth/me/avatar', formDataOrUrl, { headers });
+    return res.data.data;
+  },
+
+  async deleteMyAvatar(): Promise<User> {
+    const res = await api.delete<ApiResponse<User>>('/auth/me/avatar');
+    return res.data.data;
+  },
+
   async forgotPassword(email: string): Promise<void> {
     await api.post('/auth/forgot-password', { email });
   },

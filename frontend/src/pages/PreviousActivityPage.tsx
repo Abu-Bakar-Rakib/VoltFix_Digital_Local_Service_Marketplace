@@ -7,6 +7,7 @@ import { Booking } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { formatBdDateTime } from '../utils/dateTime';
 import {
   Search,
   ArrowLeft,
@@ -124,11 +125,10 @@ export const PreviousActivityPage: React.FC = () => {
                   key={tab.key}
                   type="button"
                   onClick={() => setStatusFilter(tab.key)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${
-                    active
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${active
                       ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -169,8 +169,8 @@ export const PreviousActivityPage: React.FC = () => {
                   ? 'কোনো পূর্ববর্তী কার্যক্রম নেই'
                   : 'No previous activity'
                 : isBn
-                ? 'কোনো মিল পাওয়া যায়নি'
-                : 'No matching records'
+                  ? 'কোনো মিল পাওয়া যায়নি'
+                  : 'No matching records'
             }
             description={
               bookings.length === 0
@@ -178,8 +178,8 @@ export const PreviousActivityPage: React.FC = () => {
                   ? 'আপনার সম্পন্ন বা বাতিল হওয়া অর্ডারগুলো এখানে দেখা যাবে।'
                   : 'Completed and cancelled bookings will appear here.'
                 : isBn
-                ? 'অন্য ফিল্টার বা শব্দ দিয়ে চেষ্টা করুন।'
-                : 'Try adjusting your filter or search term.'
+                  ? 'অন্য ফিল্টার বা শব্দ দিয়ে চেষ্টা করুন।'
+                  : 'Try adjusting your filter or search term.'
             }
             action={
               <Link to={dashboardPath} className="btn-primary !text-xs !py-2 !px-4">
@@ -214,24 +214,22 @@ export const PreviousActivityPage: React.FC = () => {
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                            isCompleted
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${isCompleted
                               ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                               : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                          }`}
+                            }`}
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full ${isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
+                              }`}
                           />
                           {isCompleted
                             ? isBn
                               ? 'সম্পন্ন'
                               : 'Completed'
                             : isBn
-                            ? 'বাতিল'
-                            : 'Cancelled'}
+                              ? 'বাতিল'
+                              : 'Cancelled'}
                         </span>
 
                         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -261,7 +259,7 @@ export const PreviousActivityPage: React.FC = () => {
                         </span>
                         <span className="inline-flex items-center gap-1 tabular-nums">
                           <Calendar className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
-                          {new Date(b.scheduledAt).toLocaleDateString()}
+                          {formatBdDateTime(b.scheduledAt)}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />

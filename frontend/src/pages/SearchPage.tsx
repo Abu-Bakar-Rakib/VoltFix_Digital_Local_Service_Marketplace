@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
 import { ElectricianProfile } from '../types';
 import { ElectricianMap } from '../components/maps/ElectricianMap';
+import { ManualLocationButton } from '../components/maps/ManualLocationPicker';
 import { StarRating } from '../components/common/StarRating';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
@@ -99,6 +100,7 @@ export const SearchPage: React.FC = () => {
   }, [lat, lng, radius, categoryId, minRating, emergencyOnly, sort, query]);
 
   const [isDeviceLocationFixed, setIsDeviceLocationFixed] = useState<boolean>(false);
+  const [showManualLocation, setShowManualLocation] = useState<boolean>(false);
 
   const handleMapLocationChange = (newLat: number, newLng: number) => {
     setLat(newLat);
@@ -321,6 +323,26 @@ export const SearchPage: React.FC = () => {
                 <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
+
+              {/* Manual Set Location (works in List, Split, and Map views when GPS is blocked) */}
+              <ManualLocationButton
+                lat={lat}
+                lng={lng}
+                isOpen={showManualLocation}
+                onToggle={() => setShowManualLocation((prev) => !prev)}
+                onClose={() => setShowManualLocation(false)}
+                onSelectLocation={(newLat, newLng) => {
+                  setLat(newLat);
+                  setLng(newLng);
+                  setIsDeviceLocationFixed(true);
+                }}
+                buttonClassName={`h-10 px-3 rounded-xl text-xs font-semibold shrink-0 border ${
+                  isDeviceLocationFixed
+                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-amber-500'
+                }`}
+                align="right"
+              />
 
               {/* Emergency Toggle */}
               <button

@@ -79,7 +79,7 @@ graph TD
     end
 
     subgraph Data ["Data & Storage Layer"]
-        Database[("Relational Database (SQLite / MySQL Engine, 31 Tables)")]
+        Database[("Relational Database (SQLite / MySQL Engine, 19 Models)")]
         Cloudinary[("Cloudinary / Local Media Uploads Storage")]
     end
 
@@ -102,10 +102,9 @@ graph TD
 ```
 
 ### Layered Architecture Structure
-- **Routes (`/src/routes`):** Declarative route definitions mapping URI endpoints and HTTP verbs to controller actions with authentication and role-guard middlewares.
-- **Controllers (`/src/controllers`):** Request parsing, Zod schema validation, response formatting, and HTTP status code dispatch.
-- **Services (`/src/services`):** Pure business logic, transactional lifecycle management, conflict checking, rating recalculations, and privacy filters.
-- **Repositories (`/src/repositories`):** Normalized data access through Prisma ORM with spatial query execution and dual-mode data persistence.
+- **Backend Apps (`backend/`):** Modular Django 5.2 + DRF apps (`accounts`, `electricians`, `bookings`, `invoices`, `chat`, `reviews`) plus core settings/routing in `backend/voltfix/`.
+- **Frontend Modules (`frontend/src/`):** React 18 + TypeScript pages (`pages/`), role-aware components (`components/`), typed Axios API services (`services/`), contexts (`contexts/`), and Bangladesh `Asia/Dhaka` (`GMT+6`) date/time utilities (`utils/dateTime.ts`).
+- **Real-Time & Admin:** Built-in Django Admin portal (`/admin/`) and WebSocket/Socket.io real-time gateway on port `5000`.
 
 ---
 
@@ -168,20 +167,20 @@ flowchart LR
 
 ## 🖥️ Platform Panels (Customer, Service Provider & Admin)
 
-### 1. Customer Panel (`/dashboard`, `/bookings/:id`, `/previous-activity`, `/settings`)
-- **Service Discovery & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** for competitive quotes.
-- **Live Order Tracking & Controls:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance on the map, **Reschedule** `PENDING`/`ACCEPTED` bookings, and receive dispatch alerts (both dispatch alerts and **Call Specialist** / **Call Customer** buttons are hidden once completed or cancelled).
-- **Invoicing, Payments, Reviews & Disputes:** Review itemized labor/parts invoices, settle fees (bKash, Nagad, card, or cash), submit star ratings/reviews, file disputes (`POST /api/reviews/disputes`) on `IN_PROGRESS`/`COMPLETED` orders, or cancel active bookings prior to `IN_PROGRESS`.
-- **Previous Activity & Read-Only Chat History:** Browse completed and cancelled orders in `/previous-activity` and open **Chat History** in read-only mode (no new messages can be sent once a booking is completed or cancelled).
-- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), and switch between English/বাংলা and Light/Dark themes.
+### 1. Customer Panel (`/dashboard`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
+- **Service Discovery, Manual Location & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** (with an inline **Set Location** map picker) for competitive quotes. Every map panel also includes a **Set Location** (`MapPin`) selector (area presets, click/drag pin, and Lat/Lng entry) as a fallback whenever device GPS is unavailable.
+- **Compact Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, and **Weekly Hours** (`Today` highlight in `Asia/Dhaka` time).
+- **Live Order Tracking & Completion-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance, **Reschedule** `PENDING`/`ACCEPTED` bookings, and receive dispatch alerts. Customer **Pay** buttons remain disabled (`not clickable`) until the service provider marks the job `COMPLETED`; once completed, unpaid bookings stay visible in **Present Tasks** until settled via bKash, Nagad, Rocket, Card, or Cash on Delivery (`COD`).
+- **Inline Previous Activity & Read-Only Chat History:** Switch to the inline **Previous Activity** tab inside `/dashboard` (or visit `/previous-activity`) to browse settled completed and cancelled orders and open **Chat History** in read-only mode.
+- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), configure notifications and account access in one unified card, and switch between English/বাংলা and Light/Dark themes.
 
 ### 2. Service Provider Panel (`/electrician/dashboard`, `/bookings/:id`, `/settings`)
 - **Verified Onboarding & Triple-Factor Login:**
   - Registration requires **NID number**, a **profile picture**, and optional **Trade License / Certification** (`ElectricianProfile` and `VerificationDocument` start in `PENDING` status; `User.isVerified = False`).
   - Providers cannot sign in until an **Admin** approves their application; thereafter, login requires **Email + Password + registered NID number**.
-- **Workbench Queue & Open Bids Board:** Accept or decline direct booking requests, or submit competitive price quotes on open customer requests.
-- **Current-Day Interactive Work Map:** Displays only **today's** active assigned jobs and open bid requests (excluding previous days' work and completed jobs) with stable zoom controls.
-- **Services, Schedule & Earnings Tab:** Manage offered services (`FIXED`, `HOURLY`, `INSPECTION`) across all household categories, configure weekly availability slots and time-off dates, and view gross earnings, 10% platform commission, and net take-home totals.
+- **Focused Provider Workspace & Collapsible Overview Stats:** Toggle **Overview Stats** in the top bar (Total Earnings, Customer Rating, Assigned Jobs, Hourly Rate) and work cleanly across **Assigned Jobs**, **Open Bids Board**, and **Job Map**.
+- **Current-Day Interactive Job Map:** Displays **today's** (`Asia/Dhaka`) active assigned jobs and open bid requests in 3 split cards/panels, with stable zoom controls and a manual **Set Location** (`MapPin`) icon + draggable provider marker.
+- **Unified Account Settings (`/settings#rates`):** Hourly rate, service radius, bio, **Service Catalog** (`FIXED`, `HOURLY`, `INSPECTION`), **Weekly Working Days & Hours** (presets + individual `Sun`–`Sat` toggles), and **Time-Off** scheduling are all managed together under **Account Settings**.
 - **Job Management & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), **Reschedule** or **Cancel** bookings when needed (before `IN_PROGRESS`/`COMPLETED`), generate itemized invoices, file disputes if needed, and acknowledge customer payments.
 
 ### 3. Admin Panel (`/admin` & Django Admin `/admin/`)
@@ -359,18 +358,21 @@ erDiagram
 3. **Location & Interactive Map Pin Drop:** Select saved address or drop an interactive pin on the map to set exact coordinates, with one-click "Use My GPS" assistance.
 4. **Schedule & Priority:** Select scheduled date/time slot, toggle **Normal** vs. **⚡ 24/7 Emergency Dispatch**, review total breakdown, and confirm.
 
-### 5. Dual-Engine Interactive Mapping (Google Maps & OpenStreetMap)
+### 5. Dual-Engine Interactive Mapping & Manual Location Fallback
 - **Zero-Config OpenStreetMap / Leaflet:** Fully operational out-of-the-box with free OpenStreetMap tiles, zero API key requirements, and zero usage limits.
 - **Official Google Maps Platform Integration:** Includes dark-mode styled vector tiles, radius circles, custom glowing electrician markers, and booking InfoWindows using `@googlemaps/js-api-loader`.
-- **In-App Provider Switcher & Key Manager:** Seamlessly switch between Google Maps and OpenStreetMap via the floating header badge on the map, with an in-app dialog to paste and test your Google Cloud API Key on the fly.
+- **Manual Location Selector (`Set Location`):** Every customer and provider map panel includes a `MapPin` selector (Dhaka neighborhood quick-presets, map click/drag pinning, and Lat/Lng coordinates) that auto-opens whenever device GPS is blocked or unavailable.
 
-### 6. Bilingual Localization (English & বাংলা)
+### 6. Unified Bangladesh Standard Time (`Asia/Dhaka`, GMT+6)
+- **End-to-End BD Formatting:** All customer, provider, and admin timestamps, booking/reschedule date pickers, chat timestamps, notifications, weekly schedule `Today` checks, and PDF receipts format and parse strictly in `Asia/Dhaka` (`GMT+6`, e.g. `30 Nov 2026, 05:30 PM`).
+
+### 7. Bilingual Localization (English & বাংলা)
 - **Native Internationalization:** Instant language switching between **English (EN)** and **বাংলা (BN)** across the platform without page reload.
 - **Universal Language Switcher:** Available in the sticky Navbar, mobile drawer menu, and platform footer.
 - **Localized Workflows:** Fully localized Search & Map filters, service categories, technician cards, urgent 24/7 emergency dispatch, and the 4-step Booking Wizard.
 - **Persistent Preferences:** User language choice is automatically remembered in `localStorage` and updates the document `lang` attribute.
 
-### 7. Dual Themes (Dark & Light Mode)
+### 8. Dual Themes (Dark & Light Mode)
 - **1-Click Theme Toggle:** Seamless switching between **Dark** and **Light** themes via the Sun/Moon toggle button in the Navbar, Mobile Drawer, and Footer.
 - **Class-Based Tailwind CSS:** Instant reactivity using the `dark` class strategy on `document.documentElement` without layout shifts or reloading.
 - **Persistent Choice:** Automatically remembers your preferred theme in `localStorage` and honors system `prefers-color-scheme`.
@@ -433,12 +435,14 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 | `POST` | `/api/bookings/:id/cancel` | Cancel booking according to cancellation policy | Authenticated |
 | `POST` | `/api/bookings/:id/reschedule` | Reschedule booking to a new conflict-free time slot | Authenticated |
 
-### Invoices & Billing (`/api/invoices`)
+### Invoices & Payments (`/api/invoices`, `/api/payments`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/invoices` | Electrician creates itemized invoice (labor + parts + tax) | Electrician |
-| `GET` | `/api/invoices/:id` | Fetch invoice details for a booking | Authenticated |
+| `POST` | `/api/invoices/:bookingId/create` | Electrician creates itemized invoice (labor + parts + tax) | Electrician |
+| `GET` | `/api/invoices/:bookingId` | Fetch invoice details for a booking | Authenticated |
 | `PATCH` | `/api/invoices/:id/approve` | Customer approves invoice for settlement | Customer |
+| `POST` | `/api/payments/` | Settle payment via bKash/Nagad/Rocket/Card/COD (requires `COMPLETED` job status) | Customer |
+| `POST` | `/api/payments/:paymentId/acknowledge` | Service provider acknowledges payment receipt | Electrician |
 
 ### Real-Time Chat (`/api/chat`)
 | Method | Endpoint | Description | Auth Required |
@@ -492,22 +496,22 @@ The platform includes pre-seeded accounts configured via `python manage.py seed_
    - Features rapid search by zip code/city, service category tiles, and an instant **"Need an Emergency Electrician?"** rapid dispatch button.
 2. **Geospatial Search & Interactive Leaflet Map:**
    - Visualizes verified electricians with custom electric pin markers and dynamic radius circles. Includes sidebar filters for distance, ratings, price brackets, and emergency availability.
-3. **Electrician Profile & Credentials Verification Badge:**
-   - Displays master credentials, license numbers, hourly rates, verified customer reviews, portfolio gallery, and weekly availability slots.
+3. **Specialist Profile (`/electricians/:id`):**
+   - Compact view displaying verified badge, rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, and **Weekly Hours** (`Today` highlighted in Bangladesh `Asia/Dhaka` time).
 4. **4-Step Booking Wizard:**
-   - Guided flow preventing user drop-off: Step 1 (Service Selection), Step 2 (Problem Details & Photos), Step 3 (Address & Map Pin), Step 4 (Time Slot & Emergency Dispatch).
+   - Guided flow preventing user drop-off: Step 1 (Service Selection), Step 2 (Problem Details & Photos), Step 3 (Address & Map Pin with GPS + manual **Set Location** fallback), Step 4 (BD `GMT+6` Date/Time Slot & Emergency Dispatch).
 5. **Real-Time Per-Booking Chat Drawer:**
-   - Slide-over live messaging panel supporting photo sharing, live typing indicators, and read receipts.
-6. **Electrician Operations Dashboard:**
-   - Real-time schedule calendar, incoming job requests, today's route dispatch, and earnings metrics.
-7. **Customer Hub:**
-   - Booking timeline tracking, quote comparison, invoice approval modal, and post-service review modal with star ratings.
+   - Slide-over live messaging panel supporting photo sharing, live typing indicators, read receipts, and `Asia/Dhaka` timestamps.
+6. **Service Provider Operations Dashboard (`/electrician/dashboard`):**
+   - Collapsible **Overview Stats** bar, **Assigned Jobs**, **Open Bids Board**, and 3-panel current-day **Job Map** with manual **Set Location** (`MapPin`) + draggable base marker.
+7. **Customer Hub (`/dashboard`):**
+   - Present Tasks (with completion-gated **Pay** buttons that unlock once the provider marks the job `COMPLETED`), Quotes & Bids, Open Request form with map pin picker, and inline **Previous Activity** tab.
 8. **Admin Control Panel (`/admin`):**
    - High-level platform KPIs, electrician document verification queue with review actions, user account management, dispute mediation, and platform audit trail.
 9. **Visual User Profile & Navigation Menu:**
-   - Visual user avatar badge (`[CU] Customer User \n CUSTOMER v` or `SERVICE PROVIDER v`), role indicator, and interactive profile dropdown containing direct links to **Dashboard**, **Settings**, and secure **Log Out**.
-10. **Settings Hub (`/settings`):**
-    - Account profile overview, appearance theme toggle (Dark / Light mode), localization language selector (English / বাংলা), real-time notification preferences, and account switching.
+   - Outside-click dismissible notification, chat, and profile dropdowns with links to **Dashboard**, **Previous Activity**, **Account Settings**, and **Log Out**.
+10. **Account Settings Hub (`/settings`):**
+    - Unified management of profile details/photo, Dark/Light theme, English/বাংলা language, merged **Rates, Profile, Working Days, Service Catalog & Time-Off** (for service providers), and merged **Notifications & Account Access**.
 
 ---
 
@@ -563,28 +567,33 @@ npm run dev
 
 ## 🧪 Testing & Quality Assurance
 
-VoltFix includes comprehensive automated test suites using **Jest** and **Supertest** covering authentication, double-booking prevention, and review validation:
+VoltFix includes automated test suites for both **Django REST Framework** and **Vitest + React Testing Library**:
 
 ```bash
-# Run backend test suites
+# Run backend Django test suite
 cd backend
-npm test
+python manage.py test
+
+# Run frontend TypeScript check, Vite build, and Vitest suite
+cd frontend
+npx tsc --noEmit && npm run build && npm test -- --run
 ```
 
 ### Test Coverage Highlights:
-- ✅ **Authentication:** Customer & Electrician registration, password hashing verification, JWT access & refresh token rotation, login rate limiting, protected route access denial.
-- ✅ **Booking Lifecycle & Double-Booking Prevention:** Successful booking creation, interval overlap detection (rejecting double bookings on identical time slots), status progression (`PENDING` ➔ `ACCEPTED` ➔ `IN_PROGRESS` ➔ `COMPLETED`).
-- ✅ **Reviews & Ratings:** Review submission rejection before `COMPLETED` status, review submission acceptance post-completion, automatic recalculation of electrician's average rating and total review count, prevention of duplicate reviews for the same booking.
+- ✅ **Authentication & Verification:** Customer & Service Provider registration, password hashing, JWT authentication, and approval flows.
+- ✅ **Booking Lifecycle & Double-Booking Prevention:** Booking creation, interval overlap detection, rescheduling, and status progression (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`).
+- ✅ **Completion-Gated Payments & Earnings:** Verifies payment rejection prior to `COMPLETED` (`JOB_NOT_COMPLETED`), settlement via bKash, Card, and COD post-completion, and provider earnings/commission totals.
+- ✅ **Reviews, Ratings & Disputes:** Review rejection before `COMPLETED`, post-completion review submission, rating recalculation, and dispute resolution.
+- ✅ **Bangladesh (`Asia/Dhaka`, GMT+6) Date & Time & UI Tests:** Unit tests covering midnight UTC rollover, `+06:00` ISO conversion, bilingual language switching, and star rating rendering.
 
 ---
 
 ## 🛡️ Security, Privacy & Performance
 
-- **OWASP Compliance:** Configured with `helmet` for HTTP security headers, parameterized queries via Prisma ORM to prevent SQL injection, and strict input validation via Zod on every endpoint.
-- **Rate Limiting:** Prevents brute-force authentication attacks using `express-rate-limit` (100 requests per 15-minute window for standard endpoints; 10 requests per 15-minute window for authentication endpoints).
-- **Secure Token Rotation:** Refresh tokens are transported via `httpOnly`, `sameSite: 'lax'` secure cookies; access tokens expire every 15 minutes.
-- **Privacy Masking:** Customer contact details are sealed behind role and status checks, mitigating off-platform circumvention and protecting personal information.
-- **Structured Logging:** Centralized logging with `pino` providing machine-readable JSON logs for auditing and observability.
+- **SQL & Input Safety:** Django ORM parameterized queries prevent SQL injection, paired with DRF serializer validation and React Hook Form + Zod frontend schemas.
+- **Token & Session Security:** PyJWT access/refresh tokens (`accounts/authentication.py`), Django Admin session isolation, and origin-restricted CORS (`django-cors-headers`).
+- **Privacy Masking:** Customer contact numbers and street addresses are sealed behind booking-acceptance and role checks, preventing off-platform leakage prior to job acceptance.
+- **Outside-Click Safe Popups & Audit Trail:** Header notification/chat/profile popups close cleanly on outside click or route navigation, and administrative actions record immutable `AuditLog` entries.
 
 ---
 

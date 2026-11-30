@@ -14,7 +14,6 @@ import {
   Lock,
   Eye,
   EyeOff,
-  ShieldCheck,
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
@@ -29,7 +28,6 @@ export const LoginPage: React.FC = () => {
   const [loginRole, setLoginRole] = useState<'CUSTOMER' | 'ELECTRICIAN'>('CUSTOMER');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [nidNumber, setNidNumber] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +42,6 @@ export const LoginPage: React.FC = () => {
       const loggedUser = await login({
         email,
         password,
-        ...(loginRole === 'ELECTRICIAN' || nidNumber.trim() ? { nidNumber: nidNumber.trim() } : {}),
       });
       if (loggedUser?.role === 'CUSTOMER') {
         navigate(redirectTarget !== '/' ? redirectTarget : '/dashboard', { replace: true, state: location.state });
@@ -56,10 +53,6 @@ export const LoginPage: React.FC = () => {
         navigate('/dashboard', { replace: true });
       }
     } catch (err: any) {
-      const errCode = err.response?.data?.error?.code;
-      if (errCode === 'NID_REQUIRED') {
-        setLoginRole('ELECTRICIAN');
-      }
       setError(
         err.response?.data?.error?.message ||
         (isBn ? 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।' : 'Invalid email or password.')
@@ -69,16 +62,8 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleSelectRole = (
-    roleType: 'CUSTOMER' | 'ELECTRICIAN',
-    roleEmail: string,
-    rolePass: string,
-    roleNid = ''
-  ) => {
+  const handleSelectRole = (roleType: 'CUSTOMER' | 'ELECTRICIAN') => {
     setLoginRole(roleType);
-    setEmail(roleEmail);
-    setPassword(rolePass);
-    setNidNumber(roleNid);
     setError(null);
   };
 
@@ -154,31 +139,31 @@ export const LoginPage: React.FC = () => {
               {isBn ? 'স্বাগতম' : 'Welcome back'}
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-              {isBn ? 'আপনার তথ্য দিন অথবা নিচের ডেমো অ্যাকাউন্ট বেছে নিন।' : 'Enter your credentials or pick a demo role below.'}
+              {isBn ? 'আপনার অ্যাকাউন্টের ধরন বেছে নিয়ে লগইন তথ্য দিন।' : 'Select your account type and enter your credentials.'}
             </p>
           </div>
 
-          {/* Quick Demo Role Fill */}
+          {/* Account Role Selector */}
           <div className="mb-6">
             <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-              {isBn ? 'দ্রুত ডেমো অ্যাকাউন্ট পূরণ করুন' : 'Quick fill demo account'}
+              {isBn ? 'সাইন ইন করুন হিসেবে' : 'Sign in as'}
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleSelectRole('CUSTOMER', 'arif.chowdhury@gmail.com', 'Customer@123')}
-                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'CUSTOMER' && email === 'arif.chowdhury@gmail.com'
+                onClick={() => handleSelectRole('CUSTOMER')}
+                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'CUSTOMER'
                   ? 'bg-emerald-500 border-emerald-500 text-white shadow-emerald-500/20'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-100'
                   }`}
               >
-                <User className={`w-4 h-4 shrink-0 ${loginRole === 'CUSTOMER' && email === 'arif.chowdhury@gmail.com' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                <User className={`w-4 h-4 shrink-0 ${loginRole === 'CUSTOMER' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                 <span>{isBn ? 'গ্রাহক' : 'Customer'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleSelectRole('ELECTRICIAN', 'tariqul.electric@gmail.com', 'Electrician@123', '1990261234567')}
+                onClick={() => handleSelectRole('ELECTRICIAN')}
                 className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'ELECTRICIAN'
                   ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-amber-500/20'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-100'
@@ -247,25 +232,6 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
             </div>
-
-            {loginRole === 'ELECTRICIAN' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                  {isBn ? 'এনআইডি নম্বর' : 'NID number'} <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <ShieldCheck className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={nidNumber}
-                    onChange={(e) => setNidNumber(e.target.value)}
-                    placeholder={isBn ? 'আপনার নিবন্ধিত এনআইডি নম্বর দিন' : 'Enter your registered NID number'}
-                    className="w-full h-11 pl-10 pr-3.5 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
-                  />
-                </div>
-              </div>
-            )}
 
             <button
               type="submit"

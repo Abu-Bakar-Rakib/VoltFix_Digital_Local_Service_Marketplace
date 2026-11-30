@@ -14,6 +14,12 @@ import { ReviewModal } from '../components/review/ReviewModal';
 import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import {
+  formatBdDate,
+  formatBdDateTime,
+  toBdDateTimeLocalInput,
+  fromBdDateTimeLocalInput,
+} from '../utils/dateTime';
+import {
   Calendar,
   Clock,
   MapPin,
@@ -83,7 +89,7 @@ export const BookingDetailPage: React.FC = () => {
     fetchBooking();
     const timer = setInterval(() => {
       if (id) {
-        bookingService.getBookingById(id).then(setBooking).catch(() => {});
+        bookingService.getBookingById(id).then(setBooking).catch(() => { });
       }
     }, 10000);
     return () => clearInterval(timer);
@@ -233,7 +239,7 @@ export const BookingDetailPage: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Created on {new Date(booking.createdAt).toLocaleDateString()} • {booking.type}
+              Created on {formatBdDate(booking.createdAt)} • {booking.type}
             </p>
           </div>
 
@@ -375,10 +381,7 @@ export const BookingDetailPage: React.FC = () => {
                   <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">{t('scheduledAtLabel')}</span>
                   <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-volt-600 dark:text-volt-400" />
-                    {new Date(booking.scheduledAt).toLocaleString([], {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
+                    {formatBdDateTime(booking.scheduledAt)}
                   </p>
                 </div>
                 <div>
@@ -482,10 +485,7 @@ export const BookingDetailPage: React.FC = () => {
                         </div>
                         <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
                           ৳{latestCompletedPayment.amount.toFixed(2)} ({latestCompletedPayment.method}) •{' '}
-                          {new Date(latestCompletedPayment.acknowledgedAt).toLocaleString([], {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          })}
+                          {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
                         </p>
                       </div>
                     ) : (
@@ -528,10 +528,7 @@ export const BookingDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      const d = new Date(booking.scheduledAt);
-                      setRescheduleDate(
-                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-                      );
+                      setRescheduleDate(toBdDateTimeLocalInput(booking.scheduledAt));
                       setRescheduleOpen(true);
                     }}
                     className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
@@ -570,27 +567,53 @@ export const BookingDetailPage: React.FC = () => {
                   {t('customerActions')}
                 </h3>
 
-                {isCustomer && !isCancelled && (
-                  <button
-                    onClick={() => setInvoiceModalOpen(true)}
-                    className="btn-primary w-full justify-center !py-2.5"
-                  >
-                    <FileText className="w-4 h-4 text-slate-950" />
-                    <span>
-                      {booking.invoice?.status === 'PAID'
-                        ? t('viewPaidReceipt')
-                        : booking.invoice
-                          ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
-                          : `Pay / Settle Service Fee (৳${(booking.electrician?.hourlyRate || 200).toFixed(2)})`}
-                    </span>
-                  </button>
-                )}
+                {isCustomer && !isCancelled && (() => {
+                  const isPaid = booking.invoice?.status === 'PAID';
+                  const canPay = isPaid || booking.status === 'COMPLETED';
+                  return (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        disabled={!canPay}
+                        onClick={() => canPay && setInvoiceModalOpen(true)}
+                        title={
+                          canPay
+                            ? undefined
+                            : isBn
+                              ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
+                              : 'Payment unlocks after specialist marks the job Completed'
+                        }
+                        className={
+                          canPay
+                            ? 'btn-primary w-full justify-center !py-2.5 cursor-pointer'
+                            : 'w-full py-2.5 px-4 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 opacity-60 cursor-not-allowed'
+                        }
+                      >
+                        <FileText className={`w-4 h-4 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
+                        <span>
+                          {isPaid
+                            ? t('viewPaidReceipt')
+                            : booking.invoice
+                              ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
+                              : `Pay / Settle Service Fee (৳${(booking.electrician?.hourlyRate || 200).toFixed(2)})`}
+                        </span>
+                      </button>
+                      {!canPay && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                          {isBn
+                            ? 'স্পেশালিস্ট কাজ সম্পন্ন করলে পেমেন্ট বাটন সক্রিয় হবে।'
+                            : 'Payment button unlocks once the specialist completes the job.'}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {latestCompletedPayment && (
                   <div
                     className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${latestCompletedPayment.acknowledgedAt
-                        ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
                       }`}
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
@@ -606,10 +629,7 @@ export const BookingDetailPage: React.FC = () => {
                       </p>
                       {latestCompletedPayment.acknowledgedAt && (
                         <p className="text-[11px] opacity-80 mt-0.5">
-                          {new Date(latestCompletedPayment.acknowledgedAt).toLocaleString([], {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          })}
+                          {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
                         </p>
                       )}
                     </div>
@@ -630,10 +650,7 @@ export const BookingDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      const d = new Date(booking.scheduledAt);
-                      setRescheduleDate(
-                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-                      );
+                      setRescheduleDate(toBdDateTimeLocalInput(booking.scheduledAt));
                       setRescheduleOpen(true);
                     }}
                     className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
@@ -688,6 +705,7 @@ export const BookingDetailPage: React.FC = () => {
         bookingId={booking.id}
         invoice={booking.invoice || null}
         isElectrician={isElectrician}
+        canPay={booking.status === 'COMPLETED'}
         isOpen={invoiceModalOpen}
         defaultAmount={booking.electrician?.hourlyRate || 200}
         onClose={() => setInvoiceModalOpen(false)}
@@ -736,7 +754,7 @@ export const BookingDetailPage: React.FC = () => {
               try {
                 await bookingService.rescheduleBooking(
                   booking.id,
-                  new Date(rescheduleDate).toISOString(),
+                  fromBdDateTimeLocalInput(rescheduleDate),
                   rescheduleReason || undefined
                 );
                 setRescheduleOpen(false);

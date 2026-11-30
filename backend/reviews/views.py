@@ -143,7 +143,7 @@ def admin_review_verification(request, profileId):
         user=profile.user,
         title='Verification Approved' if status == 'APPROVED' else 'Verification Update',
         message=(
-            'Your service provider account has been verified! You can now sign in with your email, password, and NID.'
+            'Your service provider account has been verified! You can now sign in with your email and password.'
             if status == 'APPROVED'
             else f'Your verification was rejected. {reason}'.strip()
         ),
