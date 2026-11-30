@@ -145,7 +145,7 @@ export const RegisterPage: React.FC = () => {
 
         <div className="relative z-10 pt-8 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
           <span>{isBn ? '২৪/৭ জরুরি সহায়তা' : '24/7 Emergency Support'}</span>
-          <span className="font-medium text-slate-300">{isBn ? '+৮৮০ ১৭০০-৮৬৫-৮৩৪' : '+880 1700-865-834'}</span>
+          <span className="font-medium text-slate-300">{isBn ? '+৮৮০ ১৪০০-৩৩৪-৯৬০' : '+880 1400-334-960'}</span>
         </div>
       </aside>
 

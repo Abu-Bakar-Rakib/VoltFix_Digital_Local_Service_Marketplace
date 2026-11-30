@@ -34,12 +34,12 @@ export const Footer: React.FC = () => {
 
             <div className="mt-6 pt-5 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center gap-4 max-w-sm">
               <a
-                href="tel:+8801700865834"
+                href="tel:+8801400334960"
                 className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-[#eef0f5] hover:text-amber-600 dark:hover:text-amber-400 tabular-nums transition-colors"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                 <Phone className="w-3.5 h-3.5 stroke-[1.5] text-slate-400 dark:text-[#7a8296]" />
-                <span>{isBn ? '+৮৮০ ১৭০০-৮৬৫-৮৩৪' : '+880 1700-865-834'}</span>
+                <span>{isBn ? '+৮৮০ ১৪০০-৩৩৪-৯৬০' : '+880 1400-334-960'}</span>
               </a>
               <span className="text-xs text-slate-400 dark:text-[#7a8296]">
                 {isBn ? 'ঢাকা · ২৪/৭' : 'Dhaka · 24/7'}
