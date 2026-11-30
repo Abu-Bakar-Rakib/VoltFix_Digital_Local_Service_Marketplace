@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -22,7 +22,6 @@ import {
   Sun,
   Globe,
   Bell,
-  LogOut,
   ArrowLeft,
   CheckCircle2,
   Save,
@@ -38,10 +37,9 @@ import {
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { user, logout, refreshUser, isCustomer, isElectrician, isAdmin } = useAuth();
+  const { user, refreshUser, isCustomer, isElectrician, isAdmin } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const navigate = useNavigate();
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '+880 1711-223344');
@@ -135,11 +133,6 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/');
-  };
-
   if (!user) {
     return null;
   }
@@ -162,16 +155,6 @@ export const SettingsPage: React.FC = () => {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {t('accountSettings')}
             </h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-500/20 transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>{t('navLogout')}</span>
-            </button>
           </div>
         </div>
 
