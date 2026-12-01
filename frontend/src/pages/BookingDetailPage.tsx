@@ -4,51 +4,36 @@ import { bookingService } from '../services/booking.service';
 import { invoiceService } from '../services/invoice.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { Booking, BookingStatus } from '../types';
-import { StatusBadge } from '../components/common/StatusBadge';
+import { Booking } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { useChat } from '../contexts/ChatContext';
 import { ChatDrawer } from '../components/chat/ChatDrawer';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { ReviewModal } from '../components/review/ReviewModal';
 import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
-import {
-  formatBdDate,
-  formatBdDateTime,
-  toBdDateTimeLocalInput,
-  fromBdDateTimeLocalInput,
-} from '../utils/dateTime';
+import { JobProgressTracker } from '../components/booking/JobProgressTracker';
+import { formatBdDateTime } from '../utils/dateTime';
 import {
   Calendar,
-  Clock,
   MapPin,
   Phone,
-  MessageSquare,
   FileText,
   Star,
   CheckCircle2,
   AlertTriangle,
-  RotateCcw,
   XCircle,
   Truck,
   Wrench,
-  Check,
-  Smartphone,
   Navigation,
   Home,
-  ArrowLeft,
   ChevronRight,
   Banknote,
 } from 'lucide-react';
-
-const STATUS_STEPS: BookingStatus[] = ['PENDING', 'ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED'];
 
 export const BookingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const { user, isCustomer, isElectrician } = useAuth();
-  const { unreadByBooking } = useChat();
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
   const navigate = useNavigate();
@@ -65,10 +50,6 @@ export const BookingDetailPage: React.FC = () => {
   );
   const [actionError, setActionError] = useState<string | null>(null);
   const [acknowledgingPayment, setAcknowledgingPayment] = useState<boolean>(false);
-  const [rescheduleOpen, setRescheduleOpen] = useState<boolean>(false);
-  const [rescheduleDate, setRescheduleDate] = useState<string>('');
-  const [rescheduleReason, setRescheduleReason] = useState<string>('');
-  const [rescheduling, setRescheduling] = useState<boolean>(false);
   const [disputeOpen, setDisputeOpen] = useState<boolean>(false);
   const [disputeReason, setDisputeReason] = useState<string>('');
   const [disputeDescription, setDisputeDescription] = useState<string>('');
@@ -117,7 +98,6 @@ export const BookingDetailPage: React.FC = () => {
     );
   }
 
-  const currentStepIdx = STATUS_STEPS.indexOf(booking.status);
   const isCompleted = booking.status === 'COMPLETED';
   const isCancelled = booking.status === 'CANCELLED';
   const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
@@ -183,91 +163,26 @@ export const BookingDetailPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-10 transition-colors">
       <div className="w-full space-y-6">
-        {/* Navigation Breadcrumb & Back Buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-            <Link
-              to="/"
-              className="flex items-center gap-1 hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-semibold"
-            >
-              <Home className="w-3.5 h-3.5" />
-              <span>{t('navHome')}</span>
-            </Link>
-            <ChevronRight className="w-3 h-3 text-slate-400" />
-            <Link
-              to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
-              className="hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-medium"
-            >
-              {t('navDashboard')}
-            </Link>
-            <ChevronRight className="w-3 h-3 text-slate-400" />
-            <span className="text-slate-900 dark:text-white font-semibold">
-              #{booking.bookingNumber}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              to="/"
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold flex items-center gap-1.5 shadow-sm transition-all"
-            >
-              <Home className="w-3.5 h-3.5 text-volt-500" />
-              <span>{t('backToHome')}</span>
-            </Link>
-            <Link
-              to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold flex items-center gap-1.5 shadow-sm transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
-              <span>{t('backToDashboard')}</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Top Header Card */}
-        <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm dark:shadow-none">
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                Booking #{booking.bookingNumber}
-              </h1>
-              <StatusBadge status={booking.status} />
-              {booking.isEmergency && (
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
-                  EMERGENCY
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Created on {formatBdDate(booking.createdAt)} • {booking.type}
-            </p>
-          </div>
-
-          {/* Quick Header Actions */}
-          <div className="flex items-center gap-2">
-            {!isCompleted && !isCancelled && (
-              <button
-                onClick={() => setDispatchModalOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center gap-2 transition-all shadow-sm"
-              >
-                <Smartphone className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
-                <span>{t('viewAlertsBtn')}</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => setChatOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-volt-500 text-slate-900 dark:text-white font-bold text-xs flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all shadow-sm relative cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4 text-blue-500" />
-              <span>Chat</span>
-              {(booking && unreadByBooking[booking.id] || 0) > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
-                  {unreadByBooking[booking.id]}
-                </span>
-              )}
-            </button>
-          </div>
+        {/* Navigation Breadcrumb */}
+        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <Link
+            to="/"
+            className="flex items-center gap-1 hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-semibold"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>{t('navHome')}</span>
+          </Link>
+          <ChevronRight className="w-3 h-3 text-slate-400" />
+          <Link
+            to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
+            className="hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-medium"
+          >
+            {t('navDashboard')}
+          </Link>
+          <ChevronRight className="w-3 h-3 text-slate-400" />
+          <span className="text-slate-900 dark:text-white font-semibold">
+            #{booking.bookingNumber}
+          </span>
         </div>
 
         {actionError && (
@@ -277,61 +192,19 @@ export const BookingDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* Status Stepper Timeline */}
-        {!isCancelled ? (
-          <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm dark:shadow-none">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-6">
-              {t('jobTrackerTitle')}
-            </h3>
-            <div className="flex items-center justify-between min-w-[500px]">
-              {STATUS_STEPS.map((stepName, idx) => {
-                const isPassed = currentStepIdx >= idx;
-                const isCurrent = currentStepIdx === idx;
+        {/* Interactive Milestone Progress Tracker */}
+        <JobProgressTracker
+          status={booking.status}
+          statusHistory={booking.statusHistory}
+          cancellationReason={booking.cancellationReason}
+          createdAt={booking.createdAt}
+          isBn={isBn}
+          title={t('jobTrackerTitle')}
+          getStatusLabel={getStatusLabel}
+        />
 
-                return (
-                  <React.Fragment key={stepName}>
-                    <div className="flex flex-col items-center">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${isCurrent
-                          ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-500/30 font-bold'
-                          : isPassed
-                            ? 'bg-emerald-500 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700'
-                          }`}
-                      >
-                        {isPassed ? <Check className="w-4 h-4 stroke-[2.5]" /> : idx + 1}
-                      </div>
-                      <span
-                        className={`text-[11px] mt-2 whitespace-nowrap ${isCurrent
-                          ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                          : isPassed
-                            ? 'text-slate-800 dark:text-slate-200 font-medium'
-                            : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                      >
-                        {getStatusLabel(stepName)}
-                      </span>
-                    </div>
-
-                    {idx < STATUS_STEPS.length - 1 && (
-                      <div
-                        className={`flex-1 h-0.5 mx-2 rounded-full transition-colors ${currentStepIdx > idx ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-800'
-                          }`}
-                      />
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-sm">
-            <strong>Booking Cancelled:</strong> {booking.cancellationReason || 'No reason provided.'}
-          </div>
-        )}
-
-        {/* Live Technician Arrival GPS Tracking Map */}
-        {!isCancelled && booking.electrician && (
+        {/* Live Technician Arrival GPS Tracking Map (hidden once work is completed or cancelled) */}
+        {!isCompleted && !isCancelled && booking.electrician && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
@@ -364,66 +237,99 @@ export const BookingDetailPage: React.FC = () => {
         )}
 
         {/* Details Grid: Left Information & Right Actions */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left 2 Cols: Service & Location Information */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Problem Details */}
-            <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-none">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                {t('jobRequestDetails')}
-              </h3>
-              <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-100/90 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 font-medium">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          {/* Left 2 Cols: Compact Service & Location Summary */}
+          <div className="lg:col-span-2">
+            <div className="px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  {t('jobRequestDetails')}
+                </h3>
+                <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                  #{booking.bookingNumber}
+                </span>
+              </div>
+
+              <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-snug bg-slate-100/90 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 font-medium">
                 {booking.problemDescription}
               </p>
 
-              <div className="grid grid-cols-2 gap-4 text-xs pt-2">
-                <div>
-                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">{t('scheduledAtLabel')}</span>
-                  <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-volt-600 dark:text-volt-400" />
-                    {formatBdDateTime(booking.scheduledAt)}
-                  </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                  <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                      {t('scheduledAtLabel')}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate block">
+                      {formatBdDateTime(booking.scheduledAt)}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-600 dark:text-slate-400 block mb-1 font-medium">{t('estimatedDurationLabel')}</span>
-                  <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-volt-600 dark:text-volt-400" />
-                    ~{booking.estimatedDurationMin} minutes
-                  </p>
+
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                  <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                      {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate block" title={`${booking.addressStreet}, ${booking.addressCity}`}>
+                      {booking.addressStreet}, {booking.addressCity}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Address & Privacy Contact Card */}
-            <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                {t('serviceLocationAndContact')}
-              </h3>
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                  <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <div className="min-w-0">
+                    {(() => {
+                      const contactLabel = isCustomer
+                        ? isBn
+                          ? 'সার্ভিস প্রোভাইডার ফোন:'
+                          : 'Service Provider Phone:'
+                        : t('customerPhoneLabel');
+                      const contactPhone = isCustomer
+                        ? booking.electricianPhone || booking.electrician?.user?.phone
+                        : booking.customerPhone;
+                      const fallbackText = isCustomer
+                        ? isBn
+                          ? 'এখনও নির্ধারিত হয়নি'
+                          : 'Not assigned yet'
+                        : 'Not provided';
+                      const canCall = Boolean(contactPhone && !contactPhone.startsWith('[Protected'));
 
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-xs">
-                <MapPin className="w-4 h-4 text-volt-600 dark:text-volt-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white">{booking.addressStreet}</p>
-                  <p className="text-slate-600 dark:text-slate-400 font-medium">{booking.addressCity}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-xs">
-                <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <div>
-                  <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-medium">{t('customerPhoneLabel')}</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{booking.customerPhone || 'Not provided'}</span>
+                      return (
+                        <>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                            {contactLabel}
+                          </span>
+                          {canCall ? (
+                            <a
+                              href={`tel:${contactPhone}`}
+                              className="font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors block truncate"
+                            >
+                              {contactPhone}
+                            </a>
+                          ) : (
+                            <span className="font-semibold text-slate-500 dark:text-slate-400 block truncate">
+                              {contactPhone || fallbackText}
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Actions & Billing */}
-          <div className="space-y-6">
+          {/* Right Column: Actions & Billing (moves first on mobile once job is completed) */}
+          <div className={`space-y-4 ${isCompleted ? 'order-first lg:order-last' : ''}`}>
             {/* Electrician Controls */}
             {isElectrician && !isCancelled && (
-              <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+              <div className="px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl glass-panel border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm dark:shadow-none">
+                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                   {t('jobManagement')}
                 </h3>
 
@@ -481,10 +387,23 @@ export const BookingDetailPage: React.FC = () => {
                       <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs">
                         <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>{isBn ? 'পেমেন্ট গৃহীত হয়েছে' : 'Payment Acknowledged'}</span>
+                          <span>
+                            {latestCompletedPayment.metadata?.autoSettledToProvider
+                              ? isBn
+                                ? 'স্বয়ংক্রিয়ভাবে পেমেন্ট প্রেরিত হয়েছে'
+                                : 'Auto-Payout Sent to Your Account'
+                              : isBn
+                                ? 'পেমেন্ট গৃহীত হয়েছে'
+                                : 'Payment Acknowledged'}
+                          </span>
                         </div>
                         <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
-                          ৳{latestCompletedPayment.amount.toFixed(2)} ({latestCompletedPayment.method}) •{' '}
+                          ৳
+                          {Number(
+                            latestCompletedPayment.metadata?.payoutAmount ??
+                              latestCompletedPayment.amount
+                          ).toFixed(2)}{' '}
+                          ({latestCompletedPayment.method}) •{' '}
                           {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
                         </p>
                       </div>
@@ -526,20 +445,6 @@ export const BookingDetailPage: React.FC = () => {
 
                 {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
                   <button
-                    type="button"
-                    onClick={() => {
-                      setRescheduleDate(toBdDateTimeLocalInput(booking.scheduledAt));
-                      setRescheduleOpen(true);
-                    }}
-                    className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'সময় পরিবর্তন করুন' : 'Reschedule Booking'}</span>
-                  </button>
-                )}
-
-                {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
-                  <button
                     onClick={handleCancelBooking}
                     className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
@@ -562,12 +467,12 @@ export const BookingDetailPage: React.FC = () => {
 
             {/* Customer Controls */}
             {isCustomer && !isCancelled && (
-              <div className="p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 mb-2">
+              <div className="px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl glass-panel border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm">
+                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                   {t('customerActions')}
                 </h3>
 
-                {isCustomer && !isCancelled && (() => {
+                {(() => {
                   const isPaid = booking.invoice?.status === 'PAID';
                   const canPay = isPaid || booking.status === 'COMPLETED';
                   return (
@@ -619,16 +524,23 @@ export const BookingDetailPage: React.FC = () => {
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold">
-                        {latestCompletedPayment.acknowledgedAt
+                        {latestCompletedPayment.metadata?.autoSettledToProvider
                           ? isBn
-                            ? 'স্পেশালিস্ট পেমেন্ট প্রাপ্তি নিশ্চিত করেছেন'
-                            : 'Payment acknowledged by specialist'
-                          : isBn
-                            ? 'স্পেশালিস্টের পেমেন্ট নিশ্চিতকরণের অপেক্ষায়'
-                            : 'Awaiting specialist acknowledgement'}
+                            ? 'স্পেশালিস্টকে স্বয়ংক্রিয়ভাবে পেমেন্ট পাঠানো হয়েছে'
+                            : `Automatically sent to ${latestCompletedPayment.metadata?.providerName || counterpartName}`
+                          : latestCompletedPayment.acknowledgedAt
+                            ? isBn
+                              ? 'স্পেশালিস্ট পেমেন্ট প্রাপ্তি নিশ্চিত করেছেন'
+                              : 'Payment acknowledged by specialist'
+                            : isBn
+                              ? 'স্পেশালিস্টের পেমেন্ট নিশ্চিতকরণের অপেক্ষায়'
+                              : 'Awaiting specialist acknowledgement'}
                       </p>
                       {latestCompletedPayment.acknowledgedAt && (
                         <p className="text-[11px] opacity-80 mt-0.5">
+                          {latestCompletedPayment.metadata?.payoutAmount !== undefined
+                            ? `৳${Number(latestCompletedPayment.metadata.payoutAmount).toFixed(2)} payout • `
+                            : ''}
                           {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
                         </p>
                       )}
@@ -643,20 +555,6 @@ export const BookingDetailPage: React.FC = () => {
                   >
                     <Star className="w-4 h-4 fill-current text-slate-950" />
                     <span>{t('reviewModalTitle')}</span>
-                  </button>
-                )}
-
-                {!['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRescheduleDate(toBdDateTimeLocalInput(booking.scheduledAt));
-                      setRescheduleOpen(true);
-                    }}
-                    className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'সময় পরিবর্তন করুন' : 'Reschedule Booking'}</span>
                   </button>
                 )}
 
@@ -708,6 +606,8 @@ export const BookingDetailPage: React.FC = () => {
         canPay={booking.status === 'COMPLETED'}
         isOpen={invoiceModalOpen}
         defaultAmount={booking.electrician?.hourlyRate || 200}
+        electricianName={booking.electrician?.user?.name}
+        electricianPhone={booking.electrician?.user?.phone}
         onClose={() => setInvoiceModalOpen(false)}
         onSuccess={() => {
           setInvoiceModalOpen(false);
@@ -741,75 +641,6 @@ export const BookingDetailPage: React.FC = () => {
         problemDescription={booking.problemDescription}
         estimatedFee={booking.electrician?.hourlyRate || 450}
       />
-
-      {/* Reschedule Modal */}
-      {rescheduleOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!rescheduleDate) return;
-              setRescheduling(true);
-              setActionError(null);
-              try {
-                await bookingService.rescheduleBooking(
-                  booking.id,
-                  fromBdDateTimeLocalInput(rescheduleDate),
-                  rescheduleReason || undefined
-                );
-                setRescheduleOpen(false);
-                setRescheduleReason('');
-                fetchBooking();
-              } catch (err: any) {
-                setActionError(err.response?.data?.error?.message || 'Failed to reschedule booking.');
-              } finally {
-                setRescheduling(false);
-              }
-            }}
-            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
-          >
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {isBn ? 'অর্ডারের সময় পরিবর্তন করুন' : 'Reschedule Booking'}
-            </h3>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {isBn ? 'নতুন তারিখ ও সময়' : 'New Date & Time'}
-              </label>
-              <input
-                type="datetime-local"
-                required
-                value={rescheduleDate}
-                onChange={(e) => setRescheduleDate(e.target.value)}
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                {isBn ? 'কারণ (ঐচ্ছিক)' : 'Reason (optional)'}
-              </label>
-              <input
-                type="text"
-                value={rescheduleReason}
-                onChange={(e) => setRescheduleReason(e.target.value)}
-                placeholder={isBn ? 'যেমন: সময়ের পরিবর্তন প্রয়োজন' : 'e.g. Schedule conflict'}
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRescheduleOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300"
-              >
-                {isBn ? 'বাতিল' : 'Cancel'}
-              </button>
-              <button type="submit" disabled={rescheduling} className="btn-primary">
-                {rescheduling ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : (isBn ? 'নিশ্চিত করুন' : 'Confirm')}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Dispute Modal */}
       {disputeOpen && (

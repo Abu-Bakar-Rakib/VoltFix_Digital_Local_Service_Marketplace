@@ -90,7 +90,7 @@ export const toBdIsoString = (dateStr: string, timeStr = '10:00'): string => {
       if (ampm === 'AM' && hours === 12) hours = 0;
     }
 
-    const fallbackDate = getBdDateInputValue(1);
+    const fallbackDate = getBdDateInputValue(0);
     let [year, month, day] = fallbackDate.split('-').map(Number);
 
     if (dateStr.includes('-')) {
@@ -117,9 +117,9 @@ export const toBdIsoString = (dateStr: string, timeStr = '10:00'): string => {
       return parsed.toISOString();
     }
   } catch {
-    // fall through to BD tomorrow default
+    // fall through to BD today default
   }
-  return new Date(`${getBdDateInputValue(1)}T10:00:00${BD_OFFSET}`).toISOString();
+  return new Date(`${getBdDateInputValue(0)}T10:00:00${BD_OFFSET}`).toISOString();
 };
 
 /** Format an ISO timestamp as "YYYY-MM-DDTHH:mm" in Asia/Dhaka (GMT+6) for <input type="datetime-local">. */

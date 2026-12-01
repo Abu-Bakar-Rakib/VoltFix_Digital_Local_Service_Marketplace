@@ -102,6 +102,33 @@ class PaymentBusinessLogicTests(TestCase):
         notifs = Notification.objects.filter(entityId=str(self.booking.id))
         self.assertGreaterEqual(notifs.count(), 2)
 
+        # Verify automatic provider payout & acknowledgement
+        payment.refresh_from_db()
+        self.assertIsNotNone(payment.acknowledgedAt)
+        self.assertEqual(payment.acknowledgedBy, self.electrician_user)
+        self.assertTrue(payment.metadata['autoSettledToProvider'])
+        self.assertEqual(payment.metadata['payoutStatus'], 'SENT')
+        self.assertEqual(payment.metadata['payoutAmount'], 346.5)
+        self.assertEqual(payment.metadata['providerName'], 'Electrician Pro')
+        self.assertEqual(data['data']['receipt']['providerPayout']['payoutStatus'], 'SENT')
+
+    def test_duplicate_payment_rejected(self):
+        self.client.force_authenticate(user=self.customer)
+        first = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 350.0,
+            'method': 'BKASH',
+        }, format='json')
+        self.assertEqual(first.status_code, 201)
+
+        second = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 350.0,
+            'method': 'BKASH',
+        }, format='json')
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.json()['error']['code'], 'ALREADY_PAID')
+
     def test_card_payment_with_metadata(self):
         self.client.force_authenticate(user=self.customer)
         response = self.client.post('/api/payments/', {

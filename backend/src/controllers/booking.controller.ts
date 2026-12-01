@@ -121,25 +121,6 @@ export class BookingController {
       next(err);
     }
   }
-
-  async rescheduleBooking(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      if (!req.user) {
-        sendError(res, 'Unauthorized', 401);
-        return;
-      }
-      const { scheduledAt, reason } = req.body;
-      const rescheduled = await bookingService.rescheduleBooking(
-        req.params.id,
-        scheduledAt,
-        req.user.userId,
-        reason
-      );
-      sendSuccess(res, rescheduled, 'Booking rescheduled successfully.');
-    } catch (err) {
-      next(err);
-    }
-  }
 }
 
 export const bookingController = new BookingController();

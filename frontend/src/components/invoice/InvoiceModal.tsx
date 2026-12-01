@@ -29,6 +29,8 @@ interface InvoiceModalProps {
   onClose: () => void;
   onSuccess: () => void;
   defaultAmount?: number;
+  electricianName?: string;
+  electricianPhone?: string;
 }
 
 type PaymentCategory = 'MOBILE_BANKING' | 'CARD' | 'COD';
@@ -75,6 +77,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   onClose,
   onSuccess,
   defaultAmount = 200,
+  electricianName,
+  electricianPhone,
 }) => {
   const { t, language } = useLanguage();
   // Electrician Creation State
@@ -107,6 +111,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   if (!isOpen) return null;
 
   const totalPayable = invoice ? invoice.totalAmount : defaultAmount;
+  const providerDisplayName = electricianName || invoice?.electrician?.user?.name || 'Service Provider';
+  const providerDisplayPhone = electricianPhone || invoice?.electrician?.user?.phone;
+  const estimatedProviderPayout = Number(
+    (invoice
+      ? Math.max(0, invoice.totalAmount - (invoice.platformFee || 0))
+      : totalPayable * 0.9
+    ).toFixed(2)
+  );
 
   const handleAddItem = () => {
     setItems([...items, { description: '', cost: 0 }]);
@@ -383,10 +395,25 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               )}
 
+              {receiptData.metadata?.autoSettledToProvider && (
+                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                  <span>{language === 'bn' ? 'প্রোভাইডারকে পাঠানো হয়েছে:' : 'Sent to Provider:'}</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-right">
+                    {receiptData.metadata.providerName || providerDisplayName}
+                    {receiptData.metadata.providerPhone ? ` (${receiptData.metadata.providerPhone})` : ''} • ৳
+                    {Number(receiptData.metadata.payoutAmount ?? estimatedProviderPayout).toFixed(2)}
+                  </span>
+                </div>
+              )}
+
               <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                 <span>Status:</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/20">
-                  {receiptData.status === 'PAID' ? 'PAID & COMPLETED' : receiptData.status}
+                  {receiptData.metadata?.autoSettledToProvider
+                    ? 'PAID & AUTO-SENT'
+                    : receiptData.status === 'PAID'
+                      ? 'PAID & COMPLETED'
+                      : receiptData.status}
                 </span>
               </div>
 
@@ -463,16 +490,38 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           /* CUSTOMER PAYMENT FLOW: 3 CHOICES (MFS, CARD, COD) */
           <div className="mt-5 space-y-5">
             {/* Amount Banner */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-              <div>
-                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">{t('payableAmount')}</span>
-                <span className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                  ৳{totalPayable.toFixed(2)}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/[0.08] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">{t('payableAmount')}</span>
+                  <span className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                    ৳{totalPayable.toFixed(2)}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  VoltFix Guarantee
                 </span>
               </div>
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                VoltFix Guarantee
-              </span>
+
+              <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>
+                    {paymentCategory === 'COD'
+                      ? language === 'bn'
+                        ? `নগদ সরাসরি ${providerDisplayName}-কে দিন`
+                        : `Cash handed directly to ${providerDisplayName}`
+                      : language === 'bn'
+                        ? `পেমেন্টের পর স্বয়ংক্রিয়ভাবে ${providerDisplayName}-এর অ্যাকাউন্টে পাঠানো হবে`
+                        : `Auto-sent to ${providerDisplayName}${providerDisplayPhone ? ` (${providerDisplayPhone})` : ''}`}
+                  </span>
+                </span>
+                {paymentCategory !== 'COD' && (
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                    ৳{estimatedProviderPayout.toFixed(2)} {language === 'bn' ? 'প্রাপ্য' : 'payout'}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* 3 Main Payment Tabs */}

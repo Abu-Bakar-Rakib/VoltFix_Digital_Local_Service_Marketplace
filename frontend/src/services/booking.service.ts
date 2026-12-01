@@ -37,11 +37,6 @@ export const bookingService = {
     return res.data.data;
   },
 
-  async rescheduleBooking(id: string, scheduledAt: string, reason?: string): Promise<Booking> {
-    const res = await api.post<ApiResponse<Booking>>(`/bookings/${id}/reschedule`, { scheduledAt, reason });
-    return res.data.data;
-  },
-
   async submitQuote(bookingId: string, data: any): Promise<Quote> {
     const res = await api.post<ApiResponse<Quote>>(`/quotes/${bookingId}`, data);
     return res.data.data;

@@ -208,43 +208,6 @@ export class BookingService {
     return this.updateStatus(bookingId, 'CANCELLED', userId, userRole, cancellationNote);
   }
 
-  async rescheduleBooking(
-    bookingId: string,
-    newScheduledAt: string,
-    userId: string,
-    reason?: string
-  ) {
-    const booking = await bookingRepository.findById(bookingId);
-    if (!booking) {
-      const error: any = new Error('Booking not found');
-      error.statusCode = 404;
-      error.isOperational = true;
-      throw error;
-    }
-
-    const scheduledDate = new Date(newScheduledAt);
-
-    // Conflict check if electrician assigned
-    if (booking.electricianId) {
-      const conflict = await bookingRepository.findConflictingBooking(
-        booking.electricianId,
-        scheduledDate,
-        booking.estimatedDurationMin || 60,
-        booking.id
-      );
-      if (conflict) {
-        const error: any = new Error(
-          'Electrician is unavailable at the newly selected time. Please choose another time.'
-        );
-        error.statusCode = 409;
-        error.isOperational = true;
-        throw error;
-      }
-    }
-
-    return bookingRepository.rescheduleBooking(bookingId, scheduledDate, userId, reason);
-  }
-
   async getCustomerBookings(customerId: string) {
     return bookingRepository.findCustomerBookings(customerId);
   }

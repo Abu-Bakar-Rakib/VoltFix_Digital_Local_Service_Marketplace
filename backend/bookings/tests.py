@@ -91,3 +91,41 @@ class BookingBusinessLogicTests(TestCase):
         open_booking.refresh_from_db()
         self.assertEqual(open_booking.electrician, self.provider)
         self.assertEqual(open_booking.status, BookingStatus.ACCEPTED)
+
+    def test_provider_can_only_send_one_quote_per_open_request(self):
+        open_booking = Booking.objects.create(
+            customer=self.customer,
+            type=BookingType.OPEN_REQUEST,
+            problemDescription='Rewire kitchen circuit and MCB panel',
+            scheduledAt=timezone.now(),
+            addressStreet='House 10, Road 4',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+        )
+        self.client.force_authenticate(user=self.provider_user)
+
+        first = self.client.post(
+            f'/api/quotes/{open_booking.id}',
+            {'estimatedPrice': 650, 'note': 'First quote'},
+            format='json',
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.json()['data']['electricianId'], str(self.provider.id))
+
+        second = self.client.post(
+            f'/api/quotes/{open_booking.id}',
+            {'estimatedPrice': 700, 'note': 'Duplicate quote'},
+            format='json',
+        )
+        self.assertEqual(second.status_code, 409)
+        self.assertEqual(second.json()['error']['code'], 'QUOTE_ALREADY_SENT')
+        self.assertEqual(Quote.objects.filter(booking=open_booking, electrician=self.provider).count(), 1)
+
+        open_list = self.client.get('/api/bookings/open-requests')
+        self.assertEqual(open_list.status_code, 200)
+        items = open_list.json()['data']
+        self.assertEqual(len(items), 1)
+        self.assertEqual(len(items[0]['quotes']), 1)
+        self.assertEqual(items[0]['quotes'][0]['electricianId'], str(self.provider.id))

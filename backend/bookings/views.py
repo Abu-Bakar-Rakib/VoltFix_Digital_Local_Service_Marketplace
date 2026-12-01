@@ -123,8 +123,8 @@ def open_requests_list(request):
         type=BookingType.OPEN_REQUEST,
         status=BookingStatus.PENDING,
         scheduledAt__gte=start_of_today,
-    )
-    return api_success(data=BookingSerializer(qs.select_related('customer'), many=True, context={'request': request}).data)
+    ).select_related('customer').prefetch_related('quotes__electrician__user')
+    return api_success(data=BookingSerializer(qs, many=True, context={'request': request}).data)
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -213,48 +213,24 @@ def cancel_booking(request, id):
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking cancelled.')
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-@transaction.atomic
-def reschedule_booking(request, id):
-    booking = Booking.objects.select_for_update().filter(id=id).first()
-    if not booking:
-        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
-
-    profile = getattr(request.user, 'electricianProfile', None)
-    is_electrician = profile and booking.electrician_id == profile.id
-    is_customer = booking.customer_id == request.user.id
-    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
-    if not (is_customer or is_electrician or is_admin):
-        return api_error('You do not have permission to reschedule this booking', code='FORBIDDEN', status_code=403)
-
-    new_time = _parse_scheduled_at(request.data.get('scheduledAt'))
-    if not new_time:
-        return api_error('Valid scheduledAt datetime is required', code='INVALID_INPUT', status_code=400)
-    booking.scheduledAt = new_time
-    booking.save()
-
-    BookingStatusHistory.objects.create(
-        booking=booking,
-        fromStatus=booking.status,
-        toStatus=booking.status,
-        changedBy=request.user,
-        reason=f"Rescheduled to {timezone.localtime(new_time).strftime('%d %b %Y, %I:%M %p')}"
-    )
-
-    return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking rescheduled.')
-
 # Quote Views
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def submit_quote(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
         return api_error('Only electricians can submit quotes', code='FORBIDDEN', status_code=403)
 
-    booking = Booking.objects.filter(id=bookingId).first()
+    booking = Booking.objects.select_for_update().filter(id=bookingId).first()
     if not booking:
         return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    if booking.type != BookingType.OPEN_REQUEST or booking.status != BookingStatus.PENDING:
+        return api_error('This request is no longer accepting quotes.', code='BOOKING_CLOSED', status_code=400)
+
+    if Quote.objects.filter(booking=booking, electrician=profile).exists():
+        return api_error('Quote already sent for this request.', code='QUOTE_ALREADY_SENT', status_code=409)
 
     data = request.data
     quote = Quote.objects.create(
@@ -267,7 +243,7 @@ def submit_quote(request, bookingId):
         note=data.get('note', ''),
         status=QuoteStatus.PENDING
     )
-    return api_success(data=QuoteSerializer(quote).data, message='Quote submitted.', status_code=201)
+    return api_success(data=QuoteSerializer(quote, context={'request': request}).data, message='Quote submitted.', status_code=201)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

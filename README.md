@@ -170,7 +170,7 @@ flowchart LR
 ### 1. Customer Panel (`/dashboard`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
 - **Service Discovery, Manual Location & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** (with an inline **Set Location** map picker) for competitive quotes. Every map panel also includes a **Set Location** (`MapPin`) selector (area presets, click/drag pin, and Lat/Lng entry) as a fallback whenever device GPS is unavailable.
 - **Compact Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, and **Weekly Hours** (`Today` highlight in `Asia/Dhaka` time).
-- **Live Order Tracking & Completion-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance, **Reschedule** `PENDING`/`ACCEPTED` bookings, and receive dispatch alerts. Customer **Pay** buttons remain disabled (`not clickable`) until the service provider marks the job `COMPLETED`; once completed, unpaid bookings stay visible in **Present Tasks** until settled via bKash, Nagad, Rocket, Card, or Cash on Delivery (`COD`).
+- **Live Order Tracking & Completion-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), view live GPS arrival distance, cancel `PENDING`/`ACCEPTED` bookings if needed, and receive dispatch alerts. Customer **Pay** buttons remain disabled (`not clickable`) until the service provider marks the job `COMPLETED`; once completed, unpaid bookings stay visible in **Present Tasks** until settled via bKash, Nagad, Rocket, Card, or Cash on Delivery (`COD`).
 - **Inline Previous Activity & Read-Only Chat History:** Switch to the inline **Previous Activity** tab inside `/dashboard` (or visit `/previous-activity`) to browse settled completed and cancelled orders and open **Chat History** in read-only mode.
 - **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), configure notifications and account access in one unified card, and switch between English/বাংলা and Light/Dark themes.
 
@@ -181,7 +181,7 @@ flowchart LR
 - **Focused Provider Workspace & Collapsible Overview Stats:** Toggle **Overview Stats** in the top bar (Total Earnings, Customer Rating, Assigned Jobs, Hourly Rate) and work cleanly across **Assigned Jobs**, **Open Bids Board**, and **Job Map**.
 - **Current-Day Interactive Job Map:** Displays **today's** (`Asia/Dhaka`) active assigned jobs and open bid requests in 3 split cards/panels, with stable zoom controls and a manual **Set Location** (`MapPin`) icon + draggable provider marker.
 - **Unified Account Settings (`/settings#rates`):** Hourly rate, service radius, bio, **Service Catalog** (`FIXED`, `HOURLY`, `INSPECTION`), **Weekly Working Days & Hours** (presets + individual `Sun`–`Sat` toggles), and **Time-Off** scheduling are all managed together under **Account Settings**.
-- **Job Management & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), **Reschedule** or **Cancel** bookings when needed (before `IN_PROGRESS`/`COMPLETED`), generate itemized invoices, file disputes if needed, and acknowledge customer payments.
+- **Job Management & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), **Cancel** bookings when needed (before `IN_PROGRESS`/`COMPLETED`), generate itemized invoices, file disputes if needed, and acknowledge customer payments.
 
 ### 3. Admin Panel (`/admin` & Django Admin `/admin/`)
 - **Vertical Left Modules Sidebar:**
@@ -364,7 +364,7 @@ erDiagram
 - **Manual Location Selector (`Set Location`):** Every customer and provider map panel includes a `MapPin` selector (Dhaka neighborhood quick-presets, map click/drag pinning, and Lat/Lng coordinates) that auto-opens whenever device GPS is blocked or unavailable.
 
 ### 6. Unified Bangladesh Standard Time (`Asia/Dhaka`, GMT+6)
-- **End-to-End BD Formatting:** All customer, provider, and admin timestamps, booking/reschedule date pickers, chat timestamps, notifications, weekly schedule `Today` checks, and PDF receipts format and parse strictly in `Asia/Dhaka` (`GMT+6`, e.g. `30 Nov 2026, 05:30 PM`).
+- **End-to-End BD Formatting:** All customer, provider, and admin timestamps, booking date pickers, chat timestamps, notifications, weekly schedule `Today` checks, and PDF receipts format and parse strictly in `Asia/Dhaka` (`GMT+6`, e.g. `30 Nov 2026, 05:30 PM`).
 
 ### 7. Bilingual Localization (English & বাংলা)
 - **Native Internationalization:** Instant language switching between **English (EN)** and **বাংলা (BN)** across the platform without page reload.
@@ -433,7 +433,6 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 | `GET` | `/api/bookings/:id` | Get booking detail with privacy masking if not accepted | Authenticated |
 | `PATCH` | `/api/bookings/:id/status` | Advance status (`ACCEPTED`, `ON_THE_WAY`, `COMPLETED`, etc.) | Pro / Customer |
 | `POST` | `/api/bookings/:id/cancel` | Cancel booking according to cancellation policy | Authenticated |
-| `POST` | `/api/bookings/:id/reschedule` | Reschedule booking to a new conflict-free time slot | Authenticated |
 
 ### Invoices & Payments (`/api/invoices`, `/api/payments`)
 | Method | Endpoint | Description | Auth Required |

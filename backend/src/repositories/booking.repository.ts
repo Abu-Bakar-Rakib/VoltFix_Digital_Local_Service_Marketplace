@@ -421,16 +421,6 @@ export class BookingRepository {
         return { ...b, customer, category, quotes };
       });
   }
-
-  async rescheduleBooking(bookingId: string, newScheduledAt: Date, userId: string, reason?: string) {
-    return this.updateStatusWithHistory(
-      bookingId,
-      'PENDING',
-      userId,
-      reason ? `Rescheduled to ${newScheduledAt.toISOString()}: ${reason}` : `Rescheduled to ${newScheduledAt.toISOString()}`,
-      { scheduledAt: newScheduledAt }
-    );
-  }
 }
 
 export const bookingRepository = new BookingRepository();

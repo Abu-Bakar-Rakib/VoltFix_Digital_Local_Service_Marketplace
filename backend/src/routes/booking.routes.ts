@@ -7,7 +7,6 @@ import {
   createOpenRequestSchema,
   updateBookingStatusSchema,
   cancelBookingSchema,
-  rescheduleBookingSchema,
 } from '../validations/booking.validation';
 
 const router = Router();
@@ -64,16 +63,6 @@ router.post(
   validateRequest(cancelBookingSchema),
   (req, res, next) => {
     bookingController.cancelBooking(req, res, next);
-  }
-);
-
-// Reschedule
-router.post(
-  '/:id/reschedule',
-  authenticate,
-  validateRequest(rescheduleBookingSchema),
-  (req, res, next) => {
-    bookingController.rescheduleBooking(req, res, next);
   }
 );
 

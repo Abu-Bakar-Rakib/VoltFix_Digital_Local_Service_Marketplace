@@ -52,7 +52,7 @@ export const CustomerDashboard: React.FC = () => {
   const [openLat, setOpenLat] = useState<number>(23.7925);
   const [openLng, setOpenLng] = useState<number>(90.4078);
   const [showOpenMapPicker, setShowOpenMapPicker] = useState(false);
-  const [openDate, setOpenDate] = useState(() => getBdDateInputValue(2));
+  const [openDate, setOpenDate] = useState('');
   const [isEmergency, setIsEmergency] = useState(false);
   const [submittingOpen, setSubmittingOpen] = useState(false);
   const [openSuccess, setOpenSuccess] = useState(false);
@@ -114,7 +114,7 @@ export const CustomerDashboard: React.FC = () => {
 
   const handlePostOpenRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!openProblem || openProblem.length < 10) return;
+    if (!openProblem || openProblem.length < 10 || !openDate) return;
 
     setSubmittingOpen(true);
     try {
@@ -132,6 +132,7 @@ export const CustomerDashboard: React.FC = () => {
 
       setOpenSuccess(true);
       setOpenProblem('');
+      setOpenDate('');
       fetchBookings();
       setTimeout(() => {
         setOpenSuccess(false);
@@ -786,9 +787,6 @@ export const CustomerDashboard: React.FC = () => {
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                     Request a Service
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
-                    Describe your repair or maintenance needs. Local specialists will review details and send quotes.
-                  </p>
                 </div>
 
                 {openSuccess && (
@@ -823,7 +821,7 @@ export const CustomerDashboard: React.FC = () => {
                         required
                         value={openStreet}
                         onChange={(e) => setOpenStreet(e.target.value)}
-                        className="input-base"
+                        className="input-base w-full"
                       />
                     </div>
                     <div>
@@ -835,7 +833,7 @@ export const CustomerDashboard: React.FC = () => {
                         required
                         value={openCity}
                         onChange={(e) => setOpenCity(e.target.value)}
-                        className="input-base"
+                        className="input-base w-full"
                       />
                     </div>
                   </div>
@@ -850,19 +848,24 @@ export const CustomerDashboard: React.FC = () => {
                         required
                         value={openPhone}
                         onChange={(e) => setOpenPhone(e.target.value)}
-                        className="input-base"
+                        className="input-base w-full"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      <label
+                        htmlFor="open-preferred-date"
+                        className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                      >
                         Preferred Service Date
                       </label>
                       <input
+                        id="open-preferred-date"
                         type="date"
                         required
+                        min={getBdDateInputValue(0)}
                         value={openDate}
                         onChange={(e) => setOpenDate(e.target.value)}
-                        className="input-base"
+                        className="input-base w-full"
                       />
                     </div>
                   </div>
@@ -1163,6 +1166,8 @@ export const CustomerDashboard: React.FC = () => {
           canPay={payModalBooking.status === 'COMPLETED'}
           isOpen={true}
           defaultAmount={payModalBooking.electrician?.hourlyRate || 200}
+          electricianName={payModalBooking.electrician?.user?.name}
+          electricianPhone={payModalBooking.electrician?.user?.phone}
           onClose={() => setPayModalBooking(null)}
           onSuccess={() => {
             setPayModalBooking(null);

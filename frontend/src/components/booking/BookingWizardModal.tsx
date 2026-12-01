@@ -70,7 +70,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { t } = useLanguage();
 
-  const defaultDateStr = getBdDateInputValue(1);
+  const defaultDateStr = getBdDateInputValue(0);
 
   const {
     register,

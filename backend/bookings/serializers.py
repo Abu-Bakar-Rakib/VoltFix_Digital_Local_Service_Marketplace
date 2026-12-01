@@ -17,16 +17,17 @@ class BookingStatusHistorySerializer(serializers.ModelSerializer):
 
 class QuoteSerializer(serializers.ModelSerializer):
     electrician = ElectricianProfileSerializer(read_only=True)
-    electricianId = serializers.UUIDField(source='electrician_id', write_only=True, required=False)
+    electricianId = serializers.UUIDField(source='electrician_id', read_only=True)
+    bookingId = serializers.UUIDField(source='booking_id', read_only=True)
 
     class Meta:
         model = Quote
         fields = [
-            'id', 'booking_id', 'electricianId', 'electrician', 'estimatedPrice',
+            'id', 'bookingId', 'electricianId', 'electrician', 'estimatedPrice',
             'laborCost', 'partsCost', 'estimatedDurationMin', 'note', 'status',
             'createdAt', 'updatedAt'
         ]
-        read_only_fields = ['id', 'booking_id', 'createdAt', 'updatedAt']
+        read_only_fields = ['id', 'bookingId', 'electricianId', 'createdAt', 'updatedAt']
 
 class BookingSerializer(serializers.ModelSerializer):
     customer = UserSerializer(read_only=True)

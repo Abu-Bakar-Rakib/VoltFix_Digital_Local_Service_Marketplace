@@ -126,6 +126,13 @@ def process_payment(request):
             status_code=400,
         )
 
+    if Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED).exists():
+        return api_error(
+            'Payment has already been completed for this booking.',
+            code='ALREADY_PAID',
+            status_code=400,
+        )
+
     # Ensure electrician is linked if open request quote was accepted
     if not booking.electrician and hasattr(booking, 'quotes'):
         accepted_quote = booking.quotes.filter(status='ACCEPTED').first()
@@ -133,40 +140,45 @@ def process_payment(request):
             booking.electrician = accepted_quote.electrician
             booking.save(update_fields=['electrician'])
 
+    electrician = booking.electrician
+    provider_user = electrician.user if electrician and hasattr(electrician, 'user') else None
     invoice = getattr(booking, 'invoice', None)
-    
-    # Auto-generate invoice if missing (e.g. direct customer payment or instant COD)
+    now = timezone.now()
+
+    # Auto-generate invoice if missing (e.g. direct customer payment or instant settlement)
     if not invoice:
-        electrician = booking.electrician
-        base_labor = float(data.get('amount') or (electrician.hourlyRate if electrician else 200.0))
-        platform_fee = round(base_labor * 0.10, 2)
-        total_calc = round(base_labor + platform_fee, 2)
+        settled_amount = float(data.get('amount') or (electrician.hourlyRate if electrician else 200.0))
+        platform_fee = round(settled_amount * 0.10, 2)
+        net_payout = round(settled_amount - platform_fee, 2)
         invoice = Invoice.objects.create(
             booking=booking,
             electrician=electrician,
             customer=booking.customer,
-            laborCost=base_labor,
+            laborCost=net_payout,
             partsCost=0.0,
             tax=0.0,
             platformFee=platform_fee,
-            totalAmount=total_calc,
+            totalAmount=round(settled_amount, 2),
             items=[{
                 'description': f"On-site service diagnostic & labor ({booking.problemDescription[:45]}...)",
-                'cost': base_labor
+                'cost': net_payout
             }],
             notes="Auto-generated invoice during payment settlement.",
             status=InvoiceStatus.PAID,
-            approvedAt=timezone.now()
+            approvedAt=now
         )
     else:
-        if not invoice.electrician and booking.electrician:
-            invoice.electrician = booking.electrician
+        if not invoice.electrician and electrician:
+            invoice.electrician = electrician
         invoice.status = InvoiceStatus.PAID
-        invoice.approvedAt = timezone.now()
+        invoice.approvedAt = now
         invoice.save()
 
     amount = float(data.get('amount', invoice.totalAmount))
+    platform_fee = round(float(invoice.platformFee or (amount * 0.10)), 2)
+    net_payout = round(max(0.0, amount - platform_fee), 2)
     raw_method = str(data.get('method', 'COD')).upper().strip()
+    auto_disbursed = raw_method not in ('COD', 'CASH') and provider_user is not None
 
     # Friendly method names for receipts and notifications
     method_labels = {
@@ -198,8 +210,15 @@ def process_payment(request):
         'cardLast4': data.get('cardLast4'),
         'cardHolder': data.get('cardHolder'),
         'notes': data.get('notes'),
-        'settledAt': timezone.now().isoformat(),
+        'settledAt': now.isoformat(),
         'methodDisplay': method_display,
+        'autoSettledToProvider': auto_disbursed,
+        'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
+        'payoutAmount': net_payout,
+        'platformFee': platform_fee,
+        'providerName': provider_user.name if provider_user else None,
+        'providerPhone': provider_user.phone if provider_user else None,
+        'payoutDisbursedAt': now.isoformat() if auto_disbursed else None,
     }
 
     payment = Payment.objects.create(
@@ -211,7 +230,9 @@ def process_payment(request):
         method=raw_method,
         status=PaymentStatus.COMPLETED,
         transactionId=txn_id,
-        metadata=metadata
+        metadata=metadata,
+        acknowledgedAt=now if auto_disbursed else None,
+        acknowledgedBy=provider_user if auto_disbursed else None,
     )
 
     # Advance booking status to COMPLETED if not already COMPLETED or CANCELLED
@@ -227,23 +248,39 @@ def process_payment(request):
             changedBy=request.user,
             reason=f'Service completed & paid ৳{amount:.2f} via {method_display}'
         )
+    elif auto_disbursed and provider_user:
+        BookingStatusHistory.objects.create(
+            booking=booking,
+            fromStatus=booking.status,
+            toStatus=booking.status,
+            changedBy=request.user,
+            reason=f'৳{net_payout:.2f} automatically sent to {provider_user.name} via {method_display} (TrxID: {txn_id})'
+        )
 
     # In-app notifications
     try:
         Notification.objects.create(
             user=booking.customer,
             title='Payment Confirmed',
-            message=f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}). TrxID: {txn_id}.',
+            message=(
+                f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}) and automatically sent to {provider_user.name}. TrxID: {txn_id}.'
+                if auto_disbursed and provider_user
+                else f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}). TrxID: {txn_id}.'
+            ),
             type='PAYMENT',
             entityId=str(booking.id),
             entityType='BOOKING'
         )
 
-        if booking.electrician and booking.electrician.user:
+        if provider_user:
             Notification.objects.create(
-                user=booking.electrician.user,
-                title='Job Payment Received',
-                message=f'Payment of ৳{amount:.2f} received for job #{booking.bookingNumber} via {method_display}. TrxID: {txn_id}.',
+                user=provider_user,
+                title='Automatic Payout Sent' if auto_disbursed else 'Job Payment Received',
+                message=(
+                    f'৳{net_payout:.2f} (from ৳{amount:.2f} paid via {method_display}) has been automatically sent to your account ({provider_user.phone or "VoltFix Wallet"}) for job #{booking.bookingNumber}. TrxID: {txn_id}.'
+                    if auto_disbursed
+                    else f'Payment of ৳{amount:.2f} received for job #{booking.bookingNumber} via {method_display}. TrxID: {txn_id}.'
+                ),
                 type='PAYMENT',
                 entityId=str(booking.id),
                 entityType='BOOKING'
@@ -263,8 +300,16 @@ def process_payment(request):
                 'method': raw_method,
                 'methodDisplay': method_display,
                 'status': 'PAID',
-                'paidAt': timezone.now().isoformat(),
-                'metadata': metadata
+                'paidAt': now.isoformat(),
+                'metadata': metadata,
+                'providerPayout': {
+                    'autoSettled': auto_disbursed,
+                    'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
+                    'payoutAmount': net_payout,
+                    'platformFee': platform_fee,
+                    'providerName': provider_user.name if provider_user else None,
+                    'providerPhone': provider_user.phone if provider_user else None,
+                },
             }
         },
         message=f'Payment of ৳{amount:.2f} processed successfully via {method_display}.',

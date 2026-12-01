@@ -55,16 +55,6 @@ export const cancelBookingSchema = z.object({
   }),
 });
 
-export const rescheduleBookingSchema = z.object({
-  params: z.object({
-    id: z.string().min(1),
-  }),
-  body: z.object({
-    scheduledAt: z.string().datetime('Valid new date/time is required'),
-    reason: z.string().optional(),
-  }),
-});
-
 export const submitQuoteSchema = z.object({
   params: z.object({
     bookingId: z.string().min(1),
