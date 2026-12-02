@@ -13,9 +13,14 @@ import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
+import {
+  formatAutoDiscardCountdown,
+  getPendingAutoDiscardRemainingMs,
+} from '../utils/bookingUtils';
 import { getBookingDistanceKm } from '../utils/distance';
 import {
   Calendar,
+  Clock,
   MapPin,
   Phone,
   FileText,
@@ -200,25 +205,38 @@ export const BookingDetailPage: React.FC = () => {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-5 sm:py-8 px-3 sm:px-6 lg:px-10 transition-colors">
       <div className="w-full space-y-4 sm:space-y-6">
         {/* Navigation Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-          <Link
-            to="/"
-            className="flex items-center gap-1 hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-semibold"
-          >
-            <Home className="w-3.5 h-3.5" />
-            <span>{t('navHome')}</span>
-          </Link>
-          <ChevronRight className="w-3 h-3 text-slate-400" />
-          <Link
-            to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
-            className="hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-medium"
-          >
-            {t('navDashboard')}
-          </Link>
-          <ChevronRight className="w-3 h-3 text-slate-400" />
-          <span className="text-slate-900 dark:text-white font-semibold">
-            #{booking.bookingNumber}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <Link
+              to="/"
+              className="flex items-center gap-1 hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-semibold"
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>{t('navHome')}</span>
+            </Link>
+            <ChevronRight className="w-3 h-3 text-slate-400" />
+            <Link
+              to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
+              className="hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-medium"
+            >
+              {t('navDashboard')}
+            </Link>
+            <ChevronRight className="w-3 h-3 text-slate-400" />
+            <span className="text-slate-900 dark:text-white font-semibold">
+              #{booking.bookingNumber}
+            </span>
+          </div>
+
+          {(() => {
+            const remMs = getPendingAutoDiscardRemainingMs(booking);
+            if (remMs === null) return null;
+            return (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                {formatAutoDiscardCountdown(remMs, isBn)}
+              </span>
+            );
+          })()}
         </div>
 
         {actionError && (

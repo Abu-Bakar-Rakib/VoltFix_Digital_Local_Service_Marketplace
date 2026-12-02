@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { ElectricianProfile } from '../../types';
-import { Star, ShieldCheck, Maximize2, Minimize2, Navigation, Check, MapPin, X } from 'lucide-react';
+import { Star, ShieldCheck, Navigation, Check, MapPin, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
@@ -60,15 +60,15 @@ interface ElectricianMapProps {
   onSetLocationFixed?: (fixed: boolean) => void;
 }
 
-// Map resizer to trigger invalidateSize when viewport or fullscreen changes
-const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
+// Map resizer to trigger invalidateSize when viewport changes
+const MapResizer: React.FC = () => {
   const map = useMap();
   useEffect(() => {
     const timer = setTimeout(() => {
       map.invalidateSize();
     }, 150);
     return () => clearTimeout(timer);
-  }, [map, isFullscreen]);
+  }, [map]);
   return null;
 };
 
@@ -115,7 +115,6 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
   const mapInstanceRef = useRef<L.Map | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [localFixed, setLocalFixed] = useState(false);
   const [locationToast, setLocationToast] = useState<string | null>(null);
@@ -128,17 +127,6 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
     localStorage.removeItem('voltfix_google_maps_key');
     localStorage.setItem('voltfix_map_provider', 'leaflet');
   }, []);
-
-  // Listen for Escape key to exit fullscreen
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen) {
-        setIsFullscreen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFullscreen]);
 
   const handleConfirmCenterPin = () => {
     const mapCenter = mapInstanceRef.current?.getCenter();
@@ -194,11 +182,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
 
   return (
     <div
-      className={
-        isFullscreen
-          ? 'fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 flex flex-col'
-          : `w-full h-full min-h-[300px] lg:min-h-[600px] rounded-3xl overflow-hidden border border-slate-300 dark:border-slate-700/80 shadow-lg dark:shadow-2xl relative isolate flex flex-col ${className}`
-      }
+      className={`w-full h-full min-h-[300px] lg:min-h-[600px] rounded-3xl overflow-hidden border border-slate-300 dark:border-slate-700/80 shadow-lg dark:shadow-2xl relative isolate flex flex-col ${className}`}
     >
       {/* Location Toast Message */}
       {locationToast && (
@@ -249,8 +233,8 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
             onClick={handleUseDeviceLocation}
             disabled={isLocating}
             className={`px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-md group cursor-pointer ${isFixed
-                ? 'bg-emerald-500 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/40'
-                : 'bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:text-volt-600 dark:hover:text-volt-400 hover:border-volt-500 hover:bg-slate-50 dark:hover:bg-slate-800'
+              ? 'bg-emerald-500 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/40'
+              : 'bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:text-volt-600 dark:hover:text-volt-400 hover:border-volt-500 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             title="Set and fix location to your device GPS"
           >
@@ -263,25 +247,6 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
                   : t('useDeviceLocation')}
             </span>
             {isFixed && <Check className="w-3.5 h-3.5 text-white" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 pointer-events-auto shadow-md group cursor-pointer"
-            title={isFullscreen ? `${t('exitFullscreen')} (Esc)` : t('fullscreenMap')}
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
-                <span className="hidden sm:inline font-semibold">{t('exitFullscreen')}</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400 group-hover:scale-110 transition-transform" />
-                <span className="hidden sm:inline font-semibold">{t('fullscreenMap')}</span>
-              </>
-            )}
           </button>
         </div>
       </div>
@@ -310,7 +275,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         className="w-full flex-1 z-10"
       >
         <ZoomControl position="bottomright" />
-        <MapResizer isFullscreen={isFullscreen} />
+        <MapResizer />
         <MapInstanceCapture mapRef={mapInstanceRef} />
         <MapController center={center} />
         <MapClickHandler

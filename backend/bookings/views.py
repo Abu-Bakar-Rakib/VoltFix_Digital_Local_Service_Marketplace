@@ -1,3 +1,4 @@
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -7,6 +8,63 @@ from voltfix.response import api_success, api_error
 from .models import Booking, BookingStatus, BookingType, BookingPhoto, BookingStatusHistory, Quote, QuoteStatus
 from .serializers import BookingSerializer, QuoteSerializer
 from electricians.models import ElectricianProfile, Service
+
+
+PENDING_DIRECT_BOOKING_TIMEOUT_HOURS = 1
+AUTO_DISCARD_REASON = 'Automatically discarded: provider did not accept or reject within 1 hour.'
+
+
+def expire_stale_pending_bookings(booking_ids=None):
+    """Auto-discard DIRECT bookings left PENDING beyond 1 hour without provider accept/reject."""
+    cutoff = timezone.now() - timedelta(hours=PENDING_DIRECT_BOOKING_TIMEOUT_HOURS)
+    with transaction.atomic():
+        qs = Booking.objects.select_for_update().filter(
+            type=BookingType.DIRECT,
+            status=BookingStatus.PENDING,
+            createdAt__lte=cutoff,
+        ).select_related('customer', 'electrician__user')
+        if booking_ids is not None:
+            qs = qs.filter(id__in=booking_ids)
+
+        expired = list(qs)
+        if not expired:
+            return 0
+
+        from accounts.models import Notification
+
+        for b in expired:
+            b.status = BookingStatus.CANCELLED
+            b.cancellationReason = AUTO_DISCARD_REASON
+            b.cancelledBy = None
+            b.save(update_fields=['status', 'cancellationReason', 'cancelledBy', 'updatedAt'])
+
+            BookingStatusHistory.objects.create(
+                booking=b,
+                fromStatus=BookingStatus.PENDING,
+                toStatus=BookingStatus.CANCELLED,
+                changedBy=b.customer,
+                reason=AUTO_DISCARD_REASON,
+                metadata={'autoDiscarded': True, 'timeoutHours': PENDING_DIRECT_BOOKING_TIMEOUT_HOURS},
+            )
+
+            Notification.objects.create(
+                user=b.customer,
+                title=f'Booking #{b.bookingNumber} Auto-Discarded',
+                message='The specialist did not respond within 1 hour, so your booking request was automatically discarded.',
+                type='BOOKING_STATUS',
+                entityId=str(b.id),
+                entityType='BOOKING',
+            )
+            if b.electrician and b.electrician.user_id and b.electrician.user_id != b.customer_id:
+                Notification.objects.create(
+                    user=b.electrician.user,
+                    title=f'Booking #{b.bookingNumber} Expired',
+                    message='Booking request expired after 1 hour without acceptance or rejection and was discarded.',
+                    type='BOOKING_STATUS',
+                    entityId=str(b.id),
+                    entityType='BOOKING',
+                )
+        return len(expired)
 
 
 def _parse_scheduled_at(raw_value):
@@ -103,6 +161,7 @@ def create_open_request(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def my_bookings_list(request):
+    expire_stale_pending_bookings()
     user = request.user
     if user.role == 'ELECTRICIAN':
         profile = getattr(user, 'electricianProfile', None)
@@ -129,6 +188,7 @@ def open_requests_list(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def booking_detail_view(request, id):
+    expire_stale_pending_bookings([id])
     booking = Booking.objects.filter(id=id).select_related('customer', 'electrician__user', 'service').prefetch_related('photos', 'quotes__electrician__user', 'statusHistory').first()
     if not booking:
         return api_error('Booking not found', code='NOT_FOUND', status_code=404)
@@ -139,6 +199,7 @@ def booking_detail_view(request, id):
 @permission_classes([IsAuthenticated])
 @transaction.atomic
 def update_booking_status(request, id):
+    expire_stale_pending_bookings([id])
     booking = Booking.objects.select_for_update().filter(id=id).first()
     if not booking:
         return api_error('Booking not found', code='NOT_FOUND', status_code=404)
@@ -149,6 +210,16 @@ def update_booking_status(request, id):
     is_admin = getattr(request.user, 'role', '') == 'ADMIN'
     if not (is_electrician or is_customer or is_admin):
         return api_error('You do not have permission to update this booking', code='FORBIDDEN', status_code=403)
+
+    if booking.status == BookingStatus.CANCELLED:
+        is_expired = booking.cancellationReason == AUTO_DISCARD_REASON
+        return api_error(
+            'This booking request expired after 1 hour without a response and was automatically discarded.'
+            if is_expired
+            else 'This booking has already been cancelled.',
+            code='BOOKING_EXPIRED' if is_expired else 'BOOKING_CANCELLED',
+            status_code=400,
+        )
 
     to_status = request.data.get('status')
     reason = request.data.get('reason', '')
@@ -193,6 +264,7 @@ def update_booking_status(request, id):
 @permission_classes([IsAuthenticated])
 @transaction.atomic
 def cancel_booking(request, id):
+    expire_stale_pending_bookings([id])
     booking = Booking.objects.select_for_update().filter(id=id).first()
     if not booking:
         return api_error('Booking not found', code='NOT_FOUND', status_code=404)
@@ -203,6 +275,13 @@ def cancel_booking(request, id):
     is_admin = getattr(request.user, 'role', '') == 'ADMIN'
     if not (is_electrician or is_customer or is_admin):
         return api_error('You do not have permission to cancel this booking', code='FORBIDDEN', status_code=403)
+
+    if booking.status == BookingStatus.CANCELLED:
+        return api_error(
+            'This booking has already been cancelled or discarded.',
+            code='ALREADY_CANCELLED',
+            status_code=400,
+        )
 
     if booking.status in (BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED) and not is_admin:
         return api_error(

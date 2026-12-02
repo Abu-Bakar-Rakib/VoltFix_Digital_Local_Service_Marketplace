@@ -12,6 +12,11 @@ import { LocationPickerMap } from '../components/maps/LocationPickerMap';
 import { useChat } from '../contexts/ChatContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { formatBdDateTime, getBdDateInputValue, toBdIsoString } from '../utils/dateTime';
+import {
+  formatAutoDiscardCountdown,
+  getPendingAutoDiscardRemainingMs,
+  isAutoDiscardedBooking,
+} from '../utils/bookingUtils';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 import {
   Calendar,
@@ -375,6 +380,16 @@ export const CustomerDashboard: React.FC = () => {
                           updatedAt={activeJob.updatedAt}
                           isBn={isBn}
                         />
+                        {(() => {
+                          const remMs = getPendingAutoDiscardRemainingMs(activeJob);
+                          if (remMs === null) return null;
+                          return (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {formatAutoDiscardCountdown(remMs, isBn)}
+                            </span>
+                          );
+                        })()}
                         {activeJob.isEmergency && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                             {t('emergencyTag').toUpperCase()}
@@ -1242,13 +1257,17 @@ export const CustomerDashboard: React.FC = () => {
                                       ? isBn
                                         ? 'সম্পন্ন'
                                         : 'Completed'
-                                      : b.cancelledBy_id && b.cancelledBy_id !== b.customerId
+                                      : isAutoDiscardedBooking(b)
                                         ? isBn
-                                          ? 'প্রোভাইডার প্রত্যাখ্যান'
-                                          : 'Rejected by Provider'
-                                        : isBn
-                                          ? 'বাতিল'
-                                          : 'Cancelled'}
+                                          ? 'স্বয়ংক্রিয় বাতিল (১ ঘণ্টা)'
+                                          : 'Auto-Discarded (1h timeout)'
+                                        : b.cancelledBy_id && b.cancelledBy_id !== b.customerId
+                                          ? isBn
+                                            ? 'প্রোভাইডার প্রত্যাখ্যান'
+                                            : 'Rejected by Provider'
+                                          : isBn
+                                            ? 'বাতিল'
+                                            : 'Cancelled'}
                                   </span>
 
                                   <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">

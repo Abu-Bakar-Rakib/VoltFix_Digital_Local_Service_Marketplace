@@ -319,7 +319,11 @@ def admin_analytics_view(request):
     if request.user.role != User.Role.ADMIN:
         return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
 
-    from django.db.models import Sum, Q
+    from datetime import timedelta, timezone as dt_timezone
+    from collections import defaultdict
+    from django.db.models import Q
+    from django.utils import timezone as dj_timezone
+
     verified_users_qs = User.objects.filter(
         ~Q(role=User.Role.ELECTRICIAN) | Q(electricianProfile__verificationStatus='APPROVED')
     )
@@ -329,27 +333,263 @@ def admin_analytics_view(request):
 
     from electricians.models import ElectricianProfile
     from bookings.models import Booking
+    from bookings.views import expire_stale_pending_bookings
     from invoices.models import Invoice, Payment
+    from reviews.models import Dispute
+
+    expire_stale_pending_bookings()
 
     pending_verifications = ElectricianProfile.objects.filter(verificationStatus='PENDING').count()
-    total_bookings = Booking.objects.count()
-    completed_bookings = Booking.objects.filter(status='COMPLETED').count()
-    paid_invoices_sum = Invoice.objects.filter(status='PAID').aggregate(sum=Sum('totalAmount'))['sum'] or 0.0
-    paid_payments_sum = Payment.objects.filter(status='COMPLETED').aggregate(sum=Sum('amount'))['sum'] or 0.0
-    total_revenue = max(paid_invoices_sum, paid_payments_sum)
+    open_disputes = Dispute.objects.filter(status__in=['OPEN', 'UNDER_REVIEW']).count()
+
+    bd_tz = dt_timezone(timedelta(hours=6))
+    now_bd = dj_timezone.now().astimezone(bd_tz)
+    today_bd = now_bd.date()
+
+    raw_view = (request.query_params.get('view') or 'all').lower().strip()
+    view_mode = raw_view if raw_view in ('all', 'day', 'month', 'year') else 'all'
+
+    try:
+        selected_year = int(request.query_params.get('year')) if request.query_params.get('year') else None
+    except (TypeError, ValueError):
+        selected_year = None
+
+    try:
+        raw_month = int(request.query_params.get('month')) if request.query_params.get('month') else None
+        selected_month = raw_month if raw_month and 1 <= raw_month <= 12 else None
+    except (TypeError, ValueError):
+        selected_month = None
+
+    chart_year = selected_year or now_bd.year
+
+    # Preload relevant rows once for accurate UTC+6 day/month/year bucketing
+    all_bookings = list(
+        Booking.objects.select_related('category', 'service__category').only(
+            'id', 'status', 'createdAt', 'category__name', 'service__category__name'
+        )
+    )
+    all_paid_payments = list(
+        Payment.objects.filter(status='COMPLETED').only(
+            'id', 'booking_id', 'amount', 'method', 'createdAt'
+        )
+    )
+    all_paid_invoices = list(
+        Invoice.objects.filter(status='PAID').only(
+            'id', 'booking_id', 'totalAmount', 'updatedAt'
+        )
+    )
+
+    years_seen = {now_bd.year, now_bd.year - 1, now_bd.year - 2, chart_year}
+    for b in all_bookings:
+        if b.createdAt:
+            years_seen.add(b.createdAt.astimezone(bd_tz).year)
+    for p in all_paid_payments:
+        if p.createdAt:
+            years_seen.add(p.createdAt.astimezone(bd_tz).year)
+    for inv in all_paid_invoices:
+        if inv.updatedAt:
+            years_seen.add(inv.updatedAt.astimezone(bd_tz).year)
+    available_years = sorted(years_seen)
+
+    def matches_filter(dt):
+        if not dt:
+            return selected_year is None and selected_month is None
+        dt_bd = dt.astimezone(bd_tz)
+        if selected_year is not None and dt_bd.year != selected_year:
+            return False
+        if selected_month is not None and dt_bd.month != selected_month:
+            return False
+        return True
+
+    filtered_bookings = [b for b in all_bookings if matches_filter(b.createdAt)]
+    filtered_payments = [p for p in all_paid_payments if matches_filter(p.createdAt)]
+    filtered_invoices = [inv for inv in all_paid_invoices if matches_filter(inv.updatedAt)]
+
+    total_bookings = len(filtered_bookings)
+    completed_bookings = sum(1 for b in filtered_bookings if b.status == 'COMPLETED')
+
+    paid_payment_booking_ids = {p.booking_id for p in filtered_payments if p.booking_id}
+    paid_payments_sum = sum(float(p.amount or 0.0) for p in filtered_payments)
+    paid_invoices_sum = sum(float(inv.totalAmount or 0.0) for inv in filtered_invoices)
+    extra_invoice_sum = sum(
+        float(inv.totalAmount or 0.0)
+        for inv in filtered_invoices
+        if inv.booking_id not in paid_payment_booking_ids
+    )
+    total_revenue = round(max(paid_payments_sum + extra_invoice_sum, paid_invoices_sum), 2)
     platform_earnings = round(total_revenue * 0.10, 2)
+
+    paid_count = len(filtered_payments) + sum(
+        1 for inv in filtered_invoices if inv.booking_id not in paid_payment_booking_ids
+    )
+    average_order_value = round(total_revenue / paid_count, 2) if paid_count > 0 else 0.0
+    completion_rate = round((completed_bookings / total_bookings) * 100, 1) if total_bookings > 0 else 0.0
+
+    # Status breakdown for the active filter scope
+    status_breakdown = {
+        'PENDING': 0,
+        'ACCEPTED': 0,
+        'ON_THE_WAY': 0,
+        'IN_PROGRESS': 0,
+        'COMPLETED': 0,
+        'CANCELLED': 0,
+        'DISPUTED': 0,
+    }
+    category_counts = defaultdict(lambda: {'bookings': 0, 'completed': 0})
+    for b in filtered_bookings:
+        if b.status in status_breakdown:
+            status_breakdown[b.status] += 1
+        cat_name = (
+            (b.category.name if b.category else None)
+            or (b.service.category.name if b.service and b.service.category else None)
+            or 'General Electrical'
+        )
+        category_counts[cat_name]['bookings'] += 1
+        if b.status == 'COMPLETED':
+            category_counts[cat_name]['completed'] += 1
+
+    # Payment method mix for the active filter scope
+    method_totals = defaultdict(lambda: {'count': 0, 'amount': 0.0})
+    for p in filtered_payments:
+        m = p.method or 'OTHER'
+        method_totals[m]['count'] += 1
+        method_totals[m]['amount'] = round(method_totals[m]['amount'] + float(p.amount or 0.0), 2)
+
+    payment_methods = sorted(
+        [
+            {'method': method, 'count': stats['count'], 'amount': stats['amount']}
+            for method, stats in method_totals.items()
+        ],
+        key=lambda item: (-item['amount'], -item['count']),
+    )
+
+    top_categories = sorted(
+        [
+            {'name': name, 'bookings': stats['bookings'], 'completed': stats['completed']}
+            for name, stats in category_counts.items()
+        ],
+        key=lambda item: (-item['bookings'], item['name']),
+    )[:6]
+
+    # 1. 30-day Asia/Dhaka daily series
+    days_count = 30
+    start_date_bd = today_bd - timedelta(days=days_count - 1)
+    daily_buckets = {}
+    for offset in range(days_count):
+        d = start_date_bd + timedelta(days=offset)
+        key = d.isoformat()
+        daily_buckets[key] = {
+            'date': key,
+            'label': d.strftime('%d %b'),
+            'bookings': 0,
+            'completed': 0,
+            'revenue': 0.0,
+            'commission': 0.0,
+        }
+
+    # 2. Month-wise series (1..12 for chart_year)
+    month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    monthly_buckets = {
+        m: {
+            'month': m,
+            'year': chart_year,
+            'key': f'{chart_year}-{m:02d}',
+            'label': month_names[m - 1],
+            'bookings': 0,
+            'completed': 0,
+            'revenue': 0.0,
+            'commission': 0.0,
+        }
+        for m in range(1, 13)
+    }
+
+    # 3. Year-wise series (across available_years)
+    yearly_buckets = {
+        yr: {
+            'year': yr,
+            'label': str(yr),
+            'bookings': 0,
+            'completed': 0,
+            'revenue': 0.0,
+            'commission': 0.0,
+        }
+        for yr in available_years
+    }
+
+    for b in all_bookings:
+        if not b.createdAt:
+            continue
+        dt_bd = b.createdAt.astimezone(bd_tz)
+        d_key = dt_bd.date().isoformat()
+        if d_key in daily_buckets:
+            daily_buckets[d_key]['bookings'] += 1
+            if b.status == 'COMPLETED':
+                daily_buckets[d_key]['completed'] += 1
+        if dt_bd.year == chart_year:
+            monthly_buckets[dt_bd.month]['bookings'] += 1
+            if b.status == 'COMPLETED':
+                monthly_buckets[dt_bd.month]['completed'] += 1
+        if dt_bd.year in yearly_buckets:
+            yearly_buckets[dt_bd.year]['bookings'] += 1
+            if b.status == 'COMPLETED':
+                yearly_buckets[dt_bd.year]['completed'] += 1
+
+    all_payment_booking_ids = {p.booking_id for p in all_paid_payments if p.booking_id}
+
+    def add_revenue_to_series(dt, amt):
+        if not dt:
+            return
+        dt_bd = dt.astimezone(bd_tz)
+        d_key = dt_bd.date().isoformat()
+        if d_key in daily_buckets:
+            daily_buckets[d_key]['revenue'] = round(daily_buckets[d_key]['revenue'] + amt, 2)
+            daily_buckets[d_key]['commission'] = round(daily_buckets[d_key]['revenue'] * 0.10, 2)
+        if dt_bd.year == chart_year:
+            monthly_buckets[dt_bd.month]['revenue'] = round(monthly_buckets[dt_bd.month]['revenue'] + amt, 2)
+            monthly_buckets[dt_bd.month]['commission'] = round(monthly_buckets[dt_bd.month]['revenue'] * 0.10, 2)
+        if dt_bd.year in yearly_buckets:
+            yearly_buckets[dt_bd.year]['revenue'] = round(yearly_buckets[dt_bd.year]['revenue'] + amt, 2)
+            yearly_buckets[dt_bd.year]['commission'] = round(yearly_buckets[dt_bd.year]['revenue'] * 0.10, 2)
+
+    for p in all_paid_payments:
+        add_revenue_to_series(p.createdAt, float(p.amount or 0.0))
+
+    for inv in all_paid_invoices:
+        if inv.booking_id in all_payment_booking_ids:
+            continue
+        add_revenue_to_series(inv.updatedAt, float(inv.totalAmount or 0.0))
+
+    daily_series = [daily_buckets[(start_date_bd + timedelta(days=i)).isoformat()] for i in range(days_count)]
+    monthly_series = [monthly_buckets[m] for m in range(1, 13)]
+    yearly_series = [yearly_buckets[yr] for yr in available_years]
 
     return api_success(data={
         'totalUsers': total_users,
         'totalCustomers': total_customers,
         'totalElectricians': total_electricians,
         'pendingVerifications': pending_verifications,
+        'openDisputes': open_disputes,
         'totalBookings': total_bookings,
         'completedBookings': completed_bookings,
+        'completionRate': completion_rate,
+        'averageOrderValue': average_order_value,
         'totalRevenue': total_revenue,
         'platformEarnings': platform_earnings,
         'gmv': total_revenue,
         'platformRevenue': platform_earnings,
+        'statusBreakdown': status_breakdown,
+        'paymentMethods': payment_methods,
+        'topCategories': top_categories,
+        'dailySeries': daily_series,
+        'monthlySeries': monthly_series,
+        'yearlySeries': yearly_series,
+        'availableYears': available_years,
+        'activeFilter': {
+            'view': view_mode,
+            'year': selected_year,
+            'month': selected_month,
+            'chartYear': chart_year,
+        },
     })
 
 @api_view(['GET'])

@@ -43,7 +43,11 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
 import { formatBdDateTime, getBdStartOfToday } from '../utils/dateTime';
-import { findProviderQuote } from '../utils/bookingUtils';
+import {
+  findProviderQuote,
+  formatAutoDiscardCountdown,
+  getPendingAutoDiscardRemainingMs,
+} from '../utils/bookingUtils';
 import { getBookingDistanceKm } from '../utils/distance';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 
@@ -571,136 +575,146 @@ export const ElectricianDashboard: React.FC = () => {
                       );
                       const canChat = b.status !== 'PENDING';
                       return (
-                      <div
-                        key={b.id}
-                        className={`p-5 rounded-2xl bg-white dark:bg-[#0D1322] border transition-all flex flex-col justify-between gap-4 ${selectedJobId === b.id
-                          ? 'border-amber-500 shadow-md ring-2 ring-amber-500/30'
-                          : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
-                          }`}
-                      >
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
-                              <StatusBadge status={b.status} />
-                              <WorkDurationTimer
-                                status={b.status}
-                                statusHistory={b.statusHistory}
-                                updatedAt={b.updatedAt}
-                                isBn={isBn}
-                              />
-                              {b.isEmergency && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                                  {t('emergencyTag').toUpperCase()}
-                                </span>
+                        <div
+                          key={b.id}
+                          className={`p-5 rounded-2xl bg-white dark:bg-[#0D1322] border transition-all flex flex-col justify-between gap-4 ${selectedJobId === b.id
+                            ? 'border-amber-500 shadow-md ring-2 ring-amber-500/30'
+                            : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
+                                <StatusBadge status={b.status} />
+                                <WorkDurationTimer
+                                  status={b.status}
+                                  statusHistory={b.statusHistory}
+                                  updatedAt={b.updatedAt}
+                                  isBn={isBn}
+                                />
+                                {(() => {
+                                  const remMs = getPendingAutoDiscardRemainingMs(b);
+                                  if (remMs === null) return null;
+                                  return (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                                      <Clock className="w-3 h-3 shrink-0" />
+                                      {formatAutoDiscardCountdown(remMs, isBn)}
+                                    </span>
+                                  );
+                                })()}
+                                {b.isEmergency && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                    {t('emergencyTag').toUpperCase()}
+                                  </span>
+                                )}
+                                {(b.invoice?.status === 'PAID' || b.status === 'COMPLETED') && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                    PAID {b.invoice ? `৳${b.invoice.laborCost || b.invoice.totalAmount}` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {formatBdDateTime(b.scheduledAt)}
+                              </span>
+                            </div>
+
+                            <div>
+                              <h4 className="text-sm font-bold text-slate-900 dark:text-white">{b.problemDescription}</h4>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                <span>{b.addressStreet}, {b.addressCity}</span>
+                                {distanceKm !== null && (
+                                  <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                                    • {distanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="pt-2 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+                              <span className="font-semibold text-slate-900 dark:text-white">{b.customer?.name}</span>
+                              {b.customerPhone && (
+                                <a
+                                  href={`tel:${b.customerPhone}`}
+                                  className="text-amber-600 dark:text-amber-400 hover:underline"
+                                >
+                                  {b.customerPhone}
+                                </a>
                               )}
-                              {(b.invoice?.status === 'PAID' || b.status === 'COMPLETED') && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  PAID {b.invoice ? `৳${b.invoice.laborCost || b.invoice.totalAmount}` : ''}
-                                </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedJobId(b.id);
+                                  setActiveTab('map');
+                                }}
+                                className="text-amber-600 dark:text-amber-400 hover:underline text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Compass className="w-3 h-3" />
+                                <span>Map</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between pt-3 border-t border-slate-100 dark:border-white/[0.08] gap-2">
+                            <div className="flex items-center gap-2">
+                              {b.status === 'PENDING' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAcceptBooking(b.id)}
+                                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-xs cursor-pointer transition-colors"
+                                  >
+                                    {t('acceptJob')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openRejectModal(b)}
+                                    className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>{isBn ? 'প্রত্যাখ্যান' : 'Reject'}</span>
+                                  </button>
+                                </>
                               )}
                             </div>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {formatBdDateTime(b.scheduledAt)}
-                            </span>
-                          </div>
 
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">{b.problemDescription}</h4>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1.5">
-                              <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                              <span>{b.addressStreet}, {b.addressCity}</span>
-                              {distanceKm !== null && (
-                                <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                  • {distanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
-                                </span>
-                              )}
-                            </p>
-                          </div>
-
-                          <div className="pt-2 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-                            <span className="font-semibold text-slate-900 dark:text-white">{b.customer?.name}</span>
-                            {b.customerPhone && (
-                              <a
-                                href={`tel:${b.customerPhone}`}
-                                className="text-amber-600 dark:text-amber-400 hover:underline"
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={!canChat}
+                                onClick={() => canChat && openChat(b.id, b.customer?.name || 'Customer', b.customer?.avatarUrl)}
+                                className={
+                                  canChat
+                                    ? 'btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
+                                    : 'px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                                }
+                                title={
+                                  canChat
+                                    ? 'Chat with Customer'
+                                    : isBn
+                                      ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
+                                      : 'Chat unlocks once accepted'
+                                }
                               >
-                                {b.customerPhone}
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedJobId(b.id);
-                                setActiveTab('map');
-                              }}
-                              className="text-amber-600 dark:text-amber-400 hover:underline text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                            >
-                              <Compass className="w-3 h-3" />
-                              <span>Map</span>
-                            </button>
+                                <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
+                                <span>{t('chat')}</span>
+                                {canChat && (unreadByBooking[b.id] || 0) > 0 && (
+                                  <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
+                                    {unreadByBooking[b.id]}
+                                  </span>
+                                )}
+                              </button>
+                              <Link
+                                to={`/bookings/${b.id}`}
+                                className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1"
+                              >
+                                <span>{t('manageJob')}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            </div>
                           </div>
                         </div>
-
-                        <div className="flex flex-wrap items-center justify-between pt-3 border-t border-slate-100 dark:border-white/[0.08] gap-2">
-                          <div className="flex items-center gap-2">
-                            {b.status === 'PENDING' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAcceptBooking(b.id)}
-                                  className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-xs cursor-pointer transition-colors"
-                                >
-                                  {t('acceptJob')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openRejectModal(b)}
-                                  className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
-                                >
-                                  <XCircle className="w-3.5 h-3.5" />
-                                  <span>{isBn ? 'প্রত্যাখ্যান' : 'Reject'}</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={!canChat}
-                              onClick={() => canChat && openChat(b.id, b.customer?.name || 'Customer', b.customer?.avatarUrl)}
-                              className={
-                                canChat
-                                  ? 'btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
-                                  : 'px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
-                              }
-                              title={
-                                canChat
-                                  ? 'Chat with Customer'
-                                  : isBn
-                                    ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
-                                    : 'Chat unlocks once accepted'
-                              }
-                            >
-                              <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
-                              <span>{t('chat')}</span>
-                              {canChat && (unreadByBooking[b.id] || 0) > 0 && (
-                                <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
-                                  {unreadByBooking[b.id]}
-                                </span>
-                              )}
-                            </button>
-                            <Link
-                              to={`/bookings/${b.id}`}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1"
-                            >
-                              <span>{t('manageJob')}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
-                          </div>
-                        </div>
-                      </div>
                       );
                     })}
                   </div>
@@ -841,11 +855,10 @@ export const ElectricianDashboard: React.FC = () => {
                             key={tab.key}
                             type="button"
                             onClick={() => setHistoryFilter(tab.key)}
-                            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${
-                              active
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${active
                                 ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-                            }`}
+                              }`}
                           >
                             {tab.label}
                           </button>
@@ -927,16 +940,14 @@ export const ElectricianDashboard: React.FC = () => {
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
                                   <span
-                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                      isCompleted
+                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${isCompleted
                                         ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                                         : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                                    }`}
+                                      }`}
                                   >
                                     <span
-                                      className={`w-1.5 h-1.5 rounded-full ${
-                                        isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
-                                      }`}
+                                      className={`w-1.5 h-1.5 rounded-full ${isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
+                                        }`}
                                     />
                                     {isCompleted
                                       ? isBn
@@ -1119,11 +1130,10 @@ export const ElectricianDashboard: React.FC = () => {
                       key={preset}
                       type="button"
                       onClick={() => setRejectReason(preset)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                        rejectReason === preset
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${rejectReason === preset
                           ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
                           : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
+                        }`}
                     >
                       {preset}
                     </button>

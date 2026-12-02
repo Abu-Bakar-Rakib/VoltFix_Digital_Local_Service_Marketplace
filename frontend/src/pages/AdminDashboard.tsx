@@ -8,6 +8,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
 import { UserAvatar } from '../components/common/UserAvatar';
+import { AdminBusinessAnalytics, AnalyticsFilterSelection } from '../components/admin/AdminBusinessAnalytics';
 import { formatBdDate, formatBdDateTime } from '../utils/dateTime';
 import {
   ShieldAlert,
@@ -30,6 +31,7 @@ import {
   Layers,
   Download,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -47,6 +49,8 @@ export const AdminDashboard: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
   const [analytics, setAnalytics] = useState<any>(null);
+  const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilterSelection>({ view: 'all' });
+  const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
   const [verifications, setVerifications] = useState<ElectricianProfile[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [disputes, setDisputes] = useState<any[]>([]);
@@ -85,11 +89,25 @@ export const AdminDashboard: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const fetchAdminData = async (showSpinner = false) => {
+  const fetchAnalyticsScoped = async (filter: AnalyticsFilterSelection) => {
+    setAnalyticsFilter(filter);
+    setRefreshingAnalytics(true);
+    try {
+      const stats = await adminService.getAnalytics(filter);
+      setAnalytics(stats);
+    } catch (err) {
+      console.error('Failed to refresh scoped analytics', err);
+    } finally {
+      setRefreshingAnalytics(false);
+    }
+  };
+
+  const fetchAdminData = async (showSpinner = false, filterOverride?: AnalyticsFilterSelection) => {
     if (showSpinner) setLoading(true);
     try {
+      const activeFilterToUse = filterOverride || analyticsFilter;
       const [stats, queue, userList, disputeList, catList, logs] = await Promise.all([
-        adminService.getAnalytics(),
+        adminService.getAnalytics(activeFilterToUse),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
         adminService.getDisputes(),
@@ -438,26 +456,37 @@ export const AdminDashboard: React.FC = () => {
                         {isBn ? 'লাইভ আয়, কমিশন, বুকিং এবং ব্যবহারকারীর পরিসংখ্যান।' : 'Live revenue, commission, booking volume, and user metrics.'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        downloadCsv(
-                          'voltfix-overview.csv',
-                          ['Metric', 'Value'],
-                          [
-                            ['Total Revenue (BDT)', analytics.totalRevenue ?? analytics.gmv ?? 0],
-                            ['Platform Earnings (BDT)', analytics.platformEarnings ?? analytics.platformRevenue ?? 0],
-                            ['Total Bookings', analytics.totalBookings || 0],
-                            ['Completed Bookings', analytics.completedBookings || 0],
-                            ['Registered Users', analytics.totalUsers || 0],
-                          ]
-                        )
-                      }
-                      className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Export CSV</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fetchAdminData(false)}
+                        className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        title={isBn ? 'ডেটা রিফ্রেশ করুন' : 'Refresh live analytics'}
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadCsv(
+                            'voltfix-overview.csv',
+                            ['Metric', 'Value'],
+                            [
+                              ['Total Revenue (BDT)', analytics.totalRevenue ?? analytics.gmv ?? 0],
+                              ['Platform Earnings (BDT)', analytics.platformEarnings ?? analytics.platformRevenue ?? 0],
+                              ['Total Bookings', analytics.totalBookings || 0],
+                              ['Completed Bookings', analytics.completedBookings || 0],
+                              ['Registered Users', analytics.totalUsers || 0],
+                            ]
+                          )
+                        }
+                        className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export CSV</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -525,6 +554,14 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
                 </div>
+
+                <AdminBusinessAnalytics
+                  analytics={analytics}
+                  isBn={isBn}
+                  isRefreshing={refreshingAnalytics}
+                  onJumpTab={(tab) => setActiveTab(tab)}
+                  onFilterChange={fetchAnalyticsScoped}
+                />
               </div>
             )}
 

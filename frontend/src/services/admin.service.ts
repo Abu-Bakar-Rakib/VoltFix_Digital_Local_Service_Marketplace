@@ -2,8 +2,8 @@ import { api } from './api';
 import { ApiResponse, User, ElectricianProfile } from '../types';
 
 export const adminService = {
-  async getAnalytics(): Promise<any> {
-    const res = await api.get<ApiResponse<any>>('/admin/analytics');
+  async getAnalytics(params?: { view?: 'all' | 'day' | 'month' | 'year'; year?: number; month?: number }): Promise<any> {
+    const res = await api.get<ApiResponse<any>>('/admin/analytics', { params });
     return res.data.data;
   },
 

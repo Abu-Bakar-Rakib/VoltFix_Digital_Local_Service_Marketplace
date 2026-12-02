@@ -114,3 +114,31 @@ class AuthAPITests(TestCase):
 
         login_res = self.client.post('/api/auth/login', {'email': 'resetme@example.com', 'password': 'NewPassword@123'}, format='json')
         self.assertEqual(login_res.status_code, 200)
+
+    def test_admin_analytics_returns_business_series_and_breakdowns(self):
+        admin = User.objects.create_user(
+            email='admin_analytics@example.com',
+            password='Password@123',
+            name='Analytics Admin',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(user=admin)
+        res = self.client.get('/api/admin/analytics')
+        self.assertEqual(res.status_code, 200)
+        data = res.data['data']
+        self.assertIn('completionRate', data)
+        self.assertIn('averageOrderValue', data)
+        self.assertIn('statusBreakdown', data)
+        self.assertIn('paymentMethods', data)
+        self.assertIn('topCategories', data)
+        self.assertEqual(len(data['dailySeries']), 30)
+        self.assertEqual(len(data['monthlySeries']), 12)
+        self.assertGreaterEqual(len(data['yearlySeries']), 3)
+        self.assertGreaterEqual(len(data['availableYears']), 3)
+
+        # Filtered month/year query should return matching activeFilter metadata
+        filtered_res = self.client.get('/api/admin/analytics?view=month&year=2026&month=12')
+        self.assertEqual(filtered_res.status_code, 200)
+        self.assertEqual(filtered_res.data['data']['activeFilter']['view'], 'month')
+        self.assertEqual(filtered_res.data['data']['activeFilter']['year'], 2026)
+        self.assertEqual(filtered_res.data['data']['activeFilter']['month'], 12)

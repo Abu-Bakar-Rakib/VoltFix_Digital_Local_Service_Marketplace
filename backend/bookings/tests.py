@@ -270,3 +270,84 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(pro_cancel.json()['error']['code'], 'BOOKING_LOCKED')
         booking.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.IN_PROGRESS)
+
+    def test_direct_pending_booking_auto_discards_after_one_hour(self):
+        from datetime import timedelta
+        from accounts.models import Notification
+
+        fresh_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Fresh ceiling light install',
+            scheduledAt=timezone.now(),
+            addressStreet='House 1, Road 2',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.PENDING,
+        )
+        stale_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Unanswered socket repair',
+            scheduledAt=timezone.now(),
+            addressStreet='House 4, Road 9',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.PENDING,
+        )
+        open_booking = Booking.objects.create(
+            customer=self.customer,
+            type=BookingType.OPEN_REQUEST,
+            problemDescription='Open request awaiting bids',
+            scheduledAt=timezone.now(),
+            addressStreet='House 9, Road 3',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.PENDING,
+        )
+
+        # Age stale direct booking and open request beyond 1 hour
+        over_one_hour = timezone.now() - timedelta(minutes=61)
+        Booking.objects.filter(id__in=[stale_booking.id, open_booking.id]).update(createdAt=over_one_hour)
+
+        # Customer fetches bookings -> stale direct booking auto-discards; fresh & open stay PENDING
+        self.client.force_authenticate(user=self.customer)
+        cust_list = self.client.get('/api/bookings/my')
+        self.assertEqual(cust_list.status_code, 200)
+        by_id = {row['id']: row for row in cust_list.json()['data']}
+        self.assertEqual(by_id[str(fresh_booking.id)]['status'], BookingStatus.PENDING)
+        self.assertEqual(by_id[str(open_booking.id)]['status'], BookingStatus.PENDING)
+        self.assertEqual(by_id[str(stale_booking.id)]['status'], BookingStatus.CANCELLED)
+        self.assertIsNone(by_id[str(stale_booking.id)]['cancelledBy_id'])
+        self.assertIn('1 hour', by_id[str(stale_booking.id)]['cancellationReason'])
+
+        # Provider sees the same discarded state and cannot accept late
+        self.client.force_authenticate(user=self.provider_user)
+        pro_list = self.client.get('/api/bookings/my')
+        self.assertEqual(pro_list.status_code, 200)
+        pro_by_id = {row['id']: row for row in pro_list.json()['data']}
+        self.assertEqual(pro_by_id[str(stale_booking.id)]['status'], BookingStatus.CANCELLED)
+
+        late_accept = self.client.patch(
+            f'/api/bookings/{stale_booking.id}/status',
+            {'status': 'ACCEPTED'},
+            format='json',
+        )
+        self.assertEqual(late_accept.status_code, 400)
+        self.assertEqual(late_accept.json()['error']['code'], 'BOOKING_EXPIRED')
+
+        # Notifications sent to both customer and provider
+        self.assertTrue(
+            Notification.objects.filter(user=self.customer, entityId=str(stale_booking.id)).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(user=self.provider_user, entityId=str(stale_booking.id)).exists()
+        )

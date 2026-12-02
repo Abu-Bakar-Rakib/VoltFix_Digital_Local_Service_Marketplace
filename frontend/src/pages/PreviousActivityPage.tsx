@@ -8,6 +8,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { formatBdDateTime } from '../utils/dateTime';
+import { isAutoDiscardedBooking } from '../utils/bookingUtils';
 import {
   Search,
   ArrowLeft,
@@ -126,8 +127,8 @@ export const PreviousActivityPage: React.FC = () => {
                   type="button"
                   onClick={() => setStatusFilter(tab.key)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${active
-                      ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                     }`}
                 >
                   {tab.label}
@@ -215,8 +216,8 @@ export const PreviousActivityPage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${isCompleted
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                              : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
                             }`}
                         >
                           <span
@@ -227,9 +228,13 @@ export const PreviousActivityPage: React.FC = () => {
                             ? isBn
                               ? 'সম্পন্ন'
                               : 'Completed'
-                            : isBn
-                              ? 'বাতিল'
-                              : 'Cancelled'}
+                            : isAutoDiscardedBooking(b)
+                              ? isBn
+                                ? 'স্বয়ংক্রিয় বাতিল (১ ঘণ্টা)'
+                                : 'Auto-Discarded (1h timeout)'
+                              : isBn
+                                ? 'বাতিল'
+                                : 'Cancelled'}
                         </span>
 
                         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">

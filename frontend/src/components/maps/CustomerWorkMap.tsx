@@ -15,8 +15,6 @@ import {
   Send,
   CheckCircle2,
   XCircle,
-  Maximize2,
-  Minimize2,
   User,
   Search,
   LocateFixed,
@@ -109,14 +107,19 @@ const createCustomerJobIcon = (job: Booking, isSelected: boolean) => {
   });
 };
 
-const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
+const MapResizer: React.FC = () => {
   const map = useMap();
   useEffect(() => {
     const timer = setTimeout(() => {
       map.invalidateSize();
     }, 150);
-    return () => clearTimeout(timer);
-  }, [map, isFullscreen]);
+    const onResize = () => map.invalidateSize();
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [map]);
   return null;
 };
 
@@ -201,7 +204,6 @@ export function useCustomerWorkMap({
   const [filterType, setFilterType] = useState<'ALL' | 'DIRECT' | 'OPEN_REQUEST' | 'EMERGENCY'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [withinRadiusOnly, setWithinRadiusOnly] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [liveLocation, setLiveLocation] = useState<[number, number]>(providerLocation);
   const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
@@ -358,8 +360,6 @@ export function useCustomerWorkMap({
     setSearchQuery,
     withinRadiusOnly,
     setWithinRadiusOnly,
-    isFullscreen,
-    setIsFullscreen,
     liveLocation,
     locating,
     locationNotice,
@@ -749,8 +749,6 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
   const isBn = language === 'bn';
   const mapInstanceRef = useRef<L.Map | null>(null);
   const {
-    isFullscreen,
-    setIsFullscreen,
     liveLocation,
     locating,
     locationNotice,
@@ -776,12 +774,10 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
 
   return (
     <div
-      className={`${
-        isFullscreen
-          ? 'fixed inset-2 sm:inset-4 z-50 h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] rounded-2xl shadow-2xl'
-          : `relative isolate rounded-2xl ${height === '580px' ? 'h-[360px] sm:h-[460px] lg:h-[580px]' : ''}`
-      } overflow-hidden border border-slate-200/80 dark:border-white/[0.08] bg-slate-900 ${className}`}
-      style={!isFullscreen && height !== '580px' ? { height } : undefined}
+      className={`relative isolate rounded-2xl border border-slate-200/80 dark:border-white/[0.08] ${
+        height === '580px' ? 'h-[360px] sm:h-[460px] lg:h-[580px]' : ''
+      } overflow-hidden bg-slate-900 ${className}`}
+      style={height !== '580px' ? { height } : undefined}
     >
       {/* Top Overlay Controls Bar (wrapping prevents overlap on narrow screens) */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-wrap items-start justify-between gap-2 pointer-events-none">
@@ -830,7 +826,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
           <span />
         )}
 
-        {/* Top-Right Controls: GPS + Fullscreen */}
+        {/* Top-Right Controls: GPS */}
         <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pointer-events-auto ml-auto">
           <button
             type="button"
@@ -841,15 +837,6 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
           >
             <LocateFixed className={`w-3.5 h-3.5 text-amber-500 ${locating ? 'animate-spin' : ''}`} />
             <span>{locating ? (isBn ? 'খুঁজছে...' : 'Locating...') : isBn ? 'জিপিএস' : 'GPS'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsFullscreen((prev) => !prev)}
-            className="h-8 w-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 flex items-center justify-center cursor-pointer transition-colors shadow-xs"
-            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
-          >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 stroke-[1.5]" /> : <Maximize2 className="w-3.5 h-3.5 stroke-[1.5]" />}
           </button>
         </div>
       </div>
@@ -882,7 +869,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <MapResizer isFullscreen={isFullscreen} />
+        <MapResizer />
         <MapInstanceCapture mapRef={mapInstanceRef} />
         <MapPanController targetCoords={activeCoords} />
         <BaseMapClickHandler enabled={isSettingLocation} onPick={(newLat, newLng) => setActiveCoords([newLat, newLng])} />
