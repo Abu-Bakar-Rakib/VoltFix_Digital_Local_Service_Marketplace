@@ -401,7 +401,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                       <Building className="w-3.5 h-3.5 text-slate-400" />

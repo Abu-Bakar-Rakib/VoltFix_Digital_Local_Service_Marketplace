@@ -530,44 +530,44 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 {t('selectPaymentMethod')}
               </label>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {/* 1. Mobile Banking */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('MOBILE_BANKING')}
-                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'MOBILE_BANKING'
+                  className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'MOBILE_BANKING'
                     ? 'bg-amber-500/10 border-amber-500 text-amber-600 dark:text-amber-400 ring-2 ring-amber-500/20 shadow-sm'
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <Smartphone className="w-5 h-5" />
-                  <span className="text-xs font-bold">{language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}</span>
+                  <span className="text-[11px] sm:text-xs font-bold leading-tight">{language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}</span>
                 </button>
 
                 {/* 2. Card */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('CARD')}
-                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'CARD'
+                  className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'CARD'
                     ? 'bg-blue-500/10 border-blue-500 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20 shadow-sm'
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <CreditCard className="w-5 h-5" />
-                  <span className="text-xs font-bold">{language === 'bn' ? 'কার্ড' : 'Credit / Debit Card'}</span>
+                  <span className="text-[11px] sm:text-xs font-bold leading-tight">{language === 'bn' ? 'কার্ড' : 'Credit / Debit Card'}</span>
                 </button>
 
                 {/* 3. Cash */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('COD')}
-                  className={`p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'COD'
+                  className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'COD'
                     ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400 ring-2 ring-emerald-500/20 shadow-sm'
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <Banknote className="w-5 h-5" />
-                  <span className="text-xs font-bold">{language === 'bn' ? 'ক্যাশ (নগদ)' : 'Cash'}</span>
+                  <span className="text-[11px] sm:text-xs font-bold leading-tight">{language === 'bn' ? 'ক্যাশ (নগদ)' : 'Cash'}</span>
                 </button>
               </div>
             </div>
@@ -821,7 +821,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ) : (
           /* ELECTRICIAN INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-6 space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Labor Cost (৳)
@@ -875,14 +875,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       placeholder="Item description"
                       value={item.description}
                       onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      className="min-w-0 flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                     />
                     <input
                       type="number"
                       placeholder="Cost"
                       value={item.cost}
                       onChange={(e) => handleItemChange(idx, 'cost', parseFloat(e.target.value) || 0)}
-                      className="w-20 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      className="w-20 shrink-0 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                     />
                     <button
                       type="button"

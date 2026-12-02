@@ -513,7 +513,7 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
                       setSavingRadius(false);
                     }
                   }}
-                  className={`h-6 px-2 rounded-md text-[11px] font-semibold tabular-nums transition-colors cursor-pointer disabled:opacity-60 ${
+                  className={`h-8 sm:h-6 px-2.5 sm:px-2 rounded-md text-[11px] font-semibold tabular-nums transition-colors cursor-pointer disabled:opacity-60 ${
                     active
                       ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
                       : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-white/[0.1]'
@@ -788,7 +788,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
         {isSettingLocation ? (
           <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/95 text-white border border-amber-500/60 text-[11px] sm:text-xs font-medium shadow-lg flex flex-wrap items-center gap-2 pointer-events-auto max-w-full">
             <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">
+            <span className="leading-snug">
               {isBn
                 ? 'মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
                 : 'Zoom & move map to place pin, then set'}
@@ -797,7 +797,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmCenterPin}
-                className="px-2.5 py-0.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                className="px-3 py-1 sm:px-2.5 sm:py-0.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
               >
                 {isBn ? 'সেট করুন' : 'Set'}
               </button>

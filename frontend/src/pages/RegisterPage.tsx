@@ -433,7 +433,7 @@ export const RegisterPage: React.FC = () => {
                       />
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div>
                         <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                           {isBn ? 'অভিজ্ঞতা (বছর)' : 'Experience (yrs)'}

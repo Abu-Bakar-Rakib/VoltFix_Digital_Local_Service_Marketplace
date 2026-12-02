@@ -37,11 +37,10 @@ const createElectricianIcon = (isOnline: boolean) => {
         <svg width="22" height="22" viewBox="0 0 24 24" fill="${isOnline ? '#f59e0b' : '#94a3b8'}" stroke="none">
           <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
         </svg>
-        ${
-          isOnline
-            ? '<span style="position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; background: #10b981; border: 2px solid #0f172a; border-radius: 50%;"></span>'
-            : ''
-        }
+        ${isOnline
+        ? '<span style="position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; background: #10b981; border: 2px solid #0f172a; border-radius: 50%;"></span>'
+        : ''
+      }
       </div>
     `,
     iconSize: [42, 42],
@@ -215,7 +214,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         {isPickingLocation ? (
           <div className="px-3 py-1.5 rounded-xl bg-slate-950/95 text-white border border-amber-500/60 shadow-lg text-xs font-medium flex flex-wrap items-center gap-2 pointer-events-auto max-w-full">
             <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">
+            <span className="leading-snug">
               {isBn
                 ? 'মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
                 : 'Zoom & move map to your spot, then click Set'}
@@ -224,7 +223,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmCenterPin}
-                className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer shrink-0 transition-colors"
+                className="px-3 py-1 sm:px-2.5 sm:py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer shrink-0 transition-colors"
               >
                 {isBn ? 'সেট করুন' : 'Set'}
               </button>
@@ -249,11 +248,10 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
             type="button"
             onClick={handleUseDeviceLocation}
             disabled={isLocating}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-md group cursor-pointer ${
-              isFixed
+            className={`px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-md group cursor-pointer ${isFixed
                 ? 'bg-emerald-500 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/40'
                 : 'bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:text-volt-600 dark:hover:text-volt-400 hover:border-volt-500 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
+              }`}
             title="Set and fix location to your device GPS"
           >
             <Navigation className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin text-volt-500' : isFixed ? 'text-white' : 'text-volt-500 dark:text-volt-400'}`} />
@@ -261,8 +259,8 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
               {isLocating
                 ? t('locating')
                 : isFixed
-                ? t('deviceLocationFixed')
-                : t('useDeviceLocation')}
+                  ? t('deviceLocationFixed')
+                  : t('useDeviceLocation')}
             </span>
             {isFixed && <Check className="w-3.5 h-3.5 text-white" />}
           </button>

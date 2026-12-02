@@ -480,7 +480,7 @@ export const SettingsPage: React.FC = () => {
                     placeholder="Service title (e.g. Ceiling Fan Installation)"
                     className="input-base text-xs"
                   />
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <select
                       value={newServiceCategory}
                       onChange={(e) => setNewServiceCategory(e.target.value)}

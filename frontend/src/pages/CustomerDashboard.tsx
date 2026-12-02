@@ -405,11 +405,11 @@ export const CustomerDashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2 w-full md:w-auto">
                     {activeJob.electricianPhone && (
                       <a
                         href={`tel:${activeJob.electricianPhone}`}
-                        className="btn-secondary !py-1.5 !px-3 text-xs"
+                        className="btn-secondary !py-2 sm:!py-1.5 !px-3 text-xs justify-center"
                       >
                         {t('callPro')}
                       </a>
@@ -423,8 +423,8 @@ export const CustomerDashboard: React.FC = () => {
                           onClick={() => canChat && openChat(activeJob.id, activeJob.electrician?.user?.name || 'Specialist', activeJob.electrician?.user?.avatarUrl)}
                           className={
                             canChat
-                              ? 'btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
-                              : 'px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                              ? 'btn-secondary !py-2 sm:!py-1.5 !px-3 text-xs flex items-center justify-center gap-1.5 relative cursor-pointer'
+                              : 'px-3 py-2 sm:py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 opacity-60 cursor-not-allowed'
                           }
                           title={
                             canChat
@@ -453,8 +453,8 @@ export const CustomerDashboard: React.FC = () => {
                           onClick={() => canPay && setPayModalBooking(activeJob)}
                           className={
                             canPay
-                              ? 'btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer shadow-xs'
-                              : 'px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                              ? 'btn-primary !py-2 sm:!py-1.5 !px-3 text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs'
+                              : 'px-3 py-2 sm:py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 opacity-60 cursor-not-allowed'
                           }
                           title={
                             canPay
@@ -473,7 +473,7 @@ export const CustomerDashboard: React.FC = () => {
                     })()}
                     <Link
                       to={`/bookings/${activeJob.id}`}
-                      className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1"
+                      className="btn-primary !py-2 sm:!py-1.5 !px-3.5 text-xs flex items-center justify-center gap-1"
                     >
                       <span>{t('trackLive')}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -482,7 +482,7 @@ export const CustomerDashboard: React.FC = () => {
                 </div>
 
                 {/* Stepper Progress bar */}
-                <div className="pt-3.5 grid grid-cols-4 gap-2 text-center">
+                <div className="pt-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-2 text-center">
                   {[
                     { label: t('stepConfirmed'), done: true },
                     { label: t('stepDispatched'), done: ['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED'].includes(activeJob.status) },

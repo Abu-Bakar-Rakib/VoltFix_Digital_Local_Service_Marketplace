@@ -86,11 +86,11 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+        className="relative my-auto bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <input
@@ -127,7 +127,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
           <UserAvatar
             name={name}
             avatarUrl={avatarUrl}
-            className="w-64 h-64 sm:w-72 sm:h-72 rounded-2xl text-4xl shadow-md ring-1 ring-slate-200 dark:ring-white/10"
+            className="w-48 h-48 sm:w-64 sm:h-64 rounded-2xl text-4xl shadow-md ring-1 ring-slate-200 dark:ring-white/10"
           />
         </div>
 
@@ -147,7 +147,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
           </form>
         )}
 
-        <div className="grid grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
           <button
             type="button"
             disabled={updating}
