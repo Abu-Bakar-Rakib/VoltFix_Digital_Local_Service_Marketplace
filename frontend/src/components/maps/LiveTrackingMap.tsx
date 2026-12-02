@@ -123,6 +123,63 @@ const createHomeIcon = () => {
   });
 };
 
+interface TrackingActionsProps {
+  callPhone?: string;
+  callLabel: string;
+  onOpenChat?: () => void;
+  canChat: boolean;
+  isBn: boolean;
+  compact?: boolean;
+}
+
+/** Shared Call + Chat actions rendered beside the header name when minimized or in the footer when expanded. */
+const TrackingActions: React.FC<TrackingActionsProps> = ({
+  callPhone,
+  callLabel,
+  onOpenChat,
+  canChat,
+  isBn,
+  compact = false,
+}) => {
+  const padClass = compact ? 'px-2.5 py-1 rounded-lg text-[11px]' : 'px-3.5 py-2 rounded-xl text-xs';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {callPhone && (
+        <a
+          href={`tel:${callPhone}`}
+          className={`${padClass} bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold inline-flex items-center gap-1 shadow-xs transition-all`}
+        >
+          <Phone className={compact ? 'w-3 h-3 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+          <span>{callLabel}</span>
+        </a>
+      )}
+
+      {onOpenChat && (
+        <button
+          type="button"
+          disabled={!canChat}
+          onClick={() => canChat && onOpenChat()}
+          title={
+            canChat
+              ? undefined
+              : isBn
+                ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
+                : 'Chat unlocks after the booking is accepted'
+          }
+          className={
+            canChat
+              ? `${padClass} bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold inline-flex items-center gap-1 transition-all border border-slate-300 dark:border-slate-700 cursor-pointer`
+              : `${padClass} bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold inline-flex items-center gap-1 border border-slate-300/70 dark:border-slate-700 opacity-60 cursor-not-allowed`
+          }
+        >
+          <MessageSquare className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} ${canChat ? 'text-volt-500' : 'text-slate-400'} shrink-0`} />
+          <span>{isBn ? 'চ্যাট' : 'Chat'}</span>
+        </button>
+      )}
+    </div>
+  );
+};
+
 export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   electricianLocation,
   customerLocation,
@@ -279,19 +336,20 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">{headerName}</h3>
               {!isElectrician && <ShieldCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
-              {headerPhone && (
-                <a
-                  href={`tel:${headerPhone}`}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline tabular-nums"
-                >
-                  <Phone className="w-3 h-3 shrink-0" />
-                  <span>{headerPhone}</span>
-                </a>
-              )}
               {isEmergency && (
                 <span className="px-1.5 py-0.5 rounded-full bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-[10px] font-extrabold">
                   {isBn ? 'জরুরি' : 'EMERGENCY'}
                 </span>
+              )}
+              {isMinimized && (
+                <TrackingActions
+                  callPhone={!isFinished ? headerPhone : undefined}
+                  callLabel={isBn ? 'কল' : 'Call'}
+                  onOpenChat={onOpenChat}
+                  canChat={canChat}
+                  isBn={isBn}
+                  compact
+                />
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -432,50 +490,13 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
           <span className="truncate max-w-[220px] sm:max-w-xs">{customerAddress}</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          {!isFinished && !isElectrician && safeElectricianPhone && (
-            <a
-              href={`tel:${safeElectricianPhone}`}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>{t('callTechnician')}</span>
-            </a>
-          )}
-
-          {!isFinished && isElectrician && safeCustomerPhone && (
-            <a
-              href={`tel:${safeCustomerPhone}`}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 shadow-sm transition-all"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>{isBn ? 'গ্রাহককে কল করুন' : 'Call Customer'}</span>
-            </a>
-          )}
-
-          {onOpenChat && (
-            <button
-              type="button"
-              disabled={!canChat}
-              onClick={() => canChat && onOpenChat()}
-              title={
-                canChat
-                  ? undefined
-                  : isBn
-                    ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
-                    : 'Chat unlocks after the booking is accepted'
-              }
-              className={
-                canChat
-                  ? 'px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold flex items-center gap-1.5 transition-all border border-slate-300 dark:border-slate-700 cursor-pointer'
-                  : 'px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold flex items-center gap-1.5 border border-slate-300/70 dark:border-slate-700 opacity-60 cursor-not-allowed'
-              }
-            >
-              <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-volt-500' : 'text-slate-400'}`} />
-              <span>{isBn ? 'চ্যাট' : 'Chat'}</span>
-            </button>
-          )}
-        </div>
+        <TrackingActions
+          callPhone={!isFinished ? headerPhone : undefined}
+          callLabel={isElectrician ? (isBn ? 'গ্রাহককে কল করুন' : 'Call Customer') : t('callTechnician')}
+          onOpenChat={onOpenChat}
+          canChat={canChat}
+          isBn={isBn}
+        />
       </div>
       </>
       )}
