@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { ElectricianProfile } from '../../types';
-import { Star, ShieldCheck, Zap, Maximize2, Minimize2, Navigation, Check } from 'lucide-react';
+import { Star, ShieldCheck, Maximize2, Minimize2, Navigation, Check, MapPin, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
-import { ManualLocationButton } from './ManualLocationPicker';
 
 // Fix Leaflet standard marker icon paths in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -74,13 +73,21 @@ const MapResizer: React.FC<{ isFullscreen: boolean }> = ({ isFullscreen }) => {
   return null;
 };
 
-// Controller to smoothly pan map when center changes
+// Controller to smoothly pan map when center changes while preserving user's zoom
 const MapController: React.FC<{ center: [number, number] }> = ({ center }) => {
   const map = useMap();
   const [lat, lng] = center;
   useEffect(() => {
-    map.flyTo([lat, lng], 13, { duration: 0.8 });
+    map.flyTo([lat, lng], map.getZoom(), { duration: 0.6 });
   }, [lat, lng, map]);
+  return null;
+};
+
+const MapInstanceCapture: React.FC<{ mapRef: React.MutableRefObject<L.Map | null> }> = ({ mapRef }) => {
+  const map = useMap();
+  useEffect(() => {
+    mapRef.current = map;
+  }, [map, mapRef]);
   return null;
 };
 
@@ -106,12 +113,14 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
   isLocationFixed,
   onSetLocationFixed,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
+  const mapInstanceRef = useRef<L.Map | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [localFixed, setLocalFixed] = useState(false);
   const [locationToast, setLocationToast] = useState<string | null>(null);
-  const [showManualPicker, setShowManualPicker] = useState(false);
+  const [isPickingLocation, setIsPickingLocation] = useState(false);
 
   const isFixed = isLocationFixed !== undefined ? isLocationFixed : localFixed;
 
@@ -132,11 +141,24 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFullscreen]);
 
+  const handleConfirmCenterPin = () => {
+    const mapCenter = mapInstanceRef.current?.getCenter();
+    if (mapCenter && onLocationChange) {
+      onLocationChange(Number(mapCenter.lat.toFixed(6)), Number(mapCenter.lng.toFixed(6)));
+    }
+    setIsPickingLocation(false);
+    setLocalFixed(true);
+    if (onSetLocationFixed) {
+      onSetLocationFixed(true);
+    }
+    setLocationToast(t('locationFixedSuccess') || (isBn ? 'অবস্থান সেট করা হয়েছে!' : 'Location set!'));
+    setTimeout(() => setLocationToast(null), 3500);
+  };
+
   const handleUseDeviceLocation = () => {
     if (!navigator.geolocation) {
-      setLocationToast(t('locationAccessDenied'));
-      setShowManualPicker(true);
-      setTimeout(() => setLocationToast(null), 5000);
+      setIsPickingLocation(true);
+      setLocationToast(null);
       return;
     }
 
@@ -146,8 +168,8 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false);
+        setIsPickingLocation(false);
         setLocalFixed(true);
-        setShowManualPicker(false);
         if (onSetLocationFixed) {
           onSetLocationFixed(true);
         }
@@ -160,9 +182,8 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
       (err) => {
         setIsLocating(false);
         console.warn('Geolocation error:', err);
-        setLocationToast(t('locationAccessDenied'));
-        setShowManualPicker(true);
-        setTimeout(() => setLocationToast(null), 5000);
+        setIsPickingLocation(true);
+        setLocationToast(null);
       },
       {
         enableHighAccuracy: true,
@@ -190,38 +211,39 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
 
       {/* Top Controls Bar */}
       <div className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between pointer-events-none gap-2">
-        {/* Left Badges */}
-        <div className="flex items-center gap-2 pointer-events-auto flex-wrap">
-          <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/70 text-xs text-slate-800 dark:text-slate-300 flex items-center gap-1.5 shadow-md">
-            <Zap className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
-            <span className="hidden sm:inline">{t('clickMapToRelocate')}</span>
-            <span className="text-volt-600 dark:text-volt-400 font-bold">({radiusKm}km)</span>
+        {/* Left: Fixed-Pin Confirm Bar (shown only when device location permission is unavailable/denied) */}
+        {isPickingLocation ? (
+          <div className="px-3 py-1.5 rounded-xl bg-slate-950/95 text-white border border-amber-500/60 shadow-lg text-xs font-medium flex flex-wrap items-center gap-2 pointer-events-auto max-w-full">
+            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">
+              {isBn
+                ? 'মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
+                : 'Zoom & move map to your spot, then click Set'}
+            </span>
+            <div className="flex items-center gap-1 ml-auto">
+              <button
+                type="button"
+                onClick={handleConfirmCenterPin}
+                className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer shrink-0 transition-colors"
+              >
+                {isBn ? 'সেট করুন' : 'Set'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPickingLocation(false)}
+                className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer shrink-0"
+                aria-label="Cancel"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
+        ) : (
+          <span />
+        )}
 
-          <div className="hidden md:flex px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/70 text-xs text-emerald-600 dark:text-emerald-400 font-semibold items-center gap-1.5 shadow-md">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>{t('freeOsmActive')}</span>
-          </div>
-        </div>
-
-        {/* Right Actions: Manual Set Location + GPS Device Location Fixed + Fullscreen Toggle */}
-        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pointer-events-auto">
-          <ManualLocationButton
-            lat={center[0]}
-            lng={center[1]}
-            isOpen={showManualPicker}
-            onToggle={() => setShowManualPicker((prev) => !prev)}
-            onClose={() => setShowManualPicker(false)}
-            onSelectLocation={(newLat, newLng, label) => {
-              setLocalFixed(true);
-              if (onSetLocationFixed) onSetLocationFixed(true);
-              if (onLocationChange) onLocationChange(newLat, newLng);
-              setLocationToast(label ? `Location set: ${label}` : 'Location updated!');
-              setTimeout(() => setLocationToast(null), 4000);
-            }}
-            buttonClassName="px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-amber-500 shadow-md"
-            align="right"
-          />
+        {/* Right Actions: GPS Device Location + Fullscreen Toggle */}
+        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pointer-events-auto ml-auto">
 
           <button
             type="button"
@@ -266,7 +288,22 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         </div>
       </div>
 
-      {/* Main Map Body: 100% Free OpenStreetMap with NO watermark and NO key required */}
+      {/* Fixed Center Pin Overlay (shown when device location permission is not given) */}
+      {isPickingLocation && (
+        <div className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center">
+          <div className="relative flex items-center justify-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white shadow-md" />
+            <div className="absolute bottom-1 flex flex-col items-center drop-shadow-md">
+              <div className="w-9 h-9 rounded-full bg-slate-900 border-2 border-amber-500 flex items-center justify-center text-amber-400 shadow-lg">
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div className="w-0.5 h-2.5 bg-amber-500" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Map Body */}
       <MapContainer
         center={center}
         zoom={13}
@@ -276,8 +313,17 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
       >
         <ZoomControl position="bottomright" />
         <MapResizer isFullscreen={isFullscreen} />
+        <MapInstanceCapture mapRef={mapInstanceRef} />
         <MapController center={center} />
-        <MapClickHandler onClick={onLocationChange} />
+        <MapClickHandler
+          onClick={(clickLat, clickLng) => {
+            if (isPickingLocation) {
+              mapInstanceRef.current?.flyTo([clickLat, clickLng], mapInstanceRef.current.getZoom(), { duration: 0.4 });
+            } else if (onLocationChange) {
+              onLocationChange(clickLat, clickLng);
+            }
+          }}
+        />
 
         {/* Official OpenStreetMap Tiles (100% Free, NO API key required, NO watermark) */}
         <TileLayer
@@ -298,9 +344,22 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
           }}
         />
 
-        {/* Center search location pin with glowing ping animation */}
+        {/* Center search location pin (draggable anytime with mouse) */}
         <Marker
           position={center}
+          draggable={true}
+          eventHandlers={{
+            dragend: (e) => {
+              const pos = e.target.getLatLng();
+              if (onLocationChange) {
+                onLocationChange(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+              }
+              setLocalFixed(true);
+              if (onSetLocationFixed) {
+                onSetLocationFixed(true);
+              }
+            },
+          }}
           icon={L.divIcon({
             className: 'custom-center-pin',
             html: `
@@ -337,7 +396,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
           <Popup className="voltfix-popup" autoPan={false}>
             <div className="p-2 text-center text-xs font-semibold text-slate-900">
               <span className={`block font-bold mb-0.5 ${isFixed ? 'text-emerald-600' : 'text-volt-600'}`}>
-                {isFixed ? `✓ ${t('myFixedLocation')}` : t('clickMapToRelocate')}
+                {isFixed ? `✓ ${t('myFixedLocation')}` : isBn ? 'সার্চ অবস্থান' : 'Search Location'}
               </span>
               <span className="text-[11px] font-mono text-slate-500">
                 {center[0].toFixed(4)}, {center[1].toFixed(4)}

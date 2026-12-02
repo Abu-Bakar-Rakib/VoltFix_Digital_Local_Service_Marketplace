@@ -5,6 +5,7 @@ import { Booking } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { formatBdDateTime, getBdStartOfToday } from '../../utils/dateTime';
 import { findProviderQuote } from '../../utils/bookingUtils';
+import { calculateDistanceKm } from '../../utils/distance';
 import {
   MapPin,
   Wrench,
@@ -13,6 +14,7 @@ import {
   ArrowRight,
   Send,
   CheckCircle2,
+  XCircle,
   Maximize2,
   Minimize2,
   User,
@@ -28,20 +30,6 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
-
-function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-    Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLon / 2) *
-    Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.max(0.1, R * c);
-}
 
 const createProviderBaseIcon = () => {
   return L.divIcon({
@@ -176,6 +164,7 @@ export interface CustomerWorkMapProps {
   onSelectJob?: (job: Booking) => void;
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
+  onRejectBooking?: (job: Booking) => void;
   onUpdateLocation?: (lat: number, lng: number) => Promise<void> | void;
   onChangeRadius?: (radiusKm: number) => Promise<void> | void;
   className?: string;
@@ -448,6 +437,7 @@ interface CustomerJobOptionsPanelProps {
   onSelectJob?: (job: Booking) => void;
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
+  onRejectBooking?: (job: Booking) => void;
   onChangeRadius?: (radiusKm: number) => Promise<void> | void;
   className?: string;
 }
@@ -460,6 +450,7 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
   onSelectJob,
   onSubmitQuote,
   onAcceptBooking,
+  onRejectBooking,
   onChangeRadius,
   className = '',
 }) => {
@@ -681,6 +672,17 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
                         </button>
                       )}
 
+                      {job.type === 'DIRECT' && job.status === 'PENDING' && onRejectBooking && (
+                        <button
+                          type="button"
+                          onClick={() => onRejectBooking(job)}
+                          className="h-7 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <XCircle className="w-3 h-3 stroke-[1.5]" />
+                          <span>{isBn ? 'প্রত্যাখ্যান' : 'Reject'}</span>
+                        </button>
+                      )}
+
                       {job.type === 'DIRECT' && (
                         <Link
                           to={`/bookings/${job.id}`}
@@ -725,6 +727,7 @@ interface CustomerWorkMapCanvasProps {
   onSelectJob?: (job: Booking) => void;
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
+  onRejectBooking?: (job: Booking) => void;
   height?: string;
   className?: string;
 }
@@ -738,6 +741,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
   onSelectJob,
   onSubmitQuote,
   onAcceptBooking,
+  onRejectBooking,
   height = '580px',
   className = '',
 }) => {
@@ -1040,6 +1044,17 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
                       </button>
                     )}
 
+                    {job.type === 'DIRECT' && job.status === 'PENDING' && onRejectBooking && (
+                      <button
+                        type="button"
+                        onClick={() => onRejectBooking(job)}
+                        className="flex-1 h-8 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <XCircle className="w-3 h-3 stroke-[1.5]" />
+                        <span>{isBn ? 'প্রত্যাখ্যান' : 'Reject'}</span>
+                      </button>
+                    )}
+
                     {job.type === 'DIRECT' && (
                       <Link
                         to={`/bookings/${job.id}`}
@@ -1092,6 +1107,7 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
   onSelectJob,
   onSubmitQuote,
   onAcceptBooking,
+  onRejectBooking,
   onUpdateLocation,
   onChangeRadius,
   className = '',
@@ -1116,6 +1132,7 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
         onSelectJob={onSelectJob}
         onSubmitQuote={onSubmitQuote}
         onAcceptBooking={onAcceptBooking}
+        onRejectBooking={onRejectBooking}
         height={height}
       />
       <CustomerJobOptionsPanel
@@ -1125,6 +1142,7 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
         onSelectJob={onSelectJob}
         onSubmitQuote={onSubmitQuote}
         onAcceptBooking={onAcceptBooking}
+        onRejectBooking={onRejectBooking}
         onChangeRadius={onChangeRadius}
       />
     </div>

@@ -12,6 +12,7 @@ import { LocationPickerMap } from '../components/maps/LocationPickerMap';
 import { useChat } from '../contexts/ChatContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { formatBdDateTime, getBdDateInputValue, toBdIsoString } from '../utils/dateTime';
+import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 import {
   Calendar,
   Clock,
@@ -29,6 +30,7 @@ import {
   ClipboardList,
   ArrowUpRight,
   X,
+  XCircle,
 } from 'lucide-react';
 
 export const CustomerDashboard: React.FC = () => {
@@ -43,6 +45,26 @@ export const CustomerDashboard: React.FC = () => {
   const [favorites, setFavorites] = useState<ElectricianProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [payModalBooking, setPayModalBooking] = useState<Booking | null>(null);
+  const [dismissedRejections, setDismissedRejections] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('voltfix_dismissed_rejections');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const dismissRejectionNotice = (bookingId: string) => {
+    setDismissedRejections((prev) => {
+      const next = prev.includes(bookingId) ? prev : [...prev, bookingId];
+      try {
+        localStorage.setItem('voltfix_dismissed_rejections', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // Open request form state
   const [openProblem, setOpenProblem] = useState('');
@@ -59,13 +81,15 @@ export const CustomerDashboard: React.FC = () => {
   const [acceptingQuoteId, setAcceptingQuoteId] = useState<string | null>(null);
   const [acceptNotice, setAcceptNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const fetchBookings = () => {
-    setLoading(true);
+  const fetchBookings = (silent = false) => {
+    if (!silent) setLoading(true);
     bookingService
       .getMyBookings()
       .then(setBookings)
       .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
   };
 
   const fetchFavorites = () => {
@@ -78,6 +102,13 @@ export const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     fetchBookings();
     fetchFavorites();
+    const interval = setInterval(() => fetchBookings(true), 10000);
+    const onFocus = () => fetchBookings(true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -182,6 +213,13 @@ export const CustomerDashboard: React.FC = () => {
   );
   const previousBookings = bookings.filter(
     (b) => b.status === 'CANCELLED' || (b.status === 'COMPLETED' && b.invoice?.status === 'PAID')
+  );
+
+  const visibleRejectedBookings = bookings.filter(
+    (b) =>
+      b.status === 'CANCELLED' &&
+      Boolean(b.cancelledBy_id && b.cancelledBy_id !== b.customerId) &&
+      !dismissedRejections.includes(b.id)
   );
 
   const openRequestsList = bookings.filter(
@@ -331,6 +369,12 @@ export const CustomerDashboard: React.FC = () => {
                           {t('activeJobNumber', { number: activeJob.bookingNumber })}
                         </span>
                         <StatusBadge status={activeJob.status} />
+                        <WorkDurationTimer
+                          status={activeJob.status}
+                          statusHistory={activeJob.statusHistory}
+                          updatedAt={activeJob.updatedAt}
+                          isBn={isBn}
+                        />
                         {activeJob.isEmergency && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                             {t('emergencyTag').toUpperCase()}
@@ -340,6 +384,24 @@ export const CustomerDashboard: React.FC = () => {
                       <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">
                         {activeJob.problemDescription}
                       </h3>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        {activeJob.electrician?.user?.name && (
+                          <span className="inline-flex items-center gap-1 text-slate-800 dark:text-slate-200 font-medium">
+                            <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
+                            {activeJob.electrician.user.name}
+                          </span>
+                        )}
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-slate-400" />
+                          {formatBdDateTime(activeJob.scheduledAt)}
+                        </span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-slate-400" />
+                          {activeJob.addressCity}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -352,20 +414,36 @@ export const CustomerDashboard: React.FC = () => {
                         {t('callPro')}
                       </a>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => openChat(activeJob.id, activeJob.electrician?.user?.name || 'Specialist', activeJob.electrician?.user?.avatarUrl)}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer"
-                      title="Message assigned specialist"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{t('messagePro')}</span>
-                      {(unreadByBooking[activeJob.id] || 0) > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
-                          {unreadByBooking[activeJob.id]}
-                        </span>
-                      )}
-                    </button>
+                    {(() => {
+                      const canChat = activeJob.status !== 'PENDING';
+                      return (
+                        <button
+                          type="button"
+                          disabled={!canChat}
+                          onClick={() => canChat && openChat(activeJob.id, activeJob.electrician?.user?.name || 'Specialist', activeJob.electrician?.user?.avatarUrl)}
+                          className={
+                            canChat
+                              ? 'btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
+                              : 'px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                          }
+                          title={
+                            canChat
+                              ? 'Message assigned specialist'
+                              : isBn
+                                ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
+                                : 'Chat unlocks once specialist accepts'
+                          }
+                        >
+                          <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
+                          <span>{t('messagePro')}</span>
+                          {canChat && (unreadByBooking[activeJob.id] || 0) > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
+                              {unreadByBooking[activeJob.id]}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })()}
                     {activeJob.invoice?.status !== 'PAID' && (() => {
                       const canPay = activeJob.status === 'COMPLETED';
                       return (
@@ -477,17 +555,79 @@ export const CustomerDashboard: React.FC = () => {
 
             {/* TAB 1: PRESENT APPOINTMENTS & BOOKINGS */}
             {activeTab === 'bookings' && (
-              <div>
+              <div className="space-y-4">
+                {visibleRejectedBookings.length > 0 && (
+                  <div className="space-y-2.5">
+                    {visibleRejectedBookings.map((rb) => (
+                      <div
+                        key={rb.id}
+                        className="p-4 rounded-2xl bg-rose-50/90 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <XCircle className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                                #{rb.bookingNumber}
+                              </span>
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/20">
+                                {isBn ? 'প্রোভাইডার প্রত্যাখ্যান করেছেন' : 'Rejected by Specialist'}
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {rb.problemDescription}
+                              {rb.electrician?.user?.name ? ` • ${rb.electrician.user.name}` : ''}
+                            </p>
+                            {rb.cancellationReason && (
+                              <p className="text-xs text-rose-700 dark:text-rose-300">
+                                {isBn ? 'কারণ:' : 'Reason:'} {rb.cancellationReason}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+                          <Link
+                            to="/search"
+                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                          >
+                            {isBn ? 'অন্য স্পেশালিস্ট খুঁজুন' : 'Find Another'}
+                          </Link>
+                          <Link
+                            to={`/bookings/${rb.id}`}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            {t('viewOrder')}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => dismissRejectionNotice(rb.id)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                            title={isBn ? 'বন্ধ করুন' : 'Dismiss'}
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {loading ? (
                   <LoadingSpinner label="Loading your appointments..." />
-                ) : activeBookings.length === 0 ? (
+                ) : activeBookings.length === 0 && visibleRejectedBookings.length === 0 ? (
                   <EmptyState
                     title={t('noPresentTasksTitle')}
                     description={t('noPresentTasksDesc')}
                   />
-                ) : (
+                ) : (() => {
+                  const listBookings = activeBookings.filter((b) => b.id !== activeJob?.id);
+                  if (listBookings.length === 0) return null;
+                  return (
                   <div className="space-y-3">
-                    {activeBookings.map((b) => (
+                    {listBookings.map((b) => (
                       <div
                         key={b.id}
                         className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
@@ -496,6 +636,12 @@ export const CustomerDashboard: React.FC = () => {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
                             <StatusBadge status={b.status} />
+                            <WorkDurationTimer
+                              status={b.status}
+                              statusHistory={b.statusHistory}
+                              updatedAt={b.updatedAt}
+                              isBn={isBn}
+                            />
                             {b.type === 'OPEN_REQUEST' && (
                               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
                                 {b.quotes?.length || 0} quotes
@@ -537,22 +683,36 @@ export const CustomerDashboard: React.FC = () => {
                         </div>
 
                         <div className="shrink-0 flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-                          {b.electrician && (
-                            <button
-                              type="button"
-                              onClick={() => openChat(b.id, b.electrician?.user?.name || 'Specialist', b.electrician?.user?.avatarUrl)}
-                              className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer"
-                              title="Chat with assigned specialist"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5 text-blue-500" />
-                              <span>{t('chat')}</span>
-                              {(unreadByBooking[b.id] || 0) > 0 && (
-                                <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
-                                  {unreadByBooking[b.id]}
-                                </span>
-                              )}
-                            </button>
-                          )}
+                          {b.electrician && (() => {
+                            const canChat = b.status !== 'PENDING';
+                            return (
+                              <button
+                                type="button"
+                                disabled={!canChat}
+                                onClick={() => canChat && openChat(b.id, b.electrician?.user?.name || 'Specialist', b.electrician?.user?.avatarUrl)}
+                                className={
+                                  canChat
+                                    ? 'btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
+                                    : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                                }
+                                title={
+                                  canChat
+                                    ? 'Chat with assigned specialist'
+                                    : isBn
+                                      ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
+                                      : 'Chat unlocks once specialist accepts'
+                                }
+                              >
+                                <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
+                                <span>{t('chat')}</span>
+                                {canChat && (unreadByBooking[b.id] || 0) > 0 && (
+                                  <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
+                                    {unreadByBooking[b.id]}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })()}
                           {b.invoice?.status !== 'PAID' && (() => {
                             const canPay = b.status === 'COMPLETED';
                             return (
@@ -588,21 +748,22 @@ export const CustomerDashboard: React.FC = () => {
                         </div>
                       </div>
                     ))}
+                  </div>
+                  );
+                })()}
 
-                    {previousBookings.length > 0 && (
-                      <div className="pt-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => selectTab('previous-activity')}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 py-2 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
-                        >
-                          <History className="w-3.5 h-3.5 text-amber-500" />
-                          <span>
-                            {t('lookingForPastOrders', { count: previousBookings.length })}
-                          </span>
-                        </button>
-                      </div>
-                    )}
+                {previousBookings.length > 0 && (
+                  <div className="pt-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => selectTab('previous-activity')}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 py-2 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                    >
+                      <History className="w-3.5 h-3.5 text-amber-500" />
+                      <span>
+                        {t('lookingForPastOrders', { count: previousBookings.length })}
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -904,6 +1065,10 @@ export const CustomerDashboard: React.FC = () => {
                           setOpenLat(newLat);
                           setOpenLng(newLng);
                         }}
+                        onAddressResolved={({ street, city }) => {
+                          if (street) setOpenStreet(street);
+                          if (city) setOpenCity(city);
+                        }}
                         height="210px"
                       />
                     )}
@@ -1077,9 +1242,13 @@ export const CustomerDashboard: React.FC = () => {
                                       ? isBn
                                         ? 'সম্পন্ন'
                                         : 'Completed'
-                                      : isBn
-                                        ? 'বাতিল'
-                                        : 'Cancelled'}
+                                      : b.cancelledBy_id && b.cancelledBy_id !== b.customerId
+                                        ? isBn
+                                          ? 'প্রোভাইডার প্রত্যাখ্যান'
+                                          : 'Rejected by Provider'
+                                        : isBn
+                                          ? 'বাতিল'
+                                          : 'Cancelled'}
                                   </span>
 
                                   <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -1091,6 +1260,13 @@ export const CustomerDashboard: React.FC = () => {
                                       {isBn ? 'জরুরি' : 'Emergency'}
                                     </span>
                                   )}
+
+                                  <WorkDurationTimer
+                                    status={b.status}
+                                    statusHistory={b.statusHistory}
+                                    updatedAt={b.updatedAt}
+                                    isBn={isBn}
+                                  />
                                 </div>
 
                                 <h3 className="text-sm font-semibold text-slate-950 dark:text-white truncate">

@@ -13,6 +13,7 @@ import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
+import { getBookingDistanceKm } from '../utils/distance';
 import {
   Calendar,
   MapPin,
@@ -100,6 +101,15 @@ export const BookingDetailPage: React.FC = () => {
 
   const isCompleted = booking.status === 'COMPLETED';
   const isCancelled = booking.status === 'CANCELLED';
+  const canChat = booking.status !== 'PENDING';
+  const providerDistanceKm = isElectrician
+    ? getBookingDistanceKm(
+      booking.addressLat,
+      booking.addressLng,
+      booking.electrician?.latitude,
+      booking.electrician?.longitude
+    )
+    : null;
   const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
 
   const counterpartName = isCustomer
@@ -144,6 +154,21 @@ export const BookingDetailPage: React.FC = () => {
       fetchBooking();
     } catch (err: any) {
       setActionError(err.response?.data?.error?.message || 'Failed to cancel booking.');
+    }
+  };
+
+  const handleRejectBooking = async () => {
+    const reason = window.prompt(
+      isBn ? 'কাজটি প্রত্যাখ্যান করার কারণ লিখুন (গ্রাহক এটি দেখতে পাবেন):' : 'Reason for rejecting this booking (visible to customer):',
+      isBn ? 'এই মুহূর্তে সময়সূচী মিলছে না' : 'Unavailable at the requested time'
+    );
+    if (!reason) return;
+    setActionError(null);
+    try {
+      await bookingService.cancelBooking(booking.id, reason.trim());
+      fetchBooking();
+    } catch (err: any) {
+      setActionError(err.response?.data?.error?.message || 'Failed to reject booking.');
     }
   };
 
@@ -197,7 +222,10 @@ export const BookingDetailPage: React.FC = () => {
           status={booking.status}
           statusHistory={booking.statusHistory}
           cancellationReason={booking.cancellationReason}
+          cancelledById={booking.cancelledBy_id}
+          customerId={booking.customerId}
           createdAt={booking.createdAt}
+          updatedAt={booking.updatedAt}
           isBn={isBn}
           title={t('jobTrackerTitle')}
           getStatusLabel={getStatusLabel}
@@ -223,7 +251,7 @@ export const BookingDetailPage: React.FC = () => {
                 booking.electrician?.longitude || (booking.addressLng ? booking.addressLng - 0.015 : 90.4078),
               ]}
               electricianName={booking.electrician?.user?.name || counterpartName}
-              electricianPhone={isElectrician ? undefined : (booking.electrician?.user?.phone || '+8801700112233')}
+              electricianPhone={isElectrician ? undefined : (booking.electricianPhone || booking.electrician?.user?.phone)}
               electricianAvatar={booking.electrician?.user?.avatarUrl}
               customerName={booking.customer?.name}
               customerPhone={booking.customerPhone || booking.customer?.phone}
@@ -231,7 +259,7 @@ export const BookingDetailPage: React.FC = () => {
               customerAddress={`${booking.addressStreet}, ${booking.addressCity}`}
               bookingStatus={booking.status}
               isEmergency={booking.isEmergency}
-              onOpenChat={() => setChatOpen(true)}
+              onOpenChat={() => canChat && setChatOpen(true)}
             />
           </div>
         )}
@@ -272,6 +300,11 @@ export const BookingDetailPage: React.FC = () => {
                   <div className="min-w-0">
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
                       {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
+                      {providerDistanceKm !== null && (
+                        <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                          • {providerDistanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
+                        </span>
+                      )}
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-white truncate block" title={`${booking.addressStreet}, ${booking.addressCity}`}>
                       {booking.addressStreet}, {booking.addressCity}
@@ -334,13 +367,24 @@ export const BookingDetailPage: React.FC = () => {
                 </h3>
 
                 {booking.status === 'PENDING' && (
-                  <button
-                    onClick={() => handleUpdateStatus('ACCEPTED', 'Accepted by pro')}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {t('acceptBooking')}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateStatus('ACCEPTED', 'Accepted by pro')}
+                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{t('acceptBooking')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRejectBooking}
+                      className="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <XCircle className="w-4 h-4 shrink-0" />
+                      <span>{isBn ? 'প্রত্যাখ্যান' : 'Reject'}</span>
+                    </button>
+                  </div>
                 )}
 
                 {booking.status === 'ACCEPTED' && (
@@ -401,7 +445,7 @@ export const BookingDetailPage: React.FC = () => {
                           ৳
                           {Number(
                             latestCompletedPayment.metadata?.payoutAmount ??
-                              latestCompletedPayment.amount
+                            latestCompletedPayment.amount
                           ).toFixed(2)}{' '}
                           ({latestCompletedPayment.method}) •{' '}
                           {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
@@ -443,7 +487,7 @@ export const BookingDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                {!['COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
+                {!['PENDING', 'COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
                   <button
                     onClick={handleCancelBooking}
                     className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
@@ -589,11 +633,11 @@ export const BookingDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Real-time Chat Drawer */}
+      {/* Real-time Chat Drawer (locked before acceptance) */}
       <ChatDrawer
         bookingId={booking.id}
         counterpartName={counterpartName}
-        isOpen={chatOpen}
+        isOpen={canChat && chatOpen}
         onClose={() => setChatOpen(false)}
         readOnly={isCompleted || isCancelled}
       />

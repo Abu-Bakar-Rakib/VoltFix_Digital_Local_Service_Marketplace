@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { Navigation, MapPin } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { ManualLocationButton } from './ManualLocationPicker';
+import { reverseGeocodeLocation, ResolvedAddress } from '../../utils/geocoding';
 
 // Custom glowing pin icon for location picker
 const createPickerPinIcon = () => {
@@ -40,6 +41,7 @@ interface LocationPickerMapProps {
   lat: number;
   lng: number;
   onChange: (lat: number, lng: number) => void;
+  onAddressResolved?: (address: ResolvedAddress) => void;
   height?: string;
 }
 
@@ -78,12 +80,33 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
   lat,
   lng,
   onChange,
+  onAddressResolved,
   height = '280px',
 }) => {
   const { t } = useLanguage();
   const [isLocating, setIsLocating] = useState(false);
+  const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   const [showManualPicker, setShowManualPicker] = useState(false);
+  const geocodeSeqRef = useRef(0);
+
+  const handleLocationPicked = async (newLat: number, newLng: number, fallbackLabel?: string) => {
+    onChange(newLat, newLng);
+    if (!onAddressResolved) return;
+
+    const seq = ++geocodeSeqRef.current;
+    setIsResolvingAddress(true);
+    try {
+      const resolved = await reverseGeocodeLocation(newLat, newLng, fallbackLabel);
+      if (geocodeSeqRef.current === seq) {
+        onAddressResolved(resolved);
+      }
+    } finally {
+      if (geocodeSeqRef.current === seq) {
+        setIsResolvingAddress(false);
+      }
+    }
+  };
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -99,7 +122,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
       (pos) => {
         setIsLocating(false);
         setShowManualPicker(false);
-        onChange(pos.coords.latitude, pos.coords.longitude);
+        handleLocationPicked(pos.coords.latitude, pos.coords.longitude);
       },
       () => {
         setIsLocating(false);
@@ -124,9 +147,9 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
             isOpen={showManualPicker}
             onToggle={() => setShowManualPicker((prev) => !prev)}
             onClose={() => setShowManualPicker(false)}
-            onSelectLocation={(newLat, newLng) => {
+            onSelectLocation={(newLat, newLng, areaLabel) => {
               setLocateError(null);
-              onChange(newLat, newLng);
+              handleLocationPicked(newLat, newLng, areaLabel);
             }}
             buttonClassName="font-semibold text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2.5 py-1 rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
             align="right"
@@ -162,7 +185,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <MapResizer />
-          <MapClickHandler onChange={onChange} />
+          <MapClickHandler onChange={handleLocationPicked} />
           <PanController lat={lat} lng={lng} />
 
           <Marker
@@ -173,7 +196,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
               dragend: (e) => {
                 const marker = e.target;
                 const position = marker.getLatLng();
-                onChange(position.lat, position.lng);
+                handleLocationPicked(position.lat, position.lng);
               },
             }}
           />
@@ -182,6 +205,12 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
         <div className="absolute bottom-2 left-2 z-[400] bg-white/95 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700/80 text-[10px] text-slate-800 dark:text-slate-300 font-mono shadow-md">
           📌 {lat.toFixed(4)}, {lng.toFixed(4)}
         </div>
+
+        {isResolvingAddress && (
+          <div className="absolute bottom-2 right-2 z-[400] bg-slate-900/90 text-white px-2.5 py-1 rounded-lg border border-amber-500/40 text-[10px] font-medium shadow-md">
+            Updating address...
+          </div>
+        )}
       </div>
     </div>
   );

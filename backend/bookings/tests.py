@@ -129,3 +129,109 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(len(items[0]['quotes']), 1)
         self.assertEqual(items[0]['quotes'][0]['electricianId'], str(self.provider.id))
+
+    def test_chat_locked_before_accept_and_unlocked_after(self):
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Main switchboard spark issue',
+            scheduledAt=timezone.now(),
+            addressStreet='House 10, Road 4',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.PENDING,
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        locked_res = self.client.post(
+            f'/api/chat/{booking.id}',
+            {'content': 'Hello before accept'},
+            format='json',
+        )
+        self.assertEqual(locked_res.status_code, 400)
+        self.assertEqual(locked_res.json()['error']['code'], 'BOOKING_NOT_ACCEPTED')
+
+        self.client.force_authenticate(user=self.provider_user)
+        accept_res = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'ACCEPTED', 'reason': 'Accepted'},
+            format='json',
+        )
+        self.assertEqual(accept_res.status_code, 200)
+
+        unlocked_res = self.client.post(
+            f'/api/chat/{booking.id}',
+            {'content': 'On my way soon'},
+            format='json',
+        )
+        self.assertEqual(unlocked_res.status_code, 201)
+
+    def test_provider_reject_pending_booking_notifies_customer(self):
+        from accounts.models import Notification
+
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Water pump repair',
+            scheduledAt=timezone.now(),
+            addressStreet='42 Satmasjid Road',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.PENDING,
+        )
+
+        self.client.force_authenticate(user=self.provider_user)
+        reject_res = self.client.post(
+            f'/api/bookings/{booking.id}/cancel',
+            {'reason': 'Unavailable at requested time'},
+            format='json',
+        )
+        self.assertEqual(reject_res.status_code, 200)
+        data = reject_res.json()['data']
+        self.assertEqual(data['status'], BookingStatus.CANCELLED)
+        self.assertEqual(str(data['cancelledBy_id']), str(self.provider_user.id))
+
+        notif = Notification.objects.filter(user=self.customer, entityId=str(booking.id)).first()
+        self.assertIsNotNone(notif)
+        self.assertIn('Rejected', notif.title)
+        self.assertIn('Unavailable at requested time', notif.message)
+
+    def test_customer_cannot_finish_work_and_status_history_tracks_times(self):
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Fix ceiling fan regulator',
+            scheduledAt=timezone.now(),
+            addressStreet='House 8, Road 2',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.IN_PROGRESS,
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        cust_res = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'COMPLETED'},
+            format='json',
+        )
+        self.assertEqual(cust_res.status_code, 403)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.IN_PROGRESS)
+
+        self.client.force_authenticate(user=self.provider_user)
+        pro_res = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'COMPLETED', 'reason': 'Done'},
+            format='json',
+        )
+        self.assertEqual(pro_res.status_code, 200)
+        self.assertEqual(pro_res.json()['data']['status'], BookingStatus.COMPLETED)

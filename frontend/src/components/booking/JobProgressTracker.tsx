@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BookingStatus, BookingStatusHistory } from '../../types';
 import { formatBdTime } from '../../utils/dateTime';
+import { WorkDurationTimer } from './WorkDurationTimer';
 
 export const BOOKING_PROGRESS_STEPS: BookingStatus[] = [
   'PENDING',
@@ -37,7 +38,10 @@ interface JobProgressTrackerProps {
   status: BookingStatus;
   statusHistory?: BookingStatusHistory[];
   cancellationReason?: string;
+  cancelledById?: string;
+  customerId?: string;
   createdAt?: string;
+  updatedAt?: string;
   isBn: boolean;
   title: string;
   getStatusLabel: (status: string) => string;
@@ -51,12 +55,16 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
   status,
   statusHistory,
   cancellationReason,
+  cancelledById,
+  customerId,
   createdAt,
+  updatedAt,
   isBn,
   title,
   getStatusLabel,
 }) => {
   if (status === 'CANCELLED') {
+    const isRejectedByProvider = Boolean(cancelledById && customerId && cancelledById !== customerId);
     return (
       <div className="px-4 py-3.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-500/30 flex items-center gap-3 text-rose-800 dark:text-rose-200">
         <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -64,7 +72,13 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
         </div>
         <div className="space-y-0.5 text-xs">
           <p className="font-bold">
-            {isBn ? 'বুকিং বাতিল করা হয়েছে' : 'Booking Cancelled'}
+            {isRejectedByProvider
+              ? isBn
+                ? 'সার্ভিস প্রোভাইডার বুকিংটি প্রত্যাখ্যান করেছেন'
+                : 'Booking Rejected by Service Provider'
+              : isBn
+                ? 'বুকিং বাতিল করা হয়েছে'
+                : 'Booking Cancelled'}
           </p>
           <p className="text-rose-700/90 dark:text-rose-300/90">
             {cancellationReason || (isBn ? 'কোনো কারণ উল্লেখ করা হয়নি।' : 'No reason provided.')}
@@ -110,6 +124,13 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
             ? `ধাপ ${currentIdx + 1}/${STAGE_META.length}`
             : `Step ${currentIdx + 1} of ${STAGE_META.length}`}
         </span>
+        <WorkDurationTimer
+          status={status}
+          statusHistory={statusHistory}
+          updatedAt={updatedAt}
+          isBn={isBn}
+          className="ml-auto"
+        />
       </div>
 
       {/* Desktop & Tablet Horizontal Milestone Rail */}

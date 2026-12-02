@@ -200,6 +200,7 @@ export interface Booking {
   customerPhone?: string;
   electricianPhone?: string;
   cancellationReason?: string;
+  cancelledBy_id?: string;
   createdAt: string;
   updatedAt: string;
   photos?: BookingPhoto[];

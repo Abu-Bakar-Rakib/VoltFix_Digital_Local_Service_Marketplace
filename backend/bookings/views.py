@@ -112,7 +112,7 @@ def my_bookings_list(request):
     else:
         qs = Booking.objects.filter(customer=user)
 
-    return api_success(data=BookingSerializer(qs.select_related('customer', 'electrician__user', 'service'), many=True, context={'request': request}).data)
+    return api_success(data=BookingSerializer(qs.select_related('customer', 'electrician__user', 'service').prefetch_related('statusHistory', 'quotes__electrician__user'), many=True, context={'request': request}).data)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -154,6 +154,14 @@ def update_booking_status(request, id):
     reason = request.data.get('reason', '')
     if to_status not in BookingStatus.values:
         return api_error('Invalid status transition', code='VALIDATION_ERROR', status_code=400)
+
+    # Customers cannot advance or complete provider work milestones
+    if not (is_electrician or is_admin):
+        return api_error(
+            'Only the assigned service provider can update or complete this job.',
+            code='FORBIDDEN',
+            status_code=403,
+        )
 
     from_status = booking.status
     booking.status = to_status
@@ -210,6 +218,27 @@ def cancel_booking(request, id):
         changedBy=request.user,
         reason=reason
     )
+
+    from accounts.models import Notification
+    recipient = booking.customer if is_electrician else (booking.electrician.user if is_customer and booking.electrician else None)
+    if recipient and recipient.id != request.user.id:
+        is_rejection = is_electrician and from_status == BookingStatus.PENDING
+        Notification.objects.create(
+            user=recipient,
+            title=(
+                f'Booking #{booking.bookingNumber} Rejected'
+                if is_rejection
+                else f'Booking #{booking.bookingNumber} Cancelled'
+            ),
+            message=(
+                f'{request.user.name} rejected your booking request. Reason: {reason}'
+                if is_rejection
+                else f'Booking #{booking.bookingNumber} was cancelled. Reason: {reason}'
+            ),
+            type='BOOKING_STATUS',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking cancelled.')
 

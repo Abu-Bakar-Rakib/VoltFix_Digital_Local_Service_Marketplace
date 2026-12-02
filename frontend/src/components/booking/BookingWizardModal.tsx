@@ -443,6 +443,14 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                       setValue('addressLat', newLat, { shouldValidate: true });
                       setValue('addressLng', newLng, { shouldValidate: true });
                     }}
+                    onAddressResolved={({ street, city }) => {
+                      if (street) {
+                        setValue('addressStreet', street, { shouldValidate: true, shouldDirty: true });
+                      }
+                      if (city) {
+                        setValue('addressCity', city, { shouldValidate: true, shouldDirty: true });
+                      }
+                    }}
                     height="220px"
                   />
                 </div>

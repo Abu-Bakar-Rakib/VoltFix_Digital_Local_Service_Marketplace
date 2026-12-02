@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from voltfix.response import api_success, api_error
 from .models import Message
 from .serializers import MessageSerializer
-from bookings.models import Booking
+from bookings.models import Booking, BookingStatus
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -58,6 +58,13 @@ def messages_view(request, bookingId):
     if request.method == 'GET':
         messages = Message.objects.filter(booking=booking).select_related('sender').order_by('createdAt')
         return api_success(data=MessageSerializer(messages, many=True).data)
+
+    if booking.status == BookingStatus.PENDING:
+        return api_error(
+            'Chat is locked until the service provider accepts the booking.',
+            code='BOOKING_NOT_ACCEPTED',
+            status_code=400,
+        )
 
     # POST: Send new message
     content = request.data.get('content', '').strip()
