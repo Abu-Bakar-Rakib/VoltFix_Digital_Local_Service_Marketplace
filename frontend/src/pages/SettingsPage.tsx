@@ -585,17 +585,17 @@ export const SettingsPage: React.FC = () => {
           </div>
         )}
 
-        {/* Preferences Card */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-5">
+        {/* Unified Preferences Card */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
             {t('preferences')}
           </h4>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {/* Theme selector */}
-            <div className="py-3 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+            <div className="py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
                   {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                 </div>
                 <div>
@@ -608,16 +608,16 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="btn-secondary !text-xs !py-1.5 !px-3"
+                className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
               >
                 {theme === 'dark' ? t('lightTheme') : t('darkTheme')}
               </button>
             </div>
 
             {/* Language selector */}
-            <div className="py-3 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
+            <div className="py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
                   <Globe className="w-4 h-4" />
                 </div>
                 <div>
@@ -627,7 +627,7 @@ export const SettingsPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
@@ -650,73 +650,66 @@ export const SettingsPage: React.FC = () => {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Notifications, Dispatch Alerts & Account Access */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            {t('notificationsTitle')}
-          </h4>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            <label className="flex items-center justify-between py-3 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
-              <div className="flex items-center gap-3">
-                <Bell className="w-4 h-4 text-amber-500 shrink-0" />
+            {/* Messages (SMS) */}
+            <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
+                </div>
                 <div>
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                    {t('smsNotifications')}
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    {language === 'bn' ? 'মেসেজ' : 'Message'}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {language === 'bn' ? 'টেকনিশিয়ান রওনা হলে বা কোটেশন আসলে এসএমএস পান' : 'Receive real-time SMS when a technician is on the way or quotes arrive'}
-                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">SMS</p>
                 </div>
               </div>
               <input
                 type="checkbox"
+                aria-label={t('smsNotifications')}
                 checked={smsNotifications}
                 onChange={(e) => setSmsNotifications(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600"
+                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
               />
             </label>
 
-            <label className="flex items-center justify-between py-3 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
-              <div className="flex items-center gap-3">
-                <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+            {/* Notifications (Email / Alerts) */}
+            <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
                 <div>
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                    {t('emailNotifications')}
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    {language === 'bn' ? 'নোটিফিকেশন' : 'Notification'}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {language === 'bn' ? 'পিডিএফ পেমেন্ট রসিদ এবং কাজের সারাংশ' : 'Automated PDF payment receipts and job completion summaries'}
-                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Email</p>
                 </div>
               </div>
               <input
                 type="checkbox"
+                aria-label={t('emailNotifications')}
                 checked={emailNotifications}
                 onChange={(e) => setEmailNotifications(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600"
+                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
               />
             </label>
 
-            <div className="pt-4 pb-1 px-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+            {/* Account Roles & Access */}
+            <div className="pt-3 pb-1 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
                   <Shield className="w-4 h-4" />
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">Account Roles & Access</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Need to access VoltFix as another role or specialist account?
-                  </p>
-                </div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  {language === 'bn' ? 'অ্যাকাউন্ট ভূমিকা ও অ্যাক্সেস' : 'Account Roles & Access'}
+                </p>
               </div>
               <Link
                 to="/login"
                 className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
               >
-                Switch Account Role
+                {language === 'bn' ? 'ভূমিকা পরিবর্তন' : 'Switch Account Role'}
               </Link>
             </div>
           </div>
