@@ -176,23 +176,23 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 w-screen h-screen bg-slate-50 dark:bg-slate-950 flex flex-col'
-          : `w-full h-full min-h-[580px] sm:min-h-[660px] rounded-3xl overflow-hidden border border-slate-300 dark:border-slate-700/80 shadow-lg dark:shadow-2xl relative flex flex-col ${className}`
+          ? 'fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 flex flex-col'
+          : `w-full h-full min-h-[300px] lg:min-h-[600px] rounded-3xl overflow-hidden border border-slate-300 dark:border-slate-700/80 shadow-lg dark:shadow-2xl relative isolate flex flex-col ${className}`
       }
     >
       {/* Location Toast Message */}
       {locationToast && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-2xl bg-slate-900/95 text-white border border-slate-700 shadow-2xl text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100%-2rem)] px-3.5 py-2 rounded-2xl bg-slate-900/95 text-white border border-slate-700 shadow-2xl text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <Navigation className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{locationToast}</span>
+          <span className="truncate">{locationToast}</span>
         </div>
       )}
 
       {/* Top Controls Bar */}
-      <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none gap-2">
+      <div className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between pointer-events-none gap-2">
         {/* Left Badges */}
         <div className="flex items-center gap-2 pointer-events-auto flex-wrap">
-          <div className="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/70 text-xs text-slate-800 dark:text-slate-300 flex items-center gap-1.5 shadow-md">
+          <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/70 text-xs text-slate-800 dark:text-slate-300 flex items-center gap-1.5 shadow-md">
             <Zap className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
             <span className="hidden sm:inline">{t('clickMapToRelocate')}</span>
             <span className="text-volt-600 dark:text-volt-400 font-bold">({radiusKm}km)</span>
@@ -205,7 +205,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         </div>
 
         {/* Right Actions: Manual Set Location + GPS Device Location Fixed + Fullscreen Toggle */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pointer-events-auto">
           <ManualLocationButton
             lat={center[0]}
             lng={center[1]}
@@ -219,7 +219,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
               setLocationToast(label ? `Location set: ${label}` : 'Location updated!');
               setTimeout(() => setLocationToast(null), 4000);
             }}
-            buttonClassName="px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-amber-500 shadow-md"
+            buttonClassName="px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-amber-500 shadow-md"
             align="right"
           />
 
@@ -227,7 +227,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
             type="button"
             onClick={handleUseDeviceLocation}
             disabled={isLocating}
-            className={`px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-md group cursor-pointer ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-xl backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-md group cursor-pointer ${
               isFixed
                 ? 'bg-emerald-500 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/40'
                 : 'bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:text-volt-600 dark:hover:text-volt-400 hover:border-volt-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -248,18 +248,18 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
           <button
             type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
-            className="px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 pointer-events-auto shadow-md group cursor-pointer"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 pointer-events-auto shadow-md group cursor-pointer"
             title={isFullscreen ? `${t('exitFullscreen')} (Esc)` : t('fullscreenMap')}
           >
             {isFullscreen ? (
               <>
                 <Minimize2 className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400" />
-                <span className="font-semibold">{t('exitFullscreen')}</span>
+                <span className="hidden sm:inline font-semibold">{t('exitFullscreen')}</span>
               </>
             ) : (
               <>
                 <Maximize2 className="w-3.5 h-3.5 text-volt-500 dark:text-volt-400 group-hover:scale-110 transition-transform" />
-                <span className="font-semibold">{t('fullscreenMap')}</span>
+                <span className="hidden sm:inline font-semibold">{t('fullscreenMap')}</span>
               </>
             )}
           </button>

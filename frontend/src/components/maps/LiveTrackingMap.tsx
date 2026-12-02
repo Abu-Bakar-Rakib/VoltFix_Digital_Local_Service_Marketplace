@@ -279,7 +279,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
           </div>
 
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">{headerName}</h3>
               {!isElectrician && <ShieldCheck className="w-4 h-4 text-blue-500" />}
               {isEmergency && (
@@ -321,7 +321,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       </div>
 
       {/* Map View */}
-      <div className="relative w-full h-[320px] sm:h-[380px] bg-slate-100 dark:bg-slate-950">
+      <div className="relative isolate w-full h-[280px] sm:h-[380px] bg-slate-100 dark:bg-slate-950">
         <MapContainer
           center={currentProLat && currentProLng ? [currentProLat, currentProLng] : customerLocation}
           zoom={14}

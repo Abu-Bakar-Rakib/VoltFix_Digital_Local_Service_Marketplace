@@ -230,7 +230,7 @@ export const SearchPage: React.FC = () => {
         )}
 
         {/* 4. Footer: Location/Emergency + Book Direct CTA */}
-        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 mt-auto">
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 mt-auto">
           <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 truncate">
             <span className="flex items-center gap-1 truncate">
               <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
@@ -285,7 +285,7 @@ export const SearchPage: React.FC = () => {
             </div>
 
             {/* Right Group: Distance, Sort, Emergency, View Mode */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0 scrollbar-none">
+            <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
               {/* Radius Dropdown */}
               <div className="relative shrink-0">
                 <select
@@ -336,11 +336,10 @@ export const SearchPage: React.FC = () => {
                   setLng(newLng);
                   setIsDeviceLocationFixed(true);
                 }}
-                buttonClassName={`h-10 px-3 rounded-xl text-xs font-semibold shrink-0 border ${
-                  isDeviceLocationFixed
+                buttonClassName={`h-10 px-3 rounded-xl text-xs font-semibold shrink-0 border ${isDeviceLocationFixed
                     ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                     : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-amber-500'
-                }`}
+                  }`}
                 align="right"
               />
 
@@ -469,7 +468,7 @@ export const SearchPage: React.FC = () => {
                   }
                 />
               ) : (
-                <div className="space-y-4 max-h-[calc(100vh-210px)] overflow-y-auto pr-1">
+                <div className="space-y-4 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto lg:pr-1">
                   {electricians.map(renderElectricianCard)}
                 </div>
               )}

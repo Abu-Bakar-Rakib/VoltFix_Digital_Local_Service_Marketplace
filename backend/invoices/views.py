@@ -187,8 +187,8 @@ def process_payment(request):
         'ROCKET': 'Rocket (MFS)',
         'MOBILE_BANKING': f"Mobile Banking ({data.get('provider', 'MFS')})",
         'CARD': f"Card Payment ({data.get('cardBrand', 'Credit/Debit')})",
-        'COD': 'Cash on Delivery (Doorstep)',
-        'CASH': 'Cash on Delivery',
+        'COD': 'Cash',
+        'CASH': 'Cash',
         'ONLINE_SANDBOX': 'Online Sandbox',
         'WALLET': 'Digital Wallet'
     }

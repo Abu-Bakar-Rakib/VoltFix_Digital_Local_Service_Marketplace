@@ -217,7 +217,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       payloadAccount = cleanDigits.slice(-4) ? `•••• ${cleanDigits.slice(-4)}` : '•••• 4242';
     } else if (paymentCategory === 'COD') {
       methodCode = 'COD';
-      payloadProvider = 'Doorstep Cash on Delivery';
+      payloadProvider = 'Cash';
       payloadAccount = 'Direct Cash Settlement';
     }
 
@@ -307,8 +307,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
-      <div className="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl p-5 sm:p-7 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-4">
+      <div className="relative my-auto w-full max-w-xl rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl p-5 sm:p-7 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
 
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
@@ -354,11 +354,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                {paymentCategory === 'COD' ? (language === 'bn' ? 'ক্যাশ অন ডেলিভারি নিশ্চিত হয়েছে' : 'Order Confirmed (Cash on Delivery)') : t('paymentCompleteTitle')}
+                {paymentCategory === 'COD' ? (language === 'bn' ? 'ক্যাশ পেমেন্ট নিশ্চিত হয়েছে' : 'Order Confirmed (Cash)') : t('paymentCompleteTitle')}
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
                 {paymentCategory === 'COD'
-                  ? (language === 'bn' ? 'আপনার সার্ভিস ক্যাশ অন ডেলিভারিতে নিশ্চিত করা হয়েছে। কাজ শেষ হলে টেকনিশিয়ানকে নগদ অর্থ প্রদান করুন।' : 'Your service is confirmed under Cash on Delivery. Please hand cash to the specialist upon completion.')
+                  ? (language === 'bn' ? 'আপনার সার্ভিস ক্যাশ পেমেন্টে নিশ্চিত করা হয়েছে। কাজ শেষ হলে টেকনিশিয়ানকে নগদ অর্থ প্রদান করুন।' : 'Your service is confirmed under Cash payment. Please hand cash to the specialist upon completion.')
                   : t('paymentCompleteDesc')}
               </p>
             </div>
@@ -557,7 +557,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <span className="text-xs font-bold">{language === 'bn' ? 'কার্ড' : 'Credit / Debit Card'}</span>
                 </button>
 
-                {/* 3. Cash on Delivery (COD) */}
+                {/* 3. Cash */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('COD')}
@@ -567,7 +567,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     }`}
                 >
                   <Banknote className="w-5 h-5" />
-                  <span className="text-xs font-bold">{language === 'bn' ? 'ক্যাশ (নগদ)' : 'Cash on Delivery'}</span>
+                  <span className="text-xs font-bold">{language === 'bn' ? 'ক্যাশ (নগদ)' : 'Cash'}</span>
                 </button>
               </div>
             </div>
@@ -758,7 +758,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             )}
 
-            {/* TAB CONTENT 3: CASH ON DELIVERY (COD) */}
+            {/* TAB CONTENT 3: CASH */}
             {paymentCategory === 'COD' && (
               <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3.5 animate-in fade-in duration-200">
                 <div className="flex items-center gap-3">
@@ -767,7 +767,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Doorstep Cash Settlement
+                      Cash Settlement
                     </h4>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
                       Pay in physical cash directly to the specialist upon task completion
@@ -809,7 +809,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               {isProcessing ? (
                 'Processing Transaction...'
               ) : paymentCategory === 'COD' ? (
-                `Confirm Cash on Delivery (৳${totalPayable.toFixed(2)})`
+                `Confirm Cash (৳${totalPayable.toFixed(2)})`
               ) : paymentCategory === 'MOBILE_BANKING' ? (
                 `Pay ৳${totalPayable.toFixed(2)} with ${mobileProvider}`
               ) : (

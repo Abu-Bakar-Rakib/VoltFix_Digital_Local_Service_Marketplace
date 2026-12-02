@@ -172,8 +172,8 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const stepLabels = ['Service', 'Problem', 'Location', 'Confirm'];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
-      <div className="relative w-full max-w-xl max-h-[92dvh] flex flex-col rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-slate-900 dark:text-slate-100">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-5">
+      <div className="relative my-auto w-full max-w-xl max-h-[92dvh] flex flex-col rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-slate-900 dark:text-slate-100">
 
         {/* Simple & Clean Header: Worker Name Only */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02]">
@@ -452,7 +452,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
             {/* STEP 4: Review & Confirm */}
             {step === 4 && (
               <div className="space-y-4 animate-in fade-in">
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-amber-500" />

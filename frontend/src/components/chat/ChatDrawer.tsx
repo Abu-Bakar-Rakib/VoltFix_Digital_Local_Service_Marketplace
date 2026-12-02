@@ -212,7 +212,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   })();
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full sm:max-w-md bg-white dark:bg-[#0D1322] border-l border-slate-200/90 dark:border-white/[0.08] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 text-slate-900 dark:text-slate-100">
+    <div className="fixed inset-y-0 right-0 z-50 w-full h-[100dvh] sm:max-w-md bg-white dark:bg-[#0D1322] border-l border-slate-200/90 dark:border-white/[0.08] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 text-slate-900 dark:text-slate-100">
       
       {/* Messenger Header */}
       <div className="px-4 py-3 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-md">
@@ -421,7 +421,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
           {/* Messenger Input Bar */}
           <form
             onSubmit={handleSendMessage}
-            className="p-2.5 px-3 bg-white dark:bg-[#0D1322] border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-2"
+            className="p-2.5 px-3 pb-[max(env(safe-area-inset-bottom),0.625rem)] bg-white dark:bg-[#0D1322] border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-2"
           >
             <input
               type="file"

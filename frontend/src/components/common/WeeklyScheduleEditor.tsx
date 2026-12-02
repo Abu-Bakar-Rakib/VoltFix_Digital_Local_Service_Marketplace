@@ -111,11 +111,10 @@ export const WeeklyScheduleEditor: React.FC<WeeklyScheduleEditorProps> = ({
               key={day}
               type="button"
               onClick={() => toggleDay(idx)}
-              className={`py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                active
+              className={`py-2 rounded-lg text-[11px] sm:text-xs font-bold border transition-colors cursor-pointer ${active
                   ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-xs'
                   : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-amber-400'
-              }`}
+                }`}
             >
               {day}
             </button>
@@ -124,7 +123,7 @@ export const WeeklyScheduleEditor: React.FC<WeeklyScheduleEditorProps> = ({
       </div>
 
       {/* Start & End Time */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
           <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
             <Clock className="w-3 h-3" />
@@ -134,7 +133,7 @@ export const WeeklyScheduleEditor: React.FC<WeeklyScheduleEditorProps> = ({
             type="time"
             value={startTime}
             onChange={(e) => onChangeStartTime(e.target.value)}
-            className="input-base text-xs"
+            className="input-base w-full text-xs"
           />
         </div>
         <div>
@@ -146,7 +145,7 @@ export const WeeklyScheduleEditor: React.FC<WeeklyScheduleEditorProps> = ({
             type="time"
             value={endTime}
             onChange={(e) => onChangeEndTime(e.target.value)}
-            className="input-base text-xs"
+            className="input-base w-full text-xs"
           />
         </div>
       </div>

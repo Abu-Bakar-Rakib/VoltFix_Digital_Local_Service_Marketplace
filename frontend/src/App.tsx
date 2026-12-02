@@ -63,9 +63,9 @@ export const App: React.FC = () => {
             <SocketProvider>
               <ChatProvider>
                 <Router>
-                  <div className="flex flex-col min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#080C14] dark:text-slate-100 transition-colors duration-200">
+                  <div className="flex flex-col min-h-screen pb-20 md:pb-0 bg-[#F8FAFC] text-slate-900 dark:bg-[#080C14] dark:text-slate-100 transition-colors duration-200">
                     <Navbar />
-                    <main className="flex-1 pb-16 md:pb-0">
+                    <main className="flex-1">
                       <Suspense
                         fallback={
                           <div className="min-h-[50vh] flex items-center justify-center">
