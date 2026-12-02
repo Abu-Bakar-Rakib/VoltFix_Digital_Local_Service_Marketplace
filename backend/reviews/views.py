@@ -19,13 +19,20 @@ def create_review(request):
     if not booking.electrician:
         return api_error('Booking has no electrician assigned', code='BAD_REQUEST', status_code=400)
 
+    try:
+        rating = int(data.get('rating'))
+    except (TypeError, ValueError):
+        rating = 0
+    if rating < 1 or rating > 5:
+        return api_error('Please select a rating between 1 and 5 stars.', code='INVALID_RATING', status_code=400)
+
     review, created = Review.objects.update_or_create(
         booking=booking,
         defaults={
             'customer': request.user,
             'electrician': booking.electrician,
-            'rating': int(data.get('rating', 5)),
-            'comment': data.get('comment', ''),
+            'rating': rating,
+            'comment': (data.get('comment') or '').strip(),
             'photos': data.get('photos', [])
         }
     )

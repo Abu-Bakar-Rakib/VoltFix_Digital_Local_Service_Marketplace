@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Invoice } from '../../types';
 import { invoiceService } from '../../services/invoice.service';
 import { generatePaymentPdf } from '../../utils/paymentPdf';
@@ -82,13 +82,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 }) => {
   const { t, language } = useLanguage();
   // Electrician Creation State
-  const [laborCost, setLaborCost] = useState<number>(45);
-  const [partsCost, setPartsCost] = useState<number>(20);
-  const [notes, setNotes] = useState<string>('Standard 90-day electrical work warranty.');
-  const [items, setItems] = useState<{ description: string; cost: number }[]>([
-    { description: 'Labor & diagnostic fee', cost: 45 },
-    { description: 'Parts / copper cabling & breaker', cost: 20 },
-  ]);
+  const initialLabor = invoice?.laborCost ?? Math.max(0, defaultAmount || 45);
+  const initialParts = invoice?.partsCost ?? 0;
+  const [laborCost, setLaborCost] = useState<number>(initialLabor);
+  const [partsCost, setPartsCost] = useState<number>(initialParts);
+  const [notes, setNotes] = useState<string>(invoice?.notes || 'Standard 90-day electrical work warranty.');
+  const [items, setItems] = useState<{ description: string; cost: number }[]>(
+    Array.isArray(invoice?.items) && invoice.items.length > 0
+      ? invoice.items
+      : [{ description: 'Labor & diagnostic fee', cost: initialLabor }]
+  );
 
   // Customer Payment Category & Options
   const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('MOBILE_BANKING');
@@ -108,24 +111,43 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [receiptData, setReceiptData] = useState<any | null>(null);
   const [copiedTxn, setCopiedTxn] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setError(null);
+    if (isElectrician) {
+      const nextLabor = invoice ? Number(invoice.laborCost) || 0 : Math.max(0, Number(defaultAmount) || 45);
+      const nextParts = invoice ? Number(invoice.partsCost) || 0 : 0;
+      setLaborCost(nextLabor);
+      setPartsCost(nextParts);
+      setNotes(invoice?.notes || 'Standard 90-day electrical work warranty.');
+      setItems(
+        Array.isArray(invoice?.items) && invoice.items.length > 0
+          ? invoice.items.map((it) => ({
+              description: it.description || '',
+              cost: Number(it.cost) || 0,
+            }))
+          : [{ description: 'Labor & diagnostic fee', cost: nextLabor }]
+      );
+    }
+  }, [isOpen, isElectrician, invoice?.id, defaultAmount]);
+
   if (!isOpen) return null;
 
   const totalPayable = invoice ? invoice.totalAmount : defaultAmount;
   const providerDisplayName = electricianName || invoice?.electrician?.user?.name || 'Service Provider';
   const providerDisplayPhone = electricianPhone || invoice?.electrician?.user?.phone;
-  const estimatedProviderPayout = Number(
-    (invoice
-      ? Math.max(0, invoice.totalAmount - (invoice.platformFee || 0))
-      : totalPayable * 0.9
-    ).toFixed(2)
-  );
 
   const handleAddItem = () => {
     setItems([...items, { description: '', cost: 0 }]);
   };
 
   const handleRemoveItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
+    const remaining = items.filter((_, i) => i !== index);
+    setItems(remaining);
+    if (remaining.length > 0) {
+      const sum = remaining.reduce((acc, curr) => acc + (Number(curr.cost) || 0), 0);
+      setPartsCost(Math.max(0, sum - laborCost));
+    }
   };
 
   const handleItemChange = (index: number, field: 'description' | 'cost', value: any) => {
@@ -140,18 +162,34 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   // Submit invoice (Electrician)
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
+    const safeLabor = Number(laborCost) || 0;
+    const safeParts = Number(partsCost) || 0;
+    if (safeLabor < 0 || safeParts < 0) {
+      setError(
+        language === 'bn'
+          ? 'শ্রম বা যন্ত্রাংশের খরচ ঋণাত্মক হতে পারবে না।'
+          : 'Labor and parts costs cannot be negative.'
+      );
+      return;
+    }
+
     setIsProcessing(true);
     setError(null);
     try {
       await invoiceService.createInvoice(bookingId, {
-        laborCost,
-        partsCost,
-        items,
+        laborCost: safeLabor,
+        partsCost: safeParts,
+        items: items.filter((item) => item.description.trim() || Number(item.cost) > 0),
         notes,
       });
       onSuccess();
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Failed to issue invoice.');
+      setError(
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.response?.data?.detail ||
+          'Failed to issue invoice.'
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -190,8 +228,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   // Process Customer Payment
   const handlePay = async () => {
+    if (!invoice) {
+      setError(
+        language === 'bn'
+          ? 'প্রোভাইডার ইনভয়েস ইস্যু না করা পর্যন্ত পেমেন্ট করা যাবে না।'
+          : 'Payment is only available after the service provider issues an invoice.'
+      );
+      return;
+    }
     if (!canPay) {
-      setError('Payment is only available after the specialist completes the job.');
+      setError('Payment is only available after the specialist completes the job and issues an invoice.');
       return;
     }
     setIsProcessing(true);
@@ -327,7 +373,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       : t('invoiceTitle')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {receiptData ? (language === 'bn' ? 'অফিসিয়াল লেনদেন রসিদ' : 'Official transaction receipt') : t('selectPaymentMethod')}
+                {receiptData
+                  ? language === 'bn'
+                    ? 'অফিসিয়াল লেনদেন রসিদ'
+                    : 'Official transaction receipt'
+                  : isElectrician && (!invoice || invoice.status !== 'PAID')
+                    ? language === 'bn'
+                      ? 'শ্রম, যন্ত্রাংশ ও কাজের বিবরণ লিখুন'
+                      : 'Enter labor, parts & itemized breakdown'
+                    : t('selectPaymentMethod')}
               </p>
             </div>
           </div>
@@ -397,11 +451,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
               {receiptData.metadata?.autoSettledToProvider && (
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                  <span>{language === 'bn' ? 'প্রোভাইডারকে পাঠানো হয়েছে:' : 'Sent to Provider:'}</span>
+                  <span>{language === 'bn' ? 'প্রোভাইডার:' : 'Provider:'}</span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-right">
                     {receiptData.metadata.providerName || providerDisplayName}
-                    {receiptData.metadata.providerPhone ? ` (${receiptData.metadata.providerPhone})` : ''} • ৳
-                    {Number(receiptData.metadata.payoutAmount ?? estimatedProviderPayout).toFixed(2)}
+                    {receiptData.metadata.providerPhone ? ` (${receiptData.metadata.providerPhone})` : ''}
                   </span>
                 </div>
               )}
@@ -516,11 +569,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         : `Auto-sent to ${providerDisplayName}${providerDisplayPhone ? ` (${providerDisplayPhone})` : ''}`}
                   </span>
                 </span>
-                {paymentCategory !== 'COD' && (
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
-                    ৳{estimatedProviderPayout.toFixed(2)} {language === 'bn' ? 'প্রাপ্য' : 'payout'}
-                  </span>
-                )}
               </div>
             </div>
 
@@ -760,49 +808,49 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
             {/* TAB CONTENT 3: CASH */}
             {paymentCategory === 'COD' && (
-              <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3.5 animate-in fade-in duration-200">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <Banknote className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Cash Settlement
-                    </h4>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Pay in physical cash directly to the specialist upon task completion
-                    </p>
-                  </div>
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3 animate-in fade-in duration-200">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Banknote className="w-5 h-5" />
                 </div>
-
-                <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                  <div className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Zero advance payment or prepayment required</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Inspect wiring and fixes before handing cash</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Exact amount due on site: <strong className="text-slate-900 dark:text-white">৳{totalPayable.toFixed(2)}</strong></span>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                    {language === 'bn' ? 'নগদ পেমেন্ট (ক্যাশ)' : 'Cash on Service'}
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    {language === 'bn' ? (
+                      <>
+                        সরাসরি স্পেশালিস্টকে{' '}
+                        <strong className="text-slate-900 dark:text-white">৳{totalPayable.toFixed(2)}</strong> নগদ দিন।
+                      </>
+                    ) : (
+                      <>
+                        Pay <strong className="text-slate-900 dark:text-white">৳{totalPayable.toFixed(2)}</strong> in cash directly to the specialist.
+                      </>
+                    )}
+                  </p>
                 </div>
               </div>
             )}
 
             {/* Pay Button */}
-            {!canPay && (
+            {(!canPay || !invoice) && (
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Payment becomes clickable once the service provider completes the job.</span>
+                <span>
+                  {!invoice
+                    ? language === 'bn'
+                      ? 'প্রোভাইডার ইনভয়েস ইস্যু করলে পেমেন্ট বাটন সক্রিয় হবে।'
+                      : 'Payment becomes clickable once the service provider issues an invoice.'
+                    : language === 'bn'
+                      ? 'প্রোভাইডার কাজ সম্পন্ন করলে পেমেন্ট বাটন সক্রিয় হবে।'
+                      : 'Payment becomes clickable once the service provider completes the job.'}
+                </span>
               </div>
             )}
             <button
               type="button"
               onClick={handlePay}
-              disabled={isProcessing || !canPay}
+              disabled={isProcessing || !canPay || !invoice}
               className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
                 }`}
             >
@@ -909,7 +957,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center text-xs">
-              <span className="text-slate-600 dark:text-slate-400">Total with 5% fee & tax:</span>
+              <span className="text-slate-600 dark:text-slate-400">
+                {language === 'bn' ? '১০% প্ল্যাটফর্ম ফিসহ মোট:' : 'Total with 10% platform fee:'}
+              </span>
               <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">
                 ৳{((laborCost + partsCost) * 1.1).toFixed(2)}
               </span>

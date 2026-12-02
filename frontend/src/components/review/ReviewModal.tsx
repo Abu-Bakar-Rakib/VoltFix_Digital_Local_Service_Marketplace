@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StarRating } from '../common/StarRating';
 import { reviewService } from '../../services/review.service';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -20,17 +20,25 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onSuccess,
 }) => {
   const { t } = useLanguage();
-  const [rating, setRating] = useState<number>(5);
+  const [rating, setRating] = useState<number>(0);
   const [comment, setComment] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRating(0);
+    setComment('');
+    setError(null);
+    setIsSubmitting(false);
+  }, [isOpen, bookingId]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!comment.trim() || comment.length < 5) {
-      setError(t('commentMinLengthError'));
+    if (rating < 1 || rating > 5) {
+      setError(t('selectRatingError'));
       return;
     }
 
@@ -65,8 +73,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         return t('rating3');
       case 2:
         return t('rating2');
-      default:
+      case 1:
         return t('rating1');
+      default:
+        return '';
     }
   };
 
@@ -107,11 +117,20 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 rating={rating}
                 interactive={true}
                 size={32}
-                onChange={(r) => setRating(r)}
+                onChange={(r) => {
+                  setRating(r);
+                  if (error) setError(null);
+                }}
               />
             </div>
-            <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-2">
-              {getRatingFeedback(rating)}
+            <p
+              className={`text-xs mt-2 ${
+                rating > 0
+                  ? 'font-bold text-amber-600 dark:text-amber-400'
+                  : 'font-medium text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {rating > 0 ? getRatingFeedback(rating) : t('tapStarToRate')}
             </p>
           </div>
 

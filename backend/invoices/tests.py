@@ -44,6 +44,33 @@ class PaymentBusinessLogicTests(TestCase):
             status=BookingStatus.COMPLETED
         )
 
+    def _issue_invoice(self, labor=350.0, parts=0.0):
+        fee = round((labor + parts) * 0.10, 2)
+        total = round(labor + parts + fee, 2)
+        return Invoice.objects.create(
+            booking=self.booking,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=labor,
+            partsCost=parts,
+            tax=0.0,
+            platformFee=fee,
+            totalAmount=total,
+            items=[{'description': 'Service & diagnostic', 'cost': labor}],
+            notes='90-day warranty',
+            status=InvoiceStatus.ISSUED,
+        )
+
+    def test_payment_blocked_without_provider_invoice(self):
+        self.client.force_authenticate(user=self.customer)
+        response = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 350.0,
+            'method': 'BKASH',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error']['code'], 'INVOICE_REQUIRED')
+
     def test_payment_blocked_before_job_completed(self):
         in_progress_booking = Booking.objects.create(
             customer=self.customer,
@@ -67,6 +94,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(response.json()['error']['code'], 'JOB_NOT_COMPLETED')
 
     def test_mobile_banking_bkash_payment(self):
+        self._issue_invoice(labor=350.0, parts=0.0)
         self.client.force_authenticate(user=self.customer)
         response = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
@@ -87,7 +115,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, BookingStatus.COMPLETED)
 
-        # Verify auto-generated invoice
+        # Verify invoice marked PAID
         self.assertIsNotNone(self.booking.invoice)
         self.assertEqual(self.booking.invoice.status, InvoiceStatus.PAID)
 
@@ -108,32 +136,34 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(payment.acknowledgedBy, self.electrician_user)
         self.assertTrue(payment.metadata['autoSettledToProvider'])
         self.assertEqual(payment.metadata['payoutStatus'], 'SENT')
-        self.assertEqual(payment.metadata['payoutAmount'], 346.5)
+        self.assertEqual(payment.metadata['payoutAmount'], 350.0)
         self.assertEqual(payment.metadata['providerName'], 'Electrician Pro')
         self.assertEqual(data['data']['receipt']['providerPayout']['payoutStatus'], 'SENT')
 
     def test_duplicate_payment_rejected(self):
+        self._issue_invoice(labor=350.0, parts=0.0)
         self.client.force_authenticate(user=self.customer)
         first = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
-            'amount': 350.0,
+            'amount': 385.0,
             'method': 'BKASH',
         }, format='json')
         self.assertEqual(first.status_code, 201)
 
         second = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
-            'amount': 350.0,
+            'amount': 385.0,
             'method': 'BKASH',
         }, format='json')
         self.assertEqual(second.status_code, 400)
         self.assertEqual(second.json()['error']['code'], 'ALREADY_PAID')
 
     def test_card_payment_with_metadata(self):
+        self._issue_invoice(labor=450.0, parts=0.0)
         self.client.force_authenticate(user=self.customer)
         response = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
-            'amount': 500.0,
+            'amount': 495.0,
             'method': 'CARD',
             'cardBrand': 'Visa',
             'cardLast4': '4242',
@@ -150,10 +180,11 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(payment.metadata['cardLast4'], '4242')
 
     def test_cash_on_delivery_payment(self):
+        self._issue_invoice(labor=350.0, parts=0.0)
         self.client.force_authenticate(user=self.customer)
         response = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
-            'amount': 350.0,
+            'amount': 385.0,
             'method': 'COD'
         }, format='json')
 
@@ -166,11 +197,12 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertTrue(payment.transactionId.startswith('TXN-COD-'))
 
     def test_electrician_earnings_api(self):
+        self._issue_invoice(labor=350.0, parts=0.0)
         # Pay booking first
         self.client.force_authenticate(user=self.customer)
         pay_res = self.client.post('/api/payments/', {
             'bookingId': str(self.booking.id),
-            'amount': 350.0,
+            'amount': 385.0,
             'method': 'BKASH',
             'transactionId': 'BKASH12345'
         }, format='json')
@@ -189,3 +221,82 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertIn('availableBalance', earn_data)
         self.assertGreater(earn_data['totalNet'], 0)
         self.assertGreaterEqual(earn_data['completedPayouts'], 1)
+
+    def test_issue_and_update_invoice_via_dispatch_endpoint(self):
+        self.client.force_authenticate(user=self.electrician_user)
+        create_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': 500,
+            'partsCost': 150,
+            'items': [
+                {'description': 'Main breaker diagnostic', 'cost': 500},
+                {'description': 'MCB replacement', 'cost': 150},
+            ],
+            'notes': '90-day warranty',
+        }, format='json')
+        self.assertEqual(create_res.status_code, 201)
+        payload = create_res.json()['data']
+        self.assertEqual(payload['laborCost'], 500.0)
+        self.assertEqual(payload['partsCost'], 150.0)
+        self.assertEqual(payload['platformFee'], 65.0)
+        self.assertEqual(payload['totalAmount'], 715.0)
+
+        # Updating existing ISSUED invoice should return 200
+        update_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': 600,
+            'partsCost': 100,
+            'items': [{'description': 'Updated labor', 'cost': 600}],
+            'notes': 'Updated warranty',
+        }, format='json')
+        self.assertEqual(update_res.status_code, 200)
+        self.assertEqual(update_res.json()['data']['totalAmount'], 770.0)
+
+        # Fetching via GET dispatch endpoint should work for customer and electrician
+        self.client.force_authenticate(user=self.customer)
+        get_res = self.client.get(f'/api/invoices/{self.booking.id}')
+        self.assertEqual(get_res.status_code, 200)
+        self.assertEqual(get_res.json()['data']['totalAmount'], 770.0)
+
+    def test_issue_zero_cost_invoice_allowed_and_rejects_negative_or_non_assigned(self):
+        self.client.force_authenticate(user=self.electrician_user)
+        zero_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': 0,
+            'partsCost': 0,
+            'items': [],
+            'notes': 'No labor or parts charged.',
+        }, format='json')
+        self.assertEqual(zero_res.status_code, 201)
+        self.assertEqual(zero_res.json()['data']['totalAmount'], 0.0)
+
+        neg_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': -50,
+            'partsCost': 0,
+            'items': [],
+        }, format='json')
+        self.assertEqual(neg_res.status_code, 400)
+        self.assertEqual(neg_res.json()['error']['code'], 'INVALID_AMOUNT')
+
+        # Customer cannot issue invoice
+        self.client.force_authenticate(user=self.customer)
+        cust_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': 200,
+            'partsCost': 0,
+        }, format='json')
+        self.assertEqual(cust_res.status_code, 403)
+
+    def test_provider_cannot_issue_invoice_after_payment_completed(self):
+        self._issue_invoice(labor=300.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+        pay_res = self.client.post('/api/payments/', {
+            'bookingId': str(self.booking.id),
+            'amount': 330.0,
+            'method': 'BKASH',
+        }, format='json')
+        self.assertEqual(pay_res.status_code, 201)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        reissue_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': 400.0,
+            'partsCost': 0.0,
+        }, format='json')
+        self.assertEqual(reissue_res.status_code, 400)
+        self.assertEqual(reissue_res.json()['error']['code'], 'ALREADY_PAID')

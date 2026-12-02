@@ -175,7 +175,7 @@ export const BookingDetailPage: React.FC = () => {
     } catch (err: any) {
       setActionError(
         err.response?.data?.error?.message ||
-          (reasonModalMode === 'reject' ? 'Failed to reject booking.' : 'Failed to cancel booking.')
+        (reasonModalMode === 'reject' ? 'Failed to reject booking.' : 'Failed to cancel booking.')
       );
       setReasonModalMode(null);
     } finally {
@@ -428,13 +428,15 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                <button
-                  onClick={() => setInvoiceModalOpen(true)}
-                  className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
-                >
-                  <FileText className="w-4 h-4" />
-                  {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
-                </button>
+                {!latestCompletedPayment && booking.invoice?.status !== 'PAID' && (
+                  <button
+                    onClick={() => setInvoiceModalOpen(true)}
+                    className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <FileText className="w-4 h-4" />
+                    {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
+                  </button>
+                )}
 
                 {latestCompletedPayment && (
                   <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
@@ -542,20 +544,23 @@ export const BookingDetailPage: React.FC = () => {
 
                 {(() => {
                   const isPaid = booking.invoice?.status === 'PAID';
-                  const canPay = isPaid || booking.status === 'COMPLETED';
+                  const hasInvoice = Boolean(booking.invoice);
+                  const canPay = isPaid || (booking.status === 'COMPLETED' && hasInvoice);
+                  const lockedTooltip =
+                    booking.status !== 'COMPLETED'
+                      ? isBn
+                        ? 'কাজ সম্পন্ন হলে এবং প্রোভাইডার ইনভয়েস দিলে পেমেন্ট করা যাবে'
+                        : 'Payment unlocks after specialist completes the job and issues an invoice'
+                      : isBn
+                        ? 'প্রোভাইডার ইনভয়েস ইস্যু করলে পেমেন্ট করা যাবে'
+                        : 'Payment unlocks after the service provider issues an invoice';
                   return (
                     <div className="space-y-1.5">
                       <button
                         type="button"
                         disabled={!canPay}
                         onClick={() => canPay && setInvoiceModalOpen(true)}
-                        title={
-                          canPay
-                            ? undefined
-                            : isBn
-                              ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                              : 'Payment unlocks after specialist marks the job Completed'
-                        }
+                        title={canPay ? undefined : lockedTooltip}
                         className={
                           canPay
                             ? 'btn-primary w-full justify-center !py-2.5 cursor-pointer'
@@ -568,14 +573,20 @@ export const BookingDetailPage: React.FC = () => {
                             ? t('viewPaidReceipt')
                             : booking.invoice
                               ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
-                              : `Pay / Settle Service Fee (৳${(booking.electrician?.hourlyRate || 200).toFixed(2)})`}
+                              : isBn
+                                ? 'প্রোভাইডারের ইনভয়েসের অপেক্ষায়'
+                                : 'Waiting for Provider Invoice'}
                         </span>
                       </button>
                       {!canPay && (
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                          {isBn
-                            ? 'স্পেশালিস্ট কাজ সম্পন্ন করলে পেমেন্ট বাটন সক্রিয় হবে।'
-                            : 'Payment button unlocks once the specialist completes the job.'}
+                          {booking.status !== 'COMPLETED'
+                            ? isBn
+                              ? 'কাজ সম্পন্ন ও প্রোভাইডার ইনভয়েস ইস্যু করলে পেমেন্ট বাটন সক্রিয় হবে।'
+                              : 'Payment button unlocks once the job is completed and an invoice is issued.'
+                            : isBn
+                              ? 'প্রোভাইডার ইনভয়েস ইস্যু করলে পেমেন্ট বাটন সক্রিয় হবে।'
+                              : 'Payment button unlocks once the specialist issues an invoice.'}
                         </p>
                       )}
                     </div>
@@ -606,9 +617,6 @@ export const BookingDetailPage: React.FC = () => {
                       </p>
                       {latestCompletedPayment.acknowledgedAt && (
                         <p className="text-[11px] opacity-80 mt-0.5">
-                          {latestCompletedPayment.metadata?.payoutAmount !== undefined
-                            ? `৳${Number(latestCompletedPayment.metadata.payoutAmount).toFixed(2)} payout • `
-                            : ''}
                           {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
                         </p>
                       )}
@@ -684,7 +692,7 @@ export const BookingDetailPage: React.FC = () => {
         bookingId={booking.id}
         invoice={booking.invoice || null}
         isElectrician={isElectrician}
-        canPay={booking.status === 'COMPLETED'}
+        canPay={booking.status === 'COMPLETED' && Boolean(booking.invoice)}
         isOpen={invoiceModalOpen}
         defaultAmount={booking.electrician?.hourlyRate || 200}
         electricianName={booking.electrician?.user?.name}
@@ -842,11 +850,10 @@ export const BookingDetailPage: React.FC = () => {
                   key={preset}
                   type="button"
                   onClick={() => setReasonInput(preset)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                    reasonInput === preset
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${reasonInput === preset
                       ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
                       : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
-                  }`}
+                    }`}
                 >
                   {preset}
                 </button>

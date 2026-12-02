@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Star } from 'lucide-react';
 
 interface StarRatingProps {
@@ -20,18 +20,26 @@ export const StarRating: React.FC<StarRatingProps> = ({
   onChange,
   interactive = false,
 }) => {
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const displayRating = interactive && hoverRating !== null ? hoverRating : rating;
+
   return (
-    <div className="inline-flex items-center gap-1">
+    <div
+      className="inline-flex items-center gap-1"
+      onMouseLeave={() => interactive && setHoverRating(null)}
+    >
       <div className="flex items-center">
         {Array.from({ length: maxStars }).map((_, index) => {
           const starValue = index + 1;
-          const isFilled = starValue <= Math.round(rating);
+          const isFilled = starValue <= Math.round(displayRating);
 
           return (
             <button
               key={index}
               type="button"
               disabled={!interactive}
+              aria-label={interactive ? `Rate ${starValue} star${starValue > 1 ? 's' : ''}` : undefined}
+              onMouseEnter={() => interactive && setHoverRating(starValue)}
               onClick={() => interactive && onChange && onChange(starValue)}
               className={`${interactive ? 'cursor-pointer hover:scale-110 transition-transform' : 'cursor-default'} p-0.5`}
             >

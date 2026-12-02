@@ -82,3 +82,32 @@ class ReviewAndDisputeTests(TestCase):
         dispute.refresh_from_db()
         self.assertEqual(dispute.status, DisputeStatus.RESOLVED)
         self.assertEqual(dispute.resolvedBy, self.admin)
+
+    def test_create_review_requires_explicit_star_rating(self):
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(user=self.customer)
+
+        missing_rating = client.post('/api/reviews/', {
+            'bookingId': str(self.booking.id),
+            'comment': 'Great job!',
+        }, format='json')
+        self.assertEqual(missing_rating.status_code, 400)
+        self.assertEqual(missing_rating.json()['error']['code'], 'INVALID_RATING')
+
+        zero_rating = client.post('/api/reviews/', {
+            'bookingId': str(self.booking.id),
+            'rating': 0,
+            'comment': '',
+        }, format='json')
+        self.assertEqual(zero_rating.status_code, 400)
+        self.assertEqual(zero_rating.json()['error']['code'], 'INVALID_RATING')
+
+        valid_review = client.post('/api/reviews/', {
+            'bookingId': str(self.booking.id),
+            'rating': 4,
+            'comment': '',
+        }, format='json')
+        self.assertEqual(valid_review.status_code, 201)
+        self.assertEqual(valid_review.json()['data']['rating'], 4)

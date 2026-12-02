@@ -1,7 +1,7 @@
 import uuid
-import random
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 from bookings.models import Booking
 from electricians.models import ElectricianProfile
 
@@ -29,7 +29,7 @@ class PaymentStatus(models.TextChoices):
     REFUNDED = 'REFUNDED', 'Refunded'
 
 def generate_invoice_number():
-    return f"INV-2026-{random.randint(100, 999)}"
+    return f"INV-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
 class Invoice(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

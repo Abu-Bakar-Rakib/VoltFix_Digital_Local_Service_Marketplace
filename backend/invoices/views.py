@@ -11,68 +11,75 @@ from .serializers import InvoiceSerializer, PaymentSerializer
 from bookings.models import Booking, BookingStatus, BookingStatusHistory
 from accounts.models import Notification
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-@transaction.atomic
-def create_invoice(request, bookingId):
+def _create_invoice_impl(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
         return api_error('Only electricians can create invoices', code='FORBIDDEN', status_code=403)
 
-    booking = Booking.objects.select_for_update().filter(id=bookingId).first()
-    if not booking:
-        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update().filter(id=bookingId).first()
+        if not booking:
+            return api_error('Booking not found', code='NOT_FOUND', status_code=404)
 
-    if booking.electrician_id != profile.id and getattr(request.user, 'role', '') != 'ADMIN':
-        return api_error('Only the assigned electrician can create an invoice for this booking', code='FORBIDDEN', status_code=403)
+        if booking.electrician_id != profile.id and getattr(request.user, 'role', '') != 'ADMIN':
+            return api_error('Only the assigned electrician can create an invoice for this booking', code='FORBIDDEN', status_code=403)
 
-    data = request.data
-    labor_cost = float(data.get('laborCost', 0.0))
-    parts_cost = float(data.get('partsCost', 0.0))
-    tax = float(data.get('tax', 0.0))
-    platform_fee = round((labor_cost + parts_cost) * 0.10, 2)
-    total_amount = round(labor_cost + parts_cost + tax + platform_fee, 2)
+        existing_invoice = Invoice.objects.filter(booking=booking).first()
+        if (existing_invoice and existing_invoice.status == InvoiceStatus.PAID) or Payment.objects.filter(
+            booking=booking, status=PaymentStatus.COMPLETED
+        ).exists():
+            return api_error('Payment has already been completed for this booking; invoice cannot be issued or modified.', code='ALREADY_PAID', status_code=400)
 
-    invoice, created = Invoice.objects.update_or_create(
-        booking=booking,
-        defaults={
-            'electrician': profile,
-            'customer': booking.customer,
-            'laborCost': labor_cost,
-            'partsCost': parts_cost,
-            'tax': tax,
-            'platformFee': platform_fee,
-            'totalAmount': total_amount,
-            'items': data.get('items', []),
-            'notes': data.get('notes', ''),
-            'status': InvoiceStatus.ISSUED,
-        }
-    )
+        data = request.data
+        try:
+            labor_cost = float(data.get('laborCost') or 0.0)
+            parts_cost = float(data.get('partsCost') or 0.0)
+            tax = float(data.get('tax') or 0.0)
+        except (TypeError, ValueError):
+            return api_error('Invalid numeric cost value in invoice payload.', code='INVALID_INPUT', status_code=400)
 
-    try:
-        Notification.objects.create(
-            user=booking.customer,
-            title='Invoice Issued',
-            message=f'Specialist {profile.user.name} issued an itemized invoice of ৳{total_amount:.2f} for booking #{booking.bookingNumber}.',
-            type='INVOICE',
-            entityId=str(booking.id),
-            entityType='BOOKING'
+        if labor_cost < 0 or parts_cost < 0 or tax < 0:
+            return api_error('Invoice costs cannot be negative.', code='INVALID_AMOUNT', status_code=400)
+
+        platform_fee = round((labor_cost + parts_cost) * 0.10, 2)
+        total_amount = round(labor_cost + parts_cost + tax + platform_fee, 2)
+
+        items = data.get('items', [])
+        if not isinstance(items, list):
+            items = []
+
+        invoice, created = Invoice.objects.update_or_create(
+            booking=booking,
+            defaults={
+                'electrician': profile,
+                'customer': booking.customer,
+                'laborCost': labor_cost,
+                'partsCost': parts_cost,
+                'tax': tax,
+                'platformFee': platform_fee,
+                'totalAmount': total_amount,
+                'items': items,
+                'notes': data.get('notes', '') or '',
+                'status': InvoiceStatus.ISSUED,
+            }
         )
-    except Exception:
-        pass
 
-    return api_success(data=InvoiceSerializer(invoice).data, message='Invoice issued.', status_code=201 if created else 200)
+        try:
+            Notification.objects.create(
+                user=booking.customer,
+                title='Invoice Issued' if created else 'Invoice Updated',
+                message=f'Specialist {profile.user.name} issued an itemized invoice of ৳{total_amount:.2f} for booking #{booking.bookingNumber}.',
+                type='INVOICE',
+                entityId=str(booking.id),
+                entityType='BOOKING'
+            )
+        except Exception:
+            pass
 
-@api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
-def invoice_booking_dispatch(request, bookingId):
-    if request.method == 'POST':
-        return create_invoice(request, bookingId)
-    return get_invoice_by_booking(request, bookingId)
+        return api_success(data=InvoiceSerializer(invoice).data, message='Invoice issued.', status_code=201 if created else 200)
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def get_invoice_by_booking(request, bookingId):
+
+def _get_invoice_by_booking_impl(request, bookingId):
     invoice = Invoice.objects.filter(booking_id=bookingId).select_related('customer', 'electrician__user').first()
     if not invoice:
         return api_error('Invoice not found for this booking', code='NOT_FOUND', status_code=404)
@@ -85,6 +92,26 @@ def get_invoice_by_booking(request, bookingId):
         return api_error('You do not have permission to view this invoice', code='FORBIDDEN', status_code=403)
 
     return api_success(data=InvoiceSerializer(invoice).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_invoice(request, bookingId):
+    return _create_invoice_impl(request, bookingId)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def invoice_booking_dispatch(request, bookingId):
+    if request.method == 'POST':
+        return _create_invoice_impl(request, bookingId)
+    return _get_invoice_by_booking_impl(request, bookingId)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_invoice_by_booking(request, bookingId):
+    return _get_invoice_by_booking_impl(request, bookingId)
 
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
@@ -143,36 +170,19 @@ def process_payment(request):
     electrician = booking.electrician
     provider_user = electrician.user if electrician and hasattr(electrician, 'user') else None
     invoice = getattr(booking, 'invoice', None)
-    now = timezone.now()
-
-    # Auto-generate invoice if missing (e.g. direct customer payment or instant settlement)
     if not invoice:
-        settled_amount = float(data.get('amount') or (electrician.hourlyRate if electrician else 200.0))
-        platform_fee = round(settled_amount * 0.10, 2)
-        net_payout = round(settled_amount - platform_fee, 2)
-        invoice = Invoice.objects.create(
-            booking=booking,
-            electrician=electrician,
-            customer=booking.customer,
-            laborCost=net_payout,
-            partsCost=0.0,
-            tax=0.0,
-            platformFee=platform_fee,
-            totalAmount=round(settled_amount, 2),
-            items=[{
-                'description': f"On-site service diagnostic & labor ({booking.problemDescription[:45]}...)",
-                'cost': net_payout
-            }],
-            notes="Auto-generated invoice during payment settlement.",
-            status=InvoiceStatus.PAID,
-            approvedAt=now
+        return api_error(
+            'Payment is only available after the service provider issues an invoice.',
+            code='INVOICE_REQUIRED',
+            status_code=400,
         )
-    else:
-        if not invoice.electrician and electrician:
-            invoice.electrician = electrician
-        invoice.status = InvoiceStatus.PAID
-        invoice.approvedAt = now
-        invoice.save()
+
+    now = timezone.now()
+    if not invoice.electrician and electrician:
+        invoice.electrician = electrician
+    invoice.status = InvoiceStatus.PAID
+    invoice.approvedAt = now
+    invoice.save()
 
     amount = float(data.get('amount', invoice.totalAmount))
     platform_fee = round(float(invoice.platformFee or (amount * 0.10)), 2)
