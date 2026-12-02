@@ -204,6 +204,13 @@ def cancel_booking(request, id):
     if not (is_electrician or is_customer or is_admin):
         return api_error('You do not have permission to cancel this booking', code='FORBIDDEN', status_code=403)
 
+    if booking.status in (BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED) and not is_admin:
+        return api_error(
+            'Cannot cancel booking once work has started.',
+            code='BOOKING_LOCKED',
+            status_code=400,
+        )
+
     reason = request.data.get('reason', 'Cancelled by user')
     from_status = booking.status
     booking.status = BookingStatus.CANCELLED

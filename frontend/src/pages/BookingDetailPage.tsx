@@ -56,6 +56,9 @@ export const BookingDetailPage: React.FC = () => {
   const [disputeDescription, setDisputeDescription] = useState<string>('');
   const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
   const [disputeNotice, setDisputeNotice] = useState<string | null>(null);
+  const [reasonModalMode, setReasonModalMode] = useState<'cancel' | 'reject' | null>(null);
+  const [reasonInput, setReasonInput] = useState<string>('');
+  const [submittingCancelOrReject, setSubmittingCancelOrReject] = useState<boolean>(false);
 
   const fetchBooking = () => {
     if (id) {
@@ -102,6 +105,7 @@ export const BookingDetailPage: React.FC = () => {
   const isCompleted = booking.status === 'COMPLETED';
   const isCancelled = booking.status === 'CANCELLED';
   const canChat = booking.status !== 'PENDING';
+  const canCancel = !['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(booking.status);
   const providerDistanceKm = isElectrician
     ? getBookingDistanceKm(
       booking.addressLat,
@@ -146,29 +150,36 @@ export const BookingDetailPage: React.FC = () => {
     }
   };
 
-  const handleCancelBooking = async () => {
-    const reason = window.prompt('Please provide a reason for cancelling this booking:');
-    if (!reason) return;
-    try {
-      await bookingService.cancelBooking(booking.id, reason);
-      fetchBooking();
-    } catch (err: any) {
-      setActionError(err.response?.data?.error?.message || 'Failed to cancel booking.');
-    }
+  const handleCancelBooking = () => {
+    setReasonInput(isBn ? 'সময়সূচী পরিবর্তন করতে চাই' : 'Need to reschedule');
+    setReasonModalMode('cancel');
   };
 
-  const handleRejectBooking = async () => {
-    const reason = window.prompt(
-      isBn ? 'কাজটি প্রত্যাখ্যান করার কারণ লিখুন (গ্রাহক এটি দেখতে পাবেন):' : 'Reason for rejecting this booking (visible to customer):',
-      isBn ? 'এই মুহূর্তে সময়সূচী মিলছে না' : 'Unavailable at the requested time'
-    );
-    if (!reason) return;
+  const handleRejectBooking = () => {
+    setReasonInput(isBn ? 'এই মুহূর্তে সময়সূচী মিলছে না' : 'Unavailable at the requested time');
+    setReasonModalMode('reject');
+  };
+
+  const handleConfirmCancelOrReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reasonModalMode || submittingCancelOrReject) return;
+    const trimmed = reasonInput.trim();
+    if (!trimmed) return;
+    setSubmittingCancelOrReject(true);
     setActionError(null);
     try {
-      await bookingService.cancelBooking(booking.id, reason.trim());
+      await bookingService.cancelBooking(booking.id, trimmed);
+      setReasonModalMode(null);
+      setReasonInput('');
       fetchBooking();
     } catch (err: any) {
-      setActionError(err.response?.data?.error?.message || 'Failed to reject booking.');
+      setActionError(
+        err.response?.data?.error?.message ||
+          (reasonModalMode === 'reject' ? 'Failed to reject booking.' : 'Failed to cancel booking.')
+      );
+      setReasonModalMode(null);
+    } finally {
+      setSubmittingCancelOrReject(false);
     }
   };
 
@@ -186,8 +197,8 @@ export const BookingDetailPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-10 transition-colors">
-      <div className="w-full space-y-6">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-5 sm:py-8 px-3 sm:px-6 lg:px-10 transition-colors">
+      <div className="w-full space-y-4 sm:space-y-6">
         {/* Navigation Breadcrumb */}
         <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
           <Link
@@ -367,7 +378,7 @@ export const BookingDetailPage: React.FC = () => {
                 </h3>
 
                 {booking.status === 'PENDING' && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => handleUpdateStatus('ACCEPTED', 'Accepted by pro')}
@@ -487,10 +498,23 @@ export const BookingDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                {!['PENDING', 'COMPLETED', 'IN_PROGRESS', 'CANCELLED'].includes(booking.status) && (
+                {booking.status !== 'PENDING' && booking.status !== 'CANCELLED' && (
                   <button
-                    onClick={handleCancelBooking}
-                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
+                    type="button"
+                    disabled={!canCancel}
+                    onClick={() => canCancel && handleCancelBooking()}
+                    title={
+                      canCancel
+                        ? undefined
+                        : isBn
+                          ? 'কাজ শুরু হওয়ার পর আর বাতিল করা যাবে না'
+                          : 'Cannot cancel after work process starts'
+                    }
+                    className={
+                      canCancel
+                        ? 'w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer'
+                        : 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-bold opacity-60 cursor-not-allowed'
+                    }
                   >
                     {t('cancelBookingBtn')}
                   </button>
@@ -602,10 +626,23 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {!['COMPLETED', 'IN_PROGRESS'].includes(booking.status) && (
+                {!isCancelled && (
                   <button
-                    onClick={handleCancelBooking}
-                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
+                    type="button"
+                    disabled={!canCancel}
+                    onClick={() => canCancel && handleCancelBooking()}
+                    title={
+                      canCancel
+                        ? undefined
+                        : isBn
+                          ? 'কাজ শুরু হওয়ার পর আর বাতিল করা যাবে না'
+                          : 'Cannot cancel after work process starts'
+                    }
+                    className={
+                      canCancel
+                        ? 'w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer'
+                        : 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-bold opacity-60 cursor-not-allowed'
+                    }
                   >
                     {t('cancelBookingBtn')}
                   </button>
@@ -688,7 +725,7 @@ export const BookingDetailPage: React.FC = () => {
 
       {/* Dispute Modal */}
       {disputeOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -711,7 +748,7 @@ export const BookingDetailPage: React.FC = () => {
                 setSubmittingDispute(false);
               }
             }}
-            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+            className="relative my-auto bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -753,6 +790,104 @@ export const BookingDetailPage: React.FC = () => {
               </button>
               <button type="submit" disabled={submittingDispute} className="btn-primary">
                 {submittingDispute ? (isBn ? 'পাঠানো হচ্ছে...' : 'Submitting...') : (isBn ? 'দাখিল করুন' : 'Submit Dispute')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Mobile-Friendly Cancel / Reject Reason Modal */}
+      {reasonModalMode && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4">
+          <form
+            onSubmit={handleConfirmCancelOrReject}
+            className="relative my-auto bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
+                <XCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {reasonModalMode === 'reject'
+                    ? isBn
+                      ? 'বুকিং প্রত্যাখ্যান করুন'
+                      : 'Reject Booking'
+                    : isBn
+                      ? 'বুকিং বাতিল করুন'
+                      : 'Cancel Booking'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {reasonModalMode === 'reject'
+                    ? isBn
+                      ? 'গ্রাহক আপনার কারণটি দেখতে পাবেন'
+                      : 'Visible to the customer'
+                    : isBn
+                      ? 'বাতিল করার কারণ লিখুন'
+                      : 'Please provide a brief reason'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(reasonModalMode === 'reject'
+                ? isBn
+                  ? ['সময়সূচী মিলছে না', 'এলাকা অনেক দূরে', 'অন্য কাজে ব্যস্ত']
+                  : ['Unavailable at requested time', 'Location too far', 'On another job']
+                : isBn
+                  ? ['সময়সূচী পরিবর্তন করতে চাই', 'সমস্যা সমাধান হয়ে গেছে', 'অন্য সময় বুক করবো']
+                  : ['Need to reschedule', 'Issue already resolved', 'Booked by mistake']
+              ).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setReasonInput(preset)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                    reasonInput === preset
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <textarea
+                rows={3}
+                required
+                value={reasonInput}
+                onChange={(e) => setReasonInput(e.target.value)}
+                placeholder={isBn ? 'কারণ লিখুন...' : 'Enter reason...'}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setReasonModalMode(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                {isBn ? 'ফিরে যান' : 'Back'}
+              </button>
+              <button
+                type="submit"
+                disabled={submittingCancelOrReject}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors disabled:opacity-60"
+              >
+                {submittingCancelOrReject
+                  ? isBn
+                    ? 'প্রক্রিয়াধীন...'
+                    : 'Submitting...'
+                  : reasonModalMode === 'reject'
+                    ? isBn
+                      ? 'প্রত্যাখ্যান নিশ্চিত করুন'
+                      : 'Confirm Reject'
+                    : isBn
+                      ? 'বাতিল নিশ্চিত করুন'
+                      : 'Confirm Cancel'}
               </button>
             </div>
           </form>

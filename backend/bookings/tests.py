@@ -235,3 +235,38 @@ class BookingBusinessLogicTests(TestCase):
         )
         self.assertEqual(pro_res.status_code, 200)
         self.assertEqual(pro_res.json()['data']['status'], BookingStatus.COMPLETED)
+
+    def test_cannot_cancel_after_process_starts_for_customer_or_provider(self):
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Short circuit troubleshooting',
+            scheduledAt=timezone.now(),
+            addressStreet='House 3, Road 1',
+            addressCity='Dhaka',
+            addressLat=23.8103,
+            addressLng=90.4125,
+            customerPhone=self.customer.phone,
+            status=BookingStatus.IN_PROGRESS,
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        cust_cancel = self.client.post(
+            f'/api/bookings/{booking.id}/cancel',
+            {'reason': 'Changed mind'},
+            format='json',
+        )
+        self.assertEqual(cust_cancel.status_code, 400)
+        self.assertEqual(cust_cancel.json()['error']['code'], 'BOOKING_LOCKED')
+
+        self.client.force_authenticate(user=self.provider_user)
+        pro_cancel = self.client.post(
+            f'/api/bookings/{booking.id}/cancel',
+            {'reason': 'Too busy'},
+            format='json',
+        )
+        self.assertEqual(pro_cancel.status_code, 400)
+        self.assertEqual(pro_cancel.json()['error']['code'], 'BOOKING_LOCKED')
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.IN_PROGRESS)

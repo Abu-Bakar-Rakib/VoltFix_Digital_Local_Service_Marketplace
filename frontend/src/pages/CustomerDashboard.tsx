@@ -250,7 +250,7 @@ export const CustomerDashboard: React.FC = () => {
               <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 {isBn ? 'গ্রাহক অপশনসমূহ' : 'Dashboard Options'}
               </p>
-              <nav className="space-y-1">
+              <nav className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 lg:gap-1">
                 <button
                   type="button"
                   onClick={() => selectTab('bookings')}
@@ -1125,7 +1125,7 @@ export const CustomerDashboard: React.FC = () => {
               return (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/60 dark:bg-white/[0.05] border border-slate-200/60 dark:border-white/[0.06] self-start">
+                    <div className="w-full sm:w-auto flex flex-wrap sm:inline-flex items-center p-1 rounded-xl bg-slate-200/60 dark:bg-white/[0.05] border border-slate-200/60 dark:border-white/[0.06] self-start">
                       {(
                         [
                           { key: 'ALL', label: t('filterAll', { count: previousBookings.length }) },
