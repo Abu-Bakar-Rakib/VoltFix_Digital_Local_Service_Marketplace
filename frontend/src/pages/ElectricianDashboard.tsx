@@ -506,6 +506,11 @@ export const ElectricianDashboard: React.FC = () => {
                 onSelectJob={(job) => setSelectedJobId(job.id)}
                 onSubmitQuote={openQuoteModal}
                 onAcceptBooking={handleAcceptBooking}
+                onChangeRadius={async (serviceRadiusKm) => {
+                  setProfile((prev) => (prev ? { ...prev, serviceRadiusKm } : prev));
+                  const updated = await electricianService.updateProfile({ serviceRadiusKm });
+                  setProfile(updated);
+                }}
               />
             )}
           </aside>

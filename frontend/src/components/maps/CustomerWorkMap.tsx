@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Booking } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { ManualLocationPanel } from './ManualLocationPicker';
 import { formatBdDateTime, getBdStartOfToday } from '../../utils/dateTime';
 import { findProviderQuote } from '../../utils/bookingUtils';
 import {
@@ -17,7 +16,6 @@ import {
   Maximize2,
   Minimize2,
   User,
-  Compass,
   Search,
   LocateFixed,
   X,
@@ -146,6 +144,14 @@ const MapPanController: React.FC<{ targetCoords: [number, number] | null }> = ({
   return null;
 };
 
+const MapInstanceCapture: React.FC<{ mapRef: React.MutableRefObject<L.Map | null> }> = ({ mapRef }) => {
+  const map = useMap();
+  useEffect(() => {
+    mapRef.current = map;
+  }, [map, mapRef]);
+  return null;
+};
+
 const BaseMapClickHandler: React.FC<{ enabled: boolean; onPick: (lat: number, lng: number) => void }> = ({
   enabled,
   onPick,
@@ -171,6 +177,7 @@ export interface CustomerWorkMapProps {
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
   onUpdateLocation?: (lat: number, lng: number) => Promise<void> | void;
+  onChangeRadius?: (radiusKm: number) => Promise<void> | void;
   className?: string;
   height?: string;
 }
@@ -312,12 +319,12 @@ export function useCustomerWorkMap({
 
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
+      setIsSettingLocation(true);
       setLocationNotice(
         isBn
-          ? 'জিপিএস চালু নেই — পাশের লোকেশন পিন আইকন দিয়ে এলাকা সেট করুন'
-          : 'GPS unavailable — use the Map Pin icon to set your location'
+          ? 'জিপিএস চালু নেই — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
+          : 'GPS unavailable — zoom & move the map to place the pin, then click Set'
       );
-      setShowManualPicker(true);
       return;
     }
     setLocating(true);
@@ -326,6 +333,7 @@ export function useCustomerWorkMap({
       async (pos) => {
         const nextLat = Number(pos.coords.latitude.toFixed(6));
         const nextLng = Number(pos.coords.longitude.toFixed(6));
+        setIsSettingLocation(false);
         setLiveLocation([nextLat, nextLng]);
         setActiveCoords([nextLat, nextLng]);
         try {
@@ -333,7 +341,7 @@ export function useCustomerWorkMap({
             await onUpdateLocation(nextLat, nextLng);
           }
           setLocationNotice(
-            isBn ? 'আপনার বর্তমান অবস্থান অনুযায়ী কাজ সাজানো হয়েছে' : 'Updated location and sorted nearby customers'
+            isBn ? 'আপনার বর্তমান জিপিএস অবস্থান সেট করা হয়েছে' : 'Updated to your current GPS location'
           );
         } catch {
           setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current GPS location');
@@ -343,12 +351,12 @@ export function useCustomerWorkMap({
       },
       () => {
         setLocating(false);
+        setIsSettingLocation(true);
         setLocationNotice(
           isBn
-            ? 'লোকেশন কাজ করছে না — পিন আইকন দিয়ে ম্যানুয়ালি সেট করুন'
-            : 'GPS blocked/unavailable — use Set Location icon to pick manually'
+            ? 'লোকেশন অনুমতি মেলেনি — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
+            : 'Location permission not granted — zoom & move map to place the pin, then click Set'
         );
-        setShowManualPicker(true);
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -440,6 +448,7 @@ interface CustomerJobOptionsPanelProps {
   onSelectJob?: (job: Booking) => void;
   onSubmitQuote?: (job: Booking) => void;
   onAcceptBooking?: (bookingId: string) => void;
+  onChangeRadius?: (radiusKm: number) => Promise<void> | void;
   className?: string;
 }
 
@@ -451,10 +460,12 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
   onSelectJob,
   onSubmitQuote,
   onAcceptBooking,
+  onChangeRadius,
   className = '',
 }) => {
   const { language } = useLanguage();
   const isBn = language === 'bn';
+  const [savingRadius, setSavingRadius] = useState(false);
   const {
     filterType,
     setFilterType,
@@ -462,22 +473,12 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
     setSearchQuery,
     withinRadiusOnly,
     setWithinRadiusOnly,
-    locating,
-    locationNotice,
-    setLocationNotice,
     setActiveCoords,
     validJobs,
     filteredJobs,
     emergencyCount,
     directCount,
     openCount,
-    handleUseMyLocation,
-    liveLocation,
-    isSettingLocation,
-    setIsSettingLocation,
-    showManualPicker,
-    setShowManualPicker,
-    handleSetManualLocation,
   } = state;
 
   return (
@@ -497,38 +498,41 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
                 : `${filteredJobs.length} active • ${providerRadiusKm} km`}
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={handleUseMyLocation}
-          disabled={locating}
-          className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-amber-500/15 dark:bg-slate-800 dark:hover:bg-amber-500/20 text-slate-700 dark:text-slate-200 hover:text-amber-700 dark:hover:text-amber-300 border border-slate-200/80 dark:border-white/10 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
-          title={isBn ? 'আপনার বর্তমান জিপিএস অবস্থান ব্যবহার করুন' : 'Update with your current GPS location'}
-        >
-          <LocateFixed className="w-3 h-3 stroke-[1.75] text-amber-500" />
-          <span>{locating ? (isBn ? 'খুঁজছে...' : 'Locating...') : isBn ? 'জিপিএস' : 'GPS'}</span>
-        </button>
       </div>
 
-      {locationNotice && (
-        <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2">
-          <span>{locationNotice}</span>
-          <button type="button" onClick={() => setLocationNotice(null)} className="text-slate-400 hover:text-slate-600 shrink-0 cursor-pointer">
-            <X className="w-3 h-3" />
-          </button>
-        </div>
-      )}
-
-      {showManualPicker && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/90 p-3">
-          <ManualLocationPanel
-            lat={liveLocation[0]}
-            lng={liveLocation[1]}
-            onSelectLocation={handleSetManualLocation}
-            onToggleMapClickMode={() => setIsSettingLocation((prev) => !prev)}
-            isMapClickMode={isSettingLocation}
-            onClose={() => setShowManualPicker(false)}
-          />
+      {onChangeRadius && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {isBn ? 'দূরত্ব' : 'Distance'}
+          </span>
+          <div className="flex flex-wrap items-center gap-1">
+            {[5, 10, 15, 25, 50].map((km) => {
+              const active = Math.round(providerRadiusKm) === km;
+              return (
+                <button
+                  key={km}
+                  type="button"
+                  disabled={savingRadius}
+                  onClick={async () => {
+                    setSavingRadius(true);
+                    try {
+                      await onChangeRadius(km);
+                      setWithinRadiusOnly(true);
+                    } finally {
+                      setSavingRadius(false);
+                    }
+                  }}
+                  className={`h-6 px-2 rounded-md text-[11px] font-semibold tabular-nums transition-colors cursor-pointer disabled:opacity-60 ${
+                    active
+                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                      : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-white/[0.1]'
+                  }`}
+                >
+                  {km} km
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -739,18 +743,32 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
 }) => {
   const { language } = useLanguage();
   const isBn = language === 'bn';
+  const mapInstanceRef = useRef<L.Map | null>(null);
   const {
     isFullscreen,
     setIsFullscreen,
     liveLocation,
+    locating,
+    locationNotice,
+    setLocationNotice,
     activeCoords,
     setActiveCoords,
     filteredJobs,
     selectedEntry,
     isSettingLocation,
     setIsSettingLocation,
+    handleUseMyLocation,
     handleSetManualLocation,
   } = state;
+
+  const handleConfirmCenterPin = () => {
+    const center = mapInstanceRef.current?.getCenter();
+    if (center) {
+      handleSetManualLocation(Number(center.lat.toFixed(6)), Number(center.lng.toFixed(6)));
+    } else {
+      setIsSettingLocation(false);
+    }
+  };
 
   return (
     <div
@@ -764,52 +782,67 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
       {/* Top Overlay Controls Bar (wrapping prevents overlap on narrow screens) */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         {isSettingLocation ? (
-          <div className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[11px] sm:text-xs font-bold shadow-lg flex items-center gap-1.5 pointer-events-auto max-w-full">
-            <MapPin className="w-3.5 h-3.5 shrink-0" />
+          <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/95 text-white border border-amber-500/60 text-[11px] sm:text-xs font-medium shadow-lg flex flex-wrap items-center gap-2 pointer-events-auto max-w-full">
+            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="truncate">
-              {isBn ? 'অবস্থান সেট করতে ম্যাপে ক্লিক করুন' : 'Click map to pin location'}
+              {isBn
+                ? 'মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
+                : 'Zoom & move map to place pin, then set'}
             </span>
+            <div className="flex items-center gap-1 ml-auto">
+              <button
+                type="button"
+                onClick={handleConfirmCenterPin}
+                className="px-2.5 py-0.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+              >
+                {isBn ? 'সেট করুন' : 'Set'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSettingLocation(false);
+                  setLocationNotice(null);
+                }}
+                className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer shrink-0"
+                aria-label="Cancel"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : locationNotice ? (
+          <div className="px-2.5 py-1.5 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] text-slate-700 dark:text-slate-200 shadow-sm flex items-center gap-2 pointer-events-auto max-w-xs sm:max-w-sm">
+            <span className="truncate">{locationNotice}</span>
             <button
               type="button"
-              onClick={() => setIsSettingLocation(false)}
-              className="ml-1 px-1.5 py-0.5 rounded bg-slate-950/15 hover:bg-slate-950/25 text-[11px] cursor-pointer shrink-0"
+              onClick={() => setLocationNotice(null)}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-white shrink-0 cursor-pointer"
+              aria-label="Dismiss"
             >
-              {isBn ? 'বাতিল' : 'Cancel'}
+              <X className="w-3 h-3" />
             </button>
           </div>
         ) : (
           <span />
         )}
 
-        {/* Top-Right Quiet Map Controls */}
+        {/* Top-Right Controls: GPS + Fullscreen */}
         <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pointer-events-auto ml-auto">
           <button
             type="button"
-            onClick={() => setIsSettingLocation((prev) => !prev)}
-            className={`h-8 px-2.5 sm:px-3 rounded-lg backdrop-blur-md border text-[11px] sm:text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${isSettingLocation
-              ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-              : 'bg-white/95 dark:bg-slate-900/95 border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500'
-              }`}
-            title={isBn ? 'ম্যাপে ক্লিক করে অবস্থান সেট করুন' : 'Click map to set your location'}
+            onClick={handleUseMyLocation}
+            disabled={locating}
+            className="h-8 px-2.5 sm:px-3 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 shadow-xs"
+            title={isBn ? 'আপনার বর্তমান জিপিএস অবস্থান ব্যবহার করুন' : 'Use actual GPS location'}
           >
-            <MapPin className={`w-3.5 h-3.5 stroke-[1.75] ${isSettingLocation ? 'text-slate-950' : 'text-amber-500'}`} />
-            <span>{isBn ? 'অবস্থান পিন' : 'Set location'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveCoords([liveLocation[0], liveLocation[1]])}
-            className="h-8 px-2.5 sm:px-3 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 text-[11px] sm:text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-            title={isBn ? 'আমার অবস্থানে ম্যাপ আনুন' : 'Center map on your location'}
-          >
-            <Compass className="w-3.5 h-3.5 stroke-[1.5] text-amber-500" />
-            <span>{isBn ? 'আমার অবস্থান' : 'My base'}</span>
+            <LocateFixed className={`w-3.5 h-3.5 text-amber-500 ${locating ? 'animate-spin' : ''}`} />
+            <span>{locating ? (isBn ? 'খুঁজছে...' : 'Locating...') : isBn ? 'জিপিএস' : 'GPS'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsFullscreen((prev) => !prev)}
-            className="h-8 w-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 flex items-center justify-center cursor-pointer transition-colors"
+            className="h-8 w-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-amber-500 flex items-center justify-center cursor-pointer transition-colors shadow-xs"
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 stroke-[1.5]" /> : <Maximize2 className="w-3.5 h-3.5 stroke-[1.5]" />}
@@ -817,12 +850,27 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
         </div>
       </div>
 
+      {/* Fixed Center Pin Overlay (when GPS permission wasn't granted) */}
+      {isSettingLocation && (
+        <div className="absolute inset-0 z-[390] pointer-events-none flex items-center justify-center">
+          <div className="relative flex items-center justify-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white shadow-md" />
+            <div className="absolute bottom-1 flex flex-col items-center drop-shadow-md">
+              <div className="w-9 h-9 rounded-full bg-slate-900 border-2 border-amber-500 flex items-center justify-center text-amber-400 shadow-lg">
+                <MapPin className="w-4 h-4" />
+              </div>
+              <div className="w-0.5 h-2.5 bg-amber-500" />
+            </div>
+          </div>
+        </div>
+      )}
+
       <MapContainer
         center={liveLocation}
         zoom={12}
         zoomControl={false}
-        className={`w-full h-full z-0 ${isSettingLocation ? 'cursor-crosshair' : ''}`}
-        scrollWheelZoom={false}
+        className="w-full h-full z-0"
+        scrollWheelZoom={true}
       >
         <ZoomControl position="bottomright" />
         <TileLayer
@@ -831,8 +879,9 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
         />
 
         <MapResizer isFullscreen={isFullscreen} />
+        <MapInstanceCapture mapRef={mapInstanceRef} />
         <MapPanController targetCoords={activeCoords} />
-        <BaseMapClickHandler enabled={isSettingLocation} onPick={(newLat, newLng) => handleSetManualLocation(newLat, newLng)} />
+        <BaseMapClickHandler enabled={isSettingLocation} onPick={(newLat, newLng) => setActiveCoords([newLat, newLng])} />
 
         {/* Service Provider Base / Live GPS (Draggable for manual relocation) */}
         <Marker
@@ -1044,6 +1093,7 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
   onSubmitQuote,
   onAcceptBooking,
   onUpdateLocation,
+  onChangeRadius,
   className = '',
   height = '480px',
 }) => {
@@ -1075,6 +1125,7 @@ export const CustomerWorkMap: React.FC<CustomerWorkMapProps> = ({
         onSelectJob={onSelectJob}
         onSubmitQuote={onSubmitQuote}
         onAcceptBooking={onAcceptBooking}
+        onChangeRadius={onChangeRadius}
       />
     </div>
   );
