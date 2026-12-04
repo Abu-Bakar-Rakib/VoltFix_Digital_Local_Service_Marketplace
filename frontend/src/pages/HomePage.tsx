@@ -53,6 +53,7 @@ export const HomePage: React.FC = () => {
   const isDraggingRef = useRef(false);
   const startXRef = useRef(0);
   const scrollLeftStartRef = useRef(0);
+  const scrollPosRef = useRef(0);
   const dragDistanceRef = useRef(0);
   const isHoveredRef = useRef(false);
 
@@ -61,11 +62,15 @@ export const HomePage: React.FC = () => {
     const step = () => {
       const el = carouselRef.current;
       if (el && !isDraggingRef.current && !isHoveredRef.current) {
-        el.scrollLeft += 0.6;
         const halfWidth = el.scrollWidth / 2;
-        if (halfWidth > 0 && el.scrollLeft >= halfWidth) {
-          el.scrollLeft -= halfWidth;
+        if (Math.abs(el.scrollLeft - scrollPosRef.current) > 2) {
+          scrollPosRef.current = el.scrollLeft;
         }
+        scrollPosRef.current += 0.75;
+        if (halfWidth > 0 && scrollPosRef.current >= halfWidth) {
+          scrollPosRef.current -= halfWidth;
+        }
+        el.scrollLeft = scrollPosRef.current;
       }
       animationId = requestAnimationFrame(step);
     };
@@ -111,6 +116,7 @@ export const HomePage: React.FC = () => {
       }
     }
     el.scrollLeft = newScrollLeft;
+    scrollPosRef.current = newScrollLeft;
   };
 
   const handleMouseUpOrLeave = () => {
