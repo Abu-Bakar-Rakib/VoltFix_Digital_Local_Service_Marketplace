@@ -287,16 +287,6 @@ export const HomePage: React.FC = () => {
             </>
           ) : (
             <>
-              {/* Emergency badge */}
-              <Link
-                to="/search?emergencyOnly=true"
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
-              >
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>{t('heroBadge')}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-
               <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
                 {t('heroTitlePrefix')}{' '}
                 <span className="text-amber-500 dark:text-amber-400">
@@ -672,58 +662,58 @@ export const HomePage: React.FC = () => {
                 },
               ]
               : isElectrician
-              ? [
-                {
-                  num: '1',
-                  icon: Compass,
-                  title: language === 'bn' ? 'কাছাকাছি গ্রাহক খুঁজুন' : 'Inspect Customer Map',
-                  desc: language === 'bn'
-                    ? 'আপনার এলাকার আশেপাশে গ্রাহকের লাইভ লোকেশন ও কাজের অনুরোধ দেখুন'
-                    : 'View open customer jobs and active service coordinates around Dhaka',
-                  to: '/electrician/dashboard?tab=map',
-                },
-                {
-                  num: '2',
-                  icon: Zap,
-                  title: language === 'bn' ? 'বিড জমা দিন' : 'Submit Upfront Quote',
-                  desc: language === 'bn'
-                    ? 'গ্রাহকের সমস্যা ও বাজেট দেখে সরাসরি আপনার দরপত্র পাঠান'
-                    : 'Review job details, set a clear price estimate, and send your quote',
-                  to: '/electrician/dashboard?tab=bids',
-                },
-                {
-                  num: '3',
-                  icon: ShieldCheck,
-                  title: language === 'bn' ? 'কাজ সম্পন্ন ও পেমেন্ট' : 'Complete & Earn',
-                  desc: language === 'bn'
-                    ? 'ওয়ান-ট্যাপে রুট ট্র্যাক করে কাজ শেষ করুন ও পেমেন্ট বুঝে নিন'
-                    : 'Follow GPS directions to the customer, verify completion, and track payouts',
-                  to: '/electrician/dashboard?tab=jobs',
-                },
-              ]
-              : [
-                {
-                  num: '1',
-                  icon: Navigation,
-                  title: t('step1Title'),
-                  desc: t('step1Desc'),
-                  to: '/search',
-                },
-                {
-                  num: '2',
-                  icon: ShieldCheck,
-                  title: t('step2Title'),
-                  desc: t('step2Desc'),
-                  to: '/search',
-                },
-                {
-                  num: '3',
-                  icon: Clock,
-                  title: t('step3Title'),
-                  desc: t('step3Desc'),
-                  to: '/search?emergencyOnly=true',
-                },
-              ]
+                ? [
+                  {
+                    num: '1',
+                    icon: Compass,
+                    title: language === 'bn' ? 'কাছাকাছি গ্রাহক খুঁজুন' : 'Inspect Customer Map',
+                    desc: language === 'bn'
+                      ? 'আপনার এলাকার আশেপাশে গ্রাহকের লাইভ লোকেশন ও কাজের অনুরোধ দেখুন'
+                      : 'View open customer jobs and active service coordinates around Dhaka',
+                    to: '/electrician/dashboard?tab=map',
+                  },
+                  {
+                    num: '2',
+                    icon: Zap,
+                    title: language === 'bn' ? 'বিড জমা দিন' : 'Submit Upfront Quote',
+                    desc: language === 'bn'
+                      ? 'গ্রাহকের সমস্যা ও বাজেট দেখে সরাসরি আপনার দরপত্র পাঠান'
+                      : 'Review job details, set a clear price estimate, and send your quote',
+                    to: '/electrician/dashboard?tab=bids',
+                  },
+                  {
+                    num: '3',
+                    icon: ShieldCheck,
+                    title: language === 'bn' ? 'কাজ সম্পন্ন ও পেমেন্ট' : 'Complete & Earn',
+                    desc: language === 'bn'
+                      ? 'ওয়ান-ট্যাপে রুট ট্র্যাক করে কাজ শেষ করুন ও পেমেন্ট বুঝে নিন'
+                      : 'Follow GPS directions to the customer, verify completion, and track payouts',
+                    to: '/electrician/dashboard?tab=jobs',
+                  },
+                ]
+                : [
+                  {
+                    num: '1',
+                    icon: Navigation,
+                    title: t('step1Title'),
+                    desc: t('step1Desc'),
+                    to: '/search',
+                  },
+                  {
+                    num: '2',
+                    icon: ShieldCheck,
+                    title: t('step2Title'),
+                    desc: t('step2Desc'),
+                    to: '/search',
+                  },
+                  {
+                    num: '3',
+                    icon: Clock,
+                    title: t('step3Title'),
+                    desc: t('step3Desc'),
+                    to: '/search?emergencyOnly=true',
+                  },
+                ]
             ).map((step, idx) => {
               const StepIcon = step.icon;
               const isActive = activeStep === idx;
