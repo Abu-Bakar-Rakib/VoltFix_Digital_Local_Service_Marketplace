@@ -31,7 +31,7 @@
 
 ---
 
-## 🎯 Problem Statement
+## 🎯 Problem Statement:
 
 Finding reliable, certified household and office repair specialists in emergency and routine situations is plagued by:
 - **Unverified Credentials:** Customers risk safety hazards and poor workmanship by hiring unvetted contractors without verified NIDs or trade certifications.
