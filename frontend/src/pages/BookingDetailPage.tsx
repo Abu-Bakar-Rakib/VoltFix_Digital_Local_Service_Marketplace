@@ -869,8 +869,8 @@ export const BookingDetailPage: React.FC = () => {
                   type="button"
                   onClick={() => setReasonInput(preset)}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${reasonInput === preset
-                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
                     }`}
                 >
                   {preset}

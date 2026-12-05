@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Invoice } from '../../types';
 import { invoiceService } from '../../services/invoice.service';
 import { generatePaymentPdf } from '../../utils/paymentPdf';
+import { handleBoundedNumberChange, MAX_SERVICE_AMOUNT } from '../../utils/numberInput';
 import { useLanguage } from '../../contexts/LanguageContext';
 import {
   X,
@@ -876,10 +877,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  min="0"
+                  min={0}
+                  max={MAX_SERVICE_AMOUNT}
                   step="0.01"
                   value={laborCost}
-                  onChange={(e) => setLaborCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setLaborCost(handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
@@ -890,10 +892,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  min="0"
+                  min={0}
+                  max={MAX_SERVICE_AMOUNT}
                   step="0.01"
                   value={partsCost}
-                  onChange={(e) => setPartsCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPartsCost(handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
@@ -927,9 +930,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     />
                     <input
                       type="number"
+                      min={0}
+                      max={MAX_SERVICE_AMOUNT}
                       placeholder="Cost"
                       value={item.cost}
-                      onChange={(e) => handleItemChange(idx, 'cost', parseFloat(e.target.value) || 0)}
+                      onChange={(e) => handleItemChange(idx, 'cost', handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
                       className="w-20 shrink-0 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                     />
                     <button

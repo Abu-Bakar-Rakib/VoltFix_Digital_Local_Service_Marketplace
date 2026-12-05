@@ -348,10 +348,17 @@ def submit_quote(request, bookingId):
         return api_error('Quote already sent for this request.', code='QUOTE_ALREADY_SENT', status_code=409)
 
     data = request.data
+    try:
+        estimated_price = float(data.get('estimatedPrice', 0.0))
+    except (TypeError, ValueError):
+        return api_error('Invalid quote price.', code='INVALID_AMOUNT', status_code=400)
+    if estimated_price < 10 or estimated_price > 50000:
+        return api_error('Quote price must be between ৳10 and ৳50,000.', code='INVALID_AMOUNT', status_code=400)
+
     quote = Quote.objects.create(
         booking=booking,
         electrician=profile,
-        estimatedPrice=float(data.get('estimatedPrice', 0.0)),
+        estimatedPrice=estimated_price,
         laborCost=float(data.get('laborCost', 0.0)) if data.get('laborCost') else None,
         partsCost=float(data.get('partsCost', 0.0)) if data.get('partsCost') else None,
         estimatedDurationMin=int(data.get('estimatedDurationMin', 60)),

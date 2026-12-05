@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  handleBoundedNumberChange,
+  MAX_EXPERIENCE_YEARS,
+  MAX_HOURLY_RATE,
+} from '../utils/numberInput';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { AuthServiceMissionAnimation } from '../components/common/AuthServiceMissionAnimation';
 import {
@@ -440,9 +445,10 @@ export const RegisterPage: React.FC = () => {
                         </label>
                         <input
                           type="number"
-                          min="0"
+                          min={0}
+                          max={MAX_EXPERIENCE_YEARS}
                           value={experienceYears}
-                          onChange={(e) => setExperienceYears(parseInt(e.target.value, 10))}
+                          onChange={(e) => setExperienceYears(handleBoundedNumberChange(e, { min: 0, max: MAX_EXPERIENCE_YEARS, allowDecimal: false }))}
                           className="w-full h-11 px-3 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                         />
                       </div>
@@ -452,9 +458,10 @@ export const RegisterPage: React.FC = () => {
                         </label>
                         <input
                           type="number"
-                          min="10"
+                          min={10}
+                          max={MAX_HOURLY_RATE}
                           value={hourlyRate}
-                          onChange={(e) => setHourlyRate(parseFloat(e.target.value))}
+                          onChange={(e) => setHourlyRate(handleBoundedNumberChange(e, { min: 10, max: MAX_HOURLY_RATE }))}
                           className="w-full h-11 px-3 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                         />
                       </div>

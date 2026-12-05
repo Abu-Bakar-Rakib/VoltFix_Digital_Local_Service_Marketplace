@@ -50,6 +50,7 @@ import {
 } from '../utils/bookingUtils';
 import { getBookingDistanceKm } from '../utils/distance';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
+import { handleBoundedNumberChange, MAX_SERVICE_AMOUNT } from '../utils/numberInput';
 
 export const ElectricianDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -856,8 +857,8 @@ export const ElectricianDashboard: React.FC = () => {
                             type="button"
                             onClick={() => setHistoryFilter(tab.key)}
                             className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${active
-                                ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                              ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                               }`}
                           >
                             {tab.label}
@@ -941,8 +942,8 @@ export const ElectricianDashboard: React.FC = () => {
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
                                   <span
                                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${isCompleted
-                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
                                       }`}
                                   >
                                     <span
@@ -1061,10 +1062,11 @@ export const ElectricianDashboard: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    min="10"
+                    min={10}
+                    max={MAX_SERVICE_AMOUNT}
                     required
                     value={quotePrice}
-                    onChange={(e) => setQuotePrice(parseFloat(e.target.value) || 0)}
+                    onChange={(e) => setQuotePrice(handleBoundedNumberChange(e, { min: 10, max: MAX_SERVICE_AMOUNT }))}
                     className="input-base"
                   />
                 </div>
@@ -1131,8 +1133,8 @@ export const ElectricianDashboard: React.FC = () => {
                       type="button"
                       onClick={() => setRejectReason(preset)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${rejectReason === preset
-                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
-                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                        : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                         }`}
                     >
                       {preset}

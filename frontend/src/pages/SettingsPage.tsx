@@ -5,6 +5,12 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
+import {
+  handleBoundedNumberChange,
+  MAX_HOURLY_RATE,
+  MAX_SERVICE_AMOUNT,
+  MAX_SERVICE_RADIUS_KM,
+} from '../utils/numberInput';
 import { authService } from '../services/auth.service';
 import { electricianService } from '../services/electrician.service';
 import { Category, Service } from '../types';
@@ -324,9 +330,10 @@ export const SettingsPage: React.FC = () => {
                   <input
                     type="number"
                     min={10}
+                    max={MAX_HOURLY_RATE}
                     step={5}
                     value={hourlyRate}
-                    onChange={(e) => setHourlyRate(Number(e.target.value))}
+                    onChange={(e) => setHourlyRate(handleBoundedNumberChange(e, { min: 10, max: MAX_HOURLY_RATE }))}
                     className="w-full pl-9 pr-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                     placeholder="200"
                     required
@@ -343,9 +350,9 @@ export const SettingsPage: React.FC = () => {
                   <input
                     type="number"
                     min={1}
-                    max={100}
+                    max={MAX_SERVICE_RADIUS_KM}
                     value={serviceRadiusKm}
-                    onChange={(e) => setServiceRadiusKm(Number(e.target.value))}
+                    onChange={(e) => setServiceRadiusKm(handleBoundedNumberChange(e, { min: 1, max: MAX_SERVICE_RADIUS_KM, allowDecimal: false }))}
                     className="w-full pl-9 pr-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                     placeholder="15"
                     required
@@ -503,10 +510,11 @@ export const SettingsPage: React.FC = () => {
                     </select>
                     <input
                       type="number"
-                      min="10"
+                      min={10}
+                      max={MAX_SERVICE_AMOUNT}
                       required
                       value={newServicePrice}
-                      onChange={(e) => setNewServicePrice(Number(e.target.value))}
+                      onChange={(e) => setNewServicePrice(handleBoundedNumberChange(e, { min: 10, max: MAX_SERVICE_AMOUNT }))}
                       className="input-base text-xs"
                     />
                   </div>

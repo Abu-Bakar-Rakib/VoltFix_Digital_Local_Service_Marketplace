@@ -40,6 +40,8 @@ def _create_invoice_impl(request, bookingId):
 
         if labor_cost < 0 or parts_cost < 0 or tax < 0:
             return api_error('Invoice costs cannot be negative.', code='INVALID_AMOUNT', status_code=400)
+        if labor_cost > 50000 or parts_cost > 50000 or tax > 50000:
+            return api_error('Invoice amounts cannot exceed ৳50,000 per line.', code='INVALID_AMOUNT', status_code=400)
 
         platform_fee = round((labor_cost + parts_cost) * 0.10, 2)
         total_amount = round(labor_cost + parts_cost + tax + platform_fee, 2)

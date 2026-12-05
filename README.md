@@ -24,10 +24,11 @@
 8. [API Specification](#-api-specification)
 9. [Real-Time Socket.io Gateway](#-real-time-socketio-gateway)
 10. [Seed Test Accounts](#-seed-test-accounts)
-11. [UI & Screenshots Walkthrough](#-ui--screenshots-walkthrough)
-12. [Local Development & Setup](#-local-development--setup)
-13. [Testing & Quality Assurance](#-testing--quality-assurance)
-14. [Security, Privacy & Performance](#-security-privacy--performance)
+11. [Architecture & System Diagrams (`diagram/`)](#-architecture--system-diagrams-diagram)
+12. [UI & Screenshots Walkthrough](#-ui--screenshots-walkthrough)
+13. [Local Development & Setup](#-local-development--setup)
+14. [Testing & Quality Assurance](#-testing--quality-assurance)
+15. [Security, Privacy & Performance](#-security-privacy--performance)
 
 ---
 
@@ -492,10 +493,26 @@ The platform includes pre-seeded accounts configured via `python manage.py seed_
 
 ---
 
+## 📊 Architecture & System Diagrams (`diagram/`)
+
+High-resolution architectural and workflow diagrams are available in [`diagram/`](diagram/):
+
+| Diagram | File | Description |
+|---|---|---|
+| **Use Case Diagram** | [`diagram/use_case_diagram.png`](diagram/use_case_diagram.png) | Customer, Service Provider, and Admin actors with system boundary & core use cases |
+| **Entity Relationship Diagram (ERD)** | [`diagram/erd.png`](diagram/erd.png) | All 19 normalized Django ORM models across 5 domain modules |
+| **Activity Diagram** | [`diagram/activity_diagram.png`](diagram/activity_diagram.png) | End-to-end booking, 1-hour auto-discard, work timer, invoicing & settlement |
+| **Data Flow Diagram (DFD)** | [`diagram/dfd.png`](diagram/dfd.png) | External entities, core processes (`P1`–`P6`), and data stores (`D1`–`D5`) |
+| **Customer Panel** | [`diagram/customer_panel.png`](diagram/customer_panel.png) | Discovery, 4-step wizard, live tracking, invoice-gated pay & review flow |
+| **Service Provider Panel** | [`diagram/service_provider_panel.png`](diagram/service_provider_panel.png) | Triple-factor auth, Job Map, 1h response window, work timer & billing |
+| **Admin Panel** | [`diagram/admin_panel.png`](diagram/admin_panel.png) | Dynamic Business Analytics, Verification Queue, User Directory & Disputes |
+
+---
+
 ## 🖥️ UI & Screenshots Walkthrough
 
-1. **Homepage & Emergency Hero Banner:**
-   - Features rapid search by zip code/city, service category tiles, and an instant **"Need an Emergency Electrician?"** rapid dispatch button.
+1. **Homepage & Household Service Carousel:**
+   - Features rapid service search, a continuous right-to-left **Browse by Household Service** carousel (with drag-to-scroll and hover pause), and role-aware hero actions.
 2. **Geospatial Search & Interactive Leaflet Map:**
    - Visualizes verified electricians with custom electric pin markers and dynamic radius circles, a streamlined **Use Device Location** control, mouse-wheel zoom, and **fixed center pin** placement when GPS permission is denied. Includes sidebar filters for distance, ratings, price brackets, and emergency availability.
 3. **Specialist Profile (`/electricians/:id`):**
