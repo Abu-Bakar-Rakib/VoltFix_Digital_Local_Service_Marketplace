@@ -38,7 +38,7 @@ import {
 
 export const BookingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, isCustomer, isElectrician } = useAuth();
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
@@ -54,6 +54,14 @@ export const BookingDetailPage: React.FC = () => {
   const [dispatchModalOpen, setDispatchModalOpen] = useState<boolean>(
     searchParams.get('showDispatch') === 'true'
   );
+
+  useEffect(() => {
+    if (searchParams.get('showDispatch') === 'true') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('showDispatch');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acknowledgingPayment, setAcknowledgingPayment] = useState<boolean>(false);
   const [disputeOpen, setDisputeOpen] = useState<boolean>(false);

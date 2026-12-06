@@ -8,7 +8,7 @@ export const reviewService = {
     comment: string;
     photos?: string[];
   }): Promise<Review> {
-    const res = await api.post<ApiResponse<Review>>('/reviews', data);
+    const res = await api.post<ApiResponse<Review>>('/reviews/', data);
     return res.data.data;
   },
 

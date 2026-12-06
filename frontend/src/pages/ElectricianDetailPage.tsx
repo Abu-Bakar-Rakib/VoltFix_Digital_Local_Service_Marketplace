@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
-import { ElectricianProfile, Service } from '../types';
+import { api } from '../services/api';
+import { ElectricianProfile, Service, Review } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { StarRating } from '../components/common/StarRating';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { BookingWizardModal } from '../components/booking/BookingWizardModal';
 import { AuthRequiredModal } from '../components/booking/AuthRequiredModal';
-import { formatTime24To12h, getBdDayOfWeek } from '../utils/dateTime';
+import { formatTime24To12h, getBdDayOfWeek, formatBdDate } from '../utils/dateTime';
 import {
   ShieldCheck,
   MapPin,
@@ -16,6 +17,7 @@ import {
   Zap,
   Heart,
   ArrowLeft,
+  MessageSquare,
 } from 'lucide-react';
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -26,6 +28,7 @@ export const ElectricianDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const [electrician, setElectrician] = useState<ElectricianProfile | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [bookingModalOpen, setBookingModalOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
@@ -40,6 +43,14 @@ export const ElectricianDetailPage: React.FC = () => {
         .then((data) => setElectrician(data))
         .catch((err) => console.error(err))
         .finally(() => setLoading(false));
+
+      api
+        .get(`/reviews/electrician/${id}/`)
+        .then((res: any) => {
+          const list = Array.isArray(res.data?.data) ? res.data.data : [];
+          setReviews(list);
+        })
+        .catch(() => setReviews([]));
     }
   }, [id]);
 
@@ -349,6 +360,58 @@ export const ElectricianDetailPage: React.FC = () => {
               );
             })}
           </div>
+        </div>
+
+        {/* Customer Reviews of Previous Work */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <MessageSquare className="w-4 h-4 text-amber-500" />
+              Customer Reviews ({reviews.length})
+            </h3>
+            <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+              Verified completed jobs only
+            </span>
+          </div>
+
+          {reviews.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+              No customer reviews yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/60 dark:border-white/[0.06]"
+                >
+                  <div className="flex items-start justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <UserAvatar
+                        name={rev.customer?.name || 'Customer'}
+                        avatarUrl={rev.customer?.avatarUrl}
+                        className="w-8 h-8"
+                      />
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                          {rev.customer?.name || 'Verified Customer'}
+                        </p>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                          {formatBdDate(rev.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <StarRating rating={rev.rating} />
+                  </div>
+                  {rev.comment && (
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed mt-1">
+                      {rev.comment}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

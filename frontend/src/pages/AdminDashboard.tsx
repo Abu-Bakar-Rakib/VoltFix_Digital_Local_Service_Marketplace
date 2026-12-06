@@ -429,7 +429,7 @@ export const AdminDashboard: React.FC = () => {
                   <span>{isBn ? 'ছবি আপলোড করুন' : 'Upload Avatar'}</span>
                 </button>
                 <a
-                  href={`http://${window.location.hostname}:5000/admin/`}
+                  href={`http://${window.location.hostname}:8000/admin/`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 transition-all flex items-center justify-between gap-2"

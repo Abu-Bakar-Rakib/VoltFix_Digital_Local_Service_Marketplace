@@ -88,8 +88,16 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       addressStreet: 'House 24, Road 5',
       addressCity: electrician.city || 'Dhaka',
       customerPhone: user?.phone || '+8801700112233',
-      scheduledDate: defaultDateStr,
-      scheduledTime: '10:00',
+      scheduledDate: (() => {
+        const d = new Date();
+        d.setHours(d.getHours() + 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      })(),
+      scheduledTime: (() => {
+        const d = new Date();
+        d.setHours(d.getHours() + 1);
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      })(),
       addressLat: electrician.latitude || 23.8103,
       addressLng: electrician.longitude || 90.4125,
     },

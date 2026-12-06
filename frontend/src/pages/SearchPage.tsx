@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
 import { ElectricianProfile } from '../types';
 import { ElectricianMap } from '../components/maps/ElectricianMap';
@@ -245,12 +245,21 @@ export const SearchPage: React.FC = () => {
             )}
           </div>
 
-          <button
-            onClick={() => handleInitiateBooking(elec)}
-            className="btn-primary !py-1.5 !px-3.5"
-          >
-            {t('bookDirect')}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to={`/electricians/${elec.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+            >
+              View Profile
+            </Link>
+            <button
+              onClick={() => handleInitiateBooking(elec)}
+              className="btn-primary !py-1.5 !px-3.5"
+            >
+              {t('bookDirect')}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -337,8 +346,8 @@ export const SearchPage: React.FC = () => {
                   setIsDeviceLocationFixed(true);
                 }}
                 buttonClassName={`h-10 px-3 rounded-xl text-xs font-semibold shrink-0 border ${isDeviceLocationFixed
-                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-amber-500'
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-amber-500'
                   }`}
                 align="right"
               />
