@@ -32,14 +32,14 @@ import {
 } from 'lucide-react';
 
 const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'electrical', name: 'Electrical Wiring', nameBn: 'ইলেকট্রিক্যাল ওয়্যারিং', slug: 'electrical-wiring', description: '' },
-  { id: 'plumbing', name: 'Plumbing & Pipe', nameBn: 'প্লাম্বিং ও পাইপ', slug: 'plumbing-pipe', description: '' },
-  { id: 'ac-cooling', name: 'AC & Cooling', nameBn: 'এসি ও কুলিং', slug: 'ac-cooling', description: '' },
-  { id: 'appliances', name: 'Home Appliances', nameBn: 'হোম অ্যাপ্লায়েন্স', slug: 'home-appliances', description: '' },
-  { id: 'carpentry', name: 'Carpentry & Wood', nameBn: 'কার্পেন্ট্রি ও কাঠ', slug: 'carpentry-wood', description: '' },
-  { id: 'painting', name: 'Painting & Wall Care', nameBn: 'পেইন্টিং ও ওয়াল কেয়ার', slug: 'painting-wall-care', description: '' },
-  { id: 'cleaning', name: 'Deep Home Cleaning', nameBn: 'ডিপ হোম ক্লিনিং', slug: 'deep-home-cleaning', description: '' },
-  { id: 'emergency', name: '24/7 Emergency Repairs', nameBn: '২৪/৭ জরুরি মেরামত', slug: 'emergency-repairs', description: '' },
+  { id: 'electrical', name: 'Electrical Wiring', slug: 'electrical-wiring', description: '', isActive: true },
+  { id: 'plumbing', name: 'Plumbing & Pipe', slug: 'plumbing-pipe', description: '', isActive: true },
+  { id: 'ac-cooling', name: 'AC & Cooling', slug: 'ac-cooling', description: '', isActive: true },
+  { id: 'appliances', name: 'Home Appliances', slug: 'home-appliances', description: '', isActive: true },
+  { id: 'carpentry', name: 'Carpentry & Wood', slug: 'carpentry-wood', description: '', isActive: true },
+  { id: 'painting', name: 'Painting & Wall Care', slug: 'painting-wall-care', description: '', isActive: true },
+  { id: 'cleaning', name: 'Deep Home Cleaning', slug: 'deep-home-cleaning', description: '', isActive: true },
+  { id: 'emergency', name: '24/7 Emergency Repairs', slug: 'emergency-repairs', description: '', isActive: true },
 ];
 
 export const HomePage: React.FC = () => {
