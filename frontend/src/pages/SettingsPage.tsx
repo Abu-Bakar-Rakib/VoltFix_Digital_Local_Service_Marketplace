@@ -659,67 +659,71 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Messages (SMS) */}
-            <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {language === 'bn' ? 'মেসেজ' : 'Message'}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">SMS</p>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                aria-label={t('smsNotifications')}
-                checked={smsNotifications}
-                onChange={(e) => setSmsNotifications(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
-              />
-            </label>
+            {user.role !== 'ADMIN' && (
+              <>
+                {/* Messages (SMS) */}
+                <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        {language === 'bn' ? 'মেসেজ' : 'Message'}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">SMS</p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label={t('smsNotifications')}
+                    checked={smsNotifications}
+                    onChange={(e) => setSmsNotifications(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
+                  />
+                </label>
 
-            {/* Notifications (Email / Alerts) */}
-            <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                  <Bell className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {language === 'bn' ? 'নোটিফিকেশন' : 'Notification'}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Email</p>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                aria-label={t('emailNotifications')}
-                checked={emailNotifications}
-                onChange={(e) => setEmailNotifications(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
-              />
-            </label>
+                {/* Notifications (Email / Alerts) */}
+                <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        {language === 'bn' ? 'নোটিফিকেশন' : 'Notification'}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Email</p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label={t('emailNotifications')}
+                    checked={emailNotifications}
+                    onChange={(e) => setEmailNotifications(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
+                  />
+                </label>
 
-            {/* Account Roles & Access */}
-            <div className="pt-3 pb-1 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                  <Shield className="w-4 h-4" />
+                {/* Account Roles & Access */}
+                <div className="pt-3 pb-1 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Shield className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      {language === 'bn' ? 'অ্যাকাউন্ট ভূমিকা ও অ্যাক্সেস' : 'Account Roles & Access'}
+                    </p>
+                  </div>
+                  <Link
+                    to="/login"
+                    className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
+                  >
+                    {language === 'bn' ? 'ভূমিকা পরিবর্তন' : 'Switch Account Role'}
+                  </Link>
                 </div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
-                  {language === 'bn' ? 'অ্যাকাউন্ট ভূমিকা ও অ্যাক্সেস' : 'Account Roles & Access'}
-                </p>
-              </div>
-              <Link
-                to="/login"
-                className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
-              >
-                {language === 'bn' ? 'ভূমিকা পরিবর্তন' : 'Switch Account Role'}
-              </Link>
-            </div>
+              </>
+            )}
           </div>
         </div>
       </div>

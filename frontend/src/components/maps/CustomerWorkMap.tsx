@@ -33,28 +33,35 @@ const createProviderBaseIcon = () => {
   return L.divIcon({
     className: 'custom-pro-base-icon',
     html: `
-      <div style="position: relative; width: 40px; height: 40px;">
+      <div style="position: relative; width: 30px; height: 30px;">
         <div style="
-          width: 40px;
-          height: 40px;
+          position: absolute;
+          inset: -8px;
           border-radius: 50%;
-          background: #111827;
-          border: 2.5px solid #f59e0b;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+          background: rgba(16, 185, 129, 0.45);
+          animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+        "></div>
+        <div style="
+          position: relative;
+          width: 30px;
+          height: 30px;
+          background: #10b981;
+          border: 3px solid #ffffff;
+          border-radius: 50%;
+          box-shadow: 0 0 16px rgba(16, 185, 129, 0.9);
           display: flex;
           align-items: center;
           justify-content: center;
-          color: #f59e0b;
+          color: #ffffff;
+          font-size: 13px;
         ">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-          </svg>
+          📍
         </div>
       </div>
     `,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
-    popupAnchor: [0, -20],
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -18],
   });
 };
 
@@ -1063,7 +1070,7 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
       <div className="absolute bottom-3 left-3 z-[400] pointer-events-none">
         <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-slate-300 pointer-events-auto">
           <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/30" />
             <span>{isBn ? 'আপনার অবস্থান' : 'Your location'}</span>
           </div>
           <div className="flex items-center gap-1.5">

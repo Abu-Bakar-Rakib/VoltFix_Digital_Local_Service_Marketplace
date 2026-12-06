@@ -7,7 +7,7 @@
 [![DRF: 3.16](https://img.shields.io/badge/DRF-3.16-red.svg)](https://www.django-rest-framework.org)
 [![React: 18](https://img.shields.io/badge/React-18-cyan.svg)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg)](https://www.typescriptlang.org)
-[![Admin Panel](https://img.shields.io/badge/Django_Admin-Active-0C4B33.svg)](http://localhost:5000/admin/)
+[![Admin Panel](https://img.shields.io/badge/Django_Admin-Active-0C4B33.svg)](http://localhost:8000/admin/)
 
 > **VoltFix** is a full-stack **digital local service marketplace** connecting homeowners and businesses with verified, background-checked local specialists across all household and commercial trades — including electrical, plumbing, AC & HVAC, carpentry, appliance repair, painting, cleaning, pest control, and general handyman services. Built with a **Django 5.2 & Django REST Framework backend** and **React + TypeScript frontend**, it features real-time geospatial search, interactive Leaflet/Google mapping, conflict-free transactional booking, itemized digital invoicing, dispute mediation, and role-based administration.
 
@@ -76,7 +76,7 @@ graph TD
         Services["Business Logic (Disputes, Bookings, Verifications)"]
         AdminPortal["Django Admin Portal (/admin/)"]
         Repos["Django ORM / Model Managers"]
-        SocketServer["Real-Time Notification & Messaging Gateway (:5000)"]
+        SocketServer["Real-Time Notification & Messaging Gateway (:8000)"]
     end
 
     subgraph Data ["Data & Storage Layer"]
@@ -104,8 +104,8 @@ graph TD
 
 ### Layered Architecture Structure
 - **Backend Apps (`backend/`):** Modular Django 5.2 + DRF apps (`accounts`, `electricians`, `bookings`, `invoices`, `chat`, `reviews`) plus core settings/routing in `backend/voltfix/`.
-- **Frontend Modules (`frontend/src/`):** React 18 + TypeScript pages (`pages/`), role-aware components (`components/`), typed Axios API services (`services/`), contexts (`contexts/`), and Bangladesh `Asia/Dhaka` (`GMT+6`) date/time utilities (`utils/dateTime.ts`).
-- **Real-Time & Admin:** Built-in Django Admin portal (`/admin/`) and WebSocket/Socket.io real-time gateway on port `5000`.
+- **Frontend Modules (`frontend/src/`):** React 18 + TypeScript pages (`pages/`), role-aware components (`components/`), typed Axios API services (`services/`), contexts (`contexts/`), Bangladesh `Asia/Dhaka` (`GMT+6`) date/time utilities (`utils/dateTime.ts`), and bounded numeric input normalization (`utils/numberInput.ts`).
+- **Real-Time & Admin:** Built-in Django Admin portal (`/admin/`) and WebSocket/Socket.io real-time gateway on port `8000`.
 
 ---
 
@@ -171,17 +171,17 @@ flowchart LR
 
 ### 1. Customer Panel (`/dashboard`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
 - **Service Discovery, Manual Location & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** (with an inline **Set Location** map picker) for competitive quotes. Every map panel also includes a **Set Location** (`MapPin`) selector (area presets, click/drag pin, and Lat/Lng entry) as a fallback whenever device GPS is unavailable.
-- **Compact Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, and **Weekly Hours** (`Today` highlight in `Asia/Dhaka` time).
-- **Live Order Tracking, Work Timer & Invoice-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`) via a compact horizontal/mobile vertical `JobProgressTracker`, watch the live **Work Timer** (`IN_PROGRESS` ➔ frozen total duration on `COMPLETED`, controllable only by the provider), view a minimized **Live Arrival Tracker** (collapsible map with **Call** and **Chat** actions right beside the counterpart name when minimized, and automatic hide on `COMPLETED`), and receive instant dispatch/rejection alerts (**Rejected by Specialist** notice cards right in **Present Tasks**). Unaccepted direct bookings show a **1-hour response window** countdown and are **automatically discarded** for both customer and provider if the provider neither accepts nor rejects within 1 hour. **Chat** remains disabled until accepted, **Cancel** locks once work starts (`IN_PROGRESS`), and **Pay** stays disabled until the provider marks the job `COMPLETED` **and** issues an invoice (`৳0` zero-charge invoices supported; internal provider payout figures stay hidden from customer payment/receipt views). Once paid, provider invoice editing locks and disappears automatically, and customers can leave a normal review with no preselected star rating.
+- **Compact Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, **Weekly Hours** (`Today` highlight in `Asia/Dhaka` time), and **Customer Reviews** from verified completed jobs.
+- **Live Order Tracking, Work Timer & Invoice-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`) via a compact horizontal/mobile vertical `JobProgressTracker`, watch the live **Work Timer** (`IN_PROGRESS` ➔ frozen total duration on `COMPLETED`, controllable only by the provider), view a minimized **Live Arrival Tracker** (collapsible map with **Call** and **Chat** actions right beside the counterpart name when minimized, and automatic hide on `COMPLETED`), and receive instant dispatch/rejection alerts (**Instant Dispatch Alerts** shown once after booking without re-triggering on refresh, plus **Rejected by Specialist** notice cards right in **Present Tasks**). Unaccepted direct bookings show a **1-hour response window** countdown and are **automatically discarded** for both customer and provider if the provider neither accepts nor rejects within 1 hour. **Chat** remains disabled until accepted, **Cancel** locks once work starts (`IN_PROGRESS`), and **Pay** stays disabled until the provider marks the job `COMPLETED` **and** issues an invoice (`৳0` zero-charge invoices supported; internal provider payout figures stay hidden from customer payment/receipt views). Once paid, provider invoice editing locks and disappears automatically, and customers can leave a normal review with no preselected star rating.
 - **Inline Previous Activity & Read-Only Chat History:** Switch to the inline **Previous Activity** tab inside `/dashboard` (or visit `/previous-activity`) to browse settled completed and cancelled/rejected orders and open **Chat History** in read-only mode.
-- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), and manage Theme, English/বাংলা Language, SMS Message & Email Notification toggles, and **Account Roles & Access** in one unified **Preferences** card.
+- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), and manage Theme and English/বাংলা Language toggles (plus SMS Message, Email Notification, and **Account Roles & Access** for non-admin accounts) in one unified **Preferences** card.
 
 ### 2. Service Provider Panel (`/electrician/dashboard`, `/bookings/:id`, `/settings`)
 - **Verified Onboarding & Triple-Factor Login:**
   - Registration requires **NID number**, a **profile picture**, and optional **Trade License / Certification** (`ElectricianProfile` and `VerificationDocument` start in `PENDING` status; `User.isVerified = False`).
   - Providers cannot sign in until an **Admin** approves their application; thereafter, login requires **Email + Password + registered NID number**.
 - **Focused Provider Workspace & Collapsible Overview Stats:** Toggle **Overview Stats** in the top bar (Total Earnings, Customer Rating, Assigned Jobs, Hourly Rate) and navigate cleanly across **Assigned Jobs** (showing provider-to-customer distance in km, **Accept Job** + **Reject** reason modal for `PENDING` jobs, and locked **Chat** prior to acceptance), **Open Bids Board**, inline **Previous Activity** (with `All`/`Completed`/`Cancelled` filters and search), and **Job Map**.
-- **Current-Day Interactive Job Map & Nearby Distance Controls:** Displays **today's** (`Asia/Dhaka`) active assigned jobs and open bid requests with an on-map **GPS** button (actual device location) and mouse-wheel zoom (`scrollWheelZoom`). Whenever location permission is unavailable or denied, a **fixed center pin** overlay lets the provider zoom/pan with their mouse and click **Set** to pin their exact position. The **Nearby Jobs** panel lets providers quickly set and save their service distance (`5 km`, `10 km`, `15 km`, `25 km`, `50 km`) and filter matching jobs.
+- **Current-Day Interactive Job Map & Nearby Distance Controls:** Displays **today's** (`Asia/Dhaka`) active assigned jobs and open bid requests with a pulsing emerald **Your location** marker matching the customer panel, an on-map **GPS** button (actual device location), and mouse-wheel zoom (`scrollWheelZoom`). Whenever location permission is unavailable or denied, a **fixed center pin** overlay lets the provider zoom/pan with their mouse and click **Set** to pin their exact position. The **Nearby Jobs** panel lets providers quickly set and save their service distance (`5 km`, `10 km`, `15 km`, `25 km`, `50 km`) and filter matching jobs.
 - **Unified Account Settings (`/settings#rates`):** Hourly rate, service radius, bio, **Service Catalog** (`FIXED`, `HOURLY`, `INSPECTION`), **Weekly Working Days & Hours** (presets + individual `Sun`–`Sat` toggles), and **Time-Off** scheduling are all managed together under **Account Settings**.
 - **Job Management, Live Timer & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`) with automatic start/stop **Work Timer**, **Accept** / **Reject** `PENDING` requests within the **1-hour window** (unanswered requests automatically discard from both queues after 1 hour: `BOOKING_EXPIRED`) or **Cancel** prior to `IN_PROGRESS`, issue or update itemized invoices (including `৳0` invoices before payment; hidden and locked once payment is settled), file disputes if needed, and acknowledge customer payments.
 
@@ -193,7 +193,7 @@ flowchart LR
   - **Dispute Desk:** Review and resolve or reject customer/provider booking disputes with resolution notes.
   - **Categories:** Create new household/commercial service categories and toggle active/inactive availability (`/api/admin/categories`).
   - **Audit Logs:** Inspect chronological system and admin action logs.
-- **Tools & Portal:** Upload an admin avatar file or set a photo URL (`/api/admin/avatar`), click the header avatar to preview it full-size, or launch the **Django Admin Portal** (`http://localhost:5000/admin/`).
+- **Tools & Portal:** Upload an admin avatar file or set a photo URL (`/api/admin/avatar`), click the header avatar to preview it full-size, or launch the **Django Admin Portal** (`http://localhost:8000/admin/`).
 
 ---
 
@@ -386,7 +386,7 @@ erDiagram
 
 ## 📡 API Specification
 
-Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhost:5000/api/docs`.
+Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhost:8000/api/docs`.
 
 ### Authentication (`/api/auth`)
 | Method | Endpoint | Description | Auth Required |
@@ -466,7 +466,7 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 
 ## 🔌 Real-Time Socket.io Gateway
 
-VoltFix exposes a bidirectional Socket.io gateway on port `5000`:
+VoltFix exposes a bidirectional Socket.io gateway on port `8000`:
 
 | Event Channel | Payload | Description |
 |---|---|---|
@@ -514,9 +514,9 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 1. **Homepage & Household Service Carousel:**
    - Features rapid service search, a continuous right-to-left **Browse by Household Service** carousel (with drag-to-scroll and hover pause), and role-aware hero actions.
 2. **Geospatial Search & Interactive Leaflet Map:**
-   - Visualizes verified electricians with custom electric pin markers and dynamic radius circles, a streamlined **Use Device Location** control, mouse-wheel zoom, and **fixed center pin** placement when GPS permission is denied. Includes sidebar filters for distance, ratings, price brackets, and emergency availability.
+   - Visualizes verified electricians with custom electric pin markers and dynamic radius circles, **View Profile** + **Book Direct** actions on every card, a streamlined **Use Device Location** control, mouse-wheel zoom, and **fixed center pin** placement when GPS permission is denied. Includes sidebar filters for distance, ratings, price brackets, and emergency availability.
 3. **Specialist Profile (`/electricians/:id`):**
-   - Compact view displaying verified badge, rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, and **Weekly Hours** (`Today` highlighted in Bangladesh `Asia/Dhaka` time).
+   - Compact view displaying verified badge, rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, **Weekly Hours** (`Today` highlighted in Bangladesh `Asia/Dhaka` time), and **Customer Reviews** from verified completed jobs.
 4. **4-Step Booking Wizard:**
    - Guided flow preventing user drop-off: Step 1 (Service Selection), Step 2 (Problem Details & Photos), Step 3 (Address & Map Pin with GPS, **Set Location** presets, and automatic OpenStreetMap street address fill), Step 4 (BD `GMT+6` Date/Time Slot & Emergency Dispatch).
 5. **Real-Time Per-Booking Chat Drawer:**
@@ -573,16 +573,20 @@ cd ..
 ```
 
 ### 3. Start Development Servers
-From the root directory, launch both backend and frontend concurrently:
+Launch the Django backend and Vite frontend in separate terminals:
 ```bash
-npm run dev
+# Terminal 1 — Django backend (port 8000)
+cd backend && python manage.py runserver
+
+# Terminal 2 — Vite frontend (port 5173)
+cd frontend && npm run dev
 ```
 
-- **Backend API & Django Admin:** `http://localhost:5000`
-- **Django Admin Portal:** `http://localhost:5000/admin/` *(Login: `admin@voltfix.com` / `Admin@12345`)*
+- **Backend API & Django Admin:** `http://127.0.0.1:8000`
+- **Django Admin Portal:** `http://127.0.0.1:8000/admin/` *(Login: `admin@voltfix.com` / `Admin@12345`)*
 - **Frontend Web UI:** `http://localhost:5173`
 - **Frontend Admin Dashboard:** `http://localhost:5173/admin` *(Login: `admin@voltfix.com` / `Admin@12345`)*
-- **API Health Check:** `http://localhost:5000/api/health`
+- **API Health Check:** `http://127.0.0.1:8000/api/health`
 
 ---
 
