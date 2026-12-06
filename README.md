@@ -610,7 +610,7 @@ npx tsc --noEmit && npm run build && npm test -- --run
 - ✅ **Invoice Issuance, Guards & Payments:** Dispatch endpoint (`POST`/`GET /api/invoices/:bookingId`), `৳0` zero-cost invoice support, invoice-required payment gate (`INVOICE_REQUIRED`), post-payment invoice lock (`ALREADY_PAID`), settlement via bKash, Card, and Cash (`COD`), auto-disbursement tracking, and provider earnings totals.
 - ✅ **Reviews, Ratings & Disputes:** Explicit `1–5` star rating requirement (`INVALID_RATING`), optional comments, rating recalculation, and dispute resolution.
 - ✅ **Frontend Unit & UI Tests (`10` files / `32` Vitest tests):** Covers `bookingUtils` (quote matching & 1-hour auto-discard countdown/flags), `numberInput` (leading-zero stripping & realistic bounds), `geocoding` (Nominatim formatting/fallbacks), `workTimer` (live `IN_PROGRESS` stopwatch & frozen `COMPLETED` duration), `dateTime` (`Asia/Dhaka` GMT+6 formatting), `LanguageContext`, `StarRating`, `JobProgressTracker`, `ReviewModal` (no predefined star, required rating validation), and `AdminBusinessAnalytics` (Daily, Month-wise, Year-wise, and breakdown filtering).
-- ✅ **CI Pipelines (GitHub Actions & Harness CI):** Automated backend (`python manage.py test`) and frontend (`tsc`, `vite build`, `vitest`) workflows in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.harness/voltfix-ci.yaml`](.harness/voltfix-ci.yaml).
+- ✅ **CI Pipeline (GitHub Actions):** Automated backend (`python manage.py test`) and frontend (`tsc`, `vite build`, `vitest`) workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ---
 
