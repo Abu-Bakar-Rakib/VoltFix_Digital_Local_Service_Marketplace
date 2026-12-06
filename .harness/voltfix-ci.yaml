@@ -1,7 +1,7 @@
 pipeline:
   identifier: voltfix_ci_pipeline
   name: VoltFix CI Pipeline
-  projectIdentifier: default_project
+  projectIdentifier: project_proj_ce4a
   orgIdentifier: default
   tags: {}
   properties:
