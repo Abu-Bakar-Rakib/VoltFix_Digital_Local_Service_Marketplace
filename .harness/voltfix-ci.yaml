@@ -1,0 +1,55 @@
+pipeline:
+  identifier: voltfix_ci_pipeline
+  name: VoltFix CI Pipeline
+  projectIdentifier: default_project
+  orgIdentifier: default
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: <+input>
+        repoName: VoltFix_Digital_Local_Service_Marketplace
+        build: <+input>
+  stages:
+    - stage:
+        identifier: build_and_test
+        name: Build and Test
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: true
+          infrastructure:
+            type: HarnessCloud
+            os: Linux
+            spec:
+              cpu: "2"
+              memory: "4Gi"
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Backend Django Tests
+                  identifier: backend_django_tests
+                  spec:
+                    image: python:3.12-slim
+                    shell: Sh
+                    command: |-
+                      cd backend
+                      pip install --upgrade pip
+                      pip install -r requirements.txt
+                      python manage.py test
+
+              - step:
+                  type: Run
+                  name: Frontend Typecheck, Build and Vitest
+                  identifier: frontend_build_and_test
+                  spec:
+                    image: node:20
+                    shell: Sh
+                    command: |-
+                      cd frontend
+                      npm install --legacy-peer-deps
+                      npx tsc --noEmit
+                      npm run build
+                      npx vitest run
