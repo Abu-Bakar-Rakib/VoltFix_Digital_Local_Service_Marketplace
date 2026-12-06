@@ -260,8 +260,8 @@ export const CustomerDashboard: React.FC = () => {
                   type="button"
                   onClick={() => selectTab('bookings')}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${activeTab === 'bookings'
-                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -271,8 +271,8 @@ export const CustomerDashboard: React.FC = () => {
                   {activeBookings.length > 0 && (
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${activeTab === 'bookings'
-                          ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                         }`}
                     >
                       {activeBookings.length}
@@ -284,8 +284,8 @@ export const CustomerDashboard: React.FC = () => {
                   type="button"
                   onClick={() => selectTab('open-requests')}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${activeTab === 'open-requests'
-                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -303,8 +303,8 @@ export const CustomerDashboard: React.FC = () => {
                   type="button"
                   onClick={() => selectTab('new-request')}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${activeTab === 'new-request'
-                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -316,11 +316,10 @@ export const CustomerDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => selectTab('previous-activity')}
-                  className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                    activeTab === 'previous-activity'
-                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                  className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${activeTab === 'previous-activity'
+                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <History className={`w-4 h-4 shrink-0 ${activeTab === 'previous-activity' ? '' : 'text-amber-500'}`} />
@@ -328,11 +327,10 @@ export const CustomerDashboard: React.FC = () => {
                   </span>
                   {previousBookings.length > 0 && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${
-                        activeTab === 'previous-activity'
-                          ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${activeTab === 'previous-activity'
+                        ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
                     >
                       {previousBookings.length}
                     </span>
@@ -641,129 +639,129 @@ export const CustomerDashboard: React.FC = () => {
                   const listBookings = activeBookings.filter((b) => b.id !== activeJob?.id);
                   if (listBookings.length === 0) return null;
                   return (
-                  <div className="space-y-3">
-                    {listBookings.map((b) => (
-                      <div
-                        key={b.id}
-                        className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
-                            <StatusBadge status={b.status} />
-                            <WorkDurationTimer
-                              status={b.status}
-                              statusHistory={b.statusHistory}
-                              updatedAt={b.updatedAt}
-                              isBn={isBn}
-                            />
-                            {b.type === 'OPEN_REQUEST' && (
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                                {b.quotes?.length || 0} quotes
+                    <div className="space-y-3">
+                      {listBookings.map((b) => (
+                        <div
+                          key={b.id}
+                          className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
+                              <StatusBadge status={b.status} />
+                              <WorkDurationTimer
+                                status={b.status}
+                                statusHistory={b.statusHistory}
+                                updatedAt={b.updatedAt}
+                                isBn={isBn}
+                              />
+                              {b.type === 'OPEN_REQUEST' && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                  {b.quotes?.length || 0} quotes
+                                </span>
+                              )}
+                              {b.isEmergency && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                  {t('emergencyTag')}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {b.problemDescription}
+                            </h3>
+
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+                              {b.electrician ? (
+                                <span className="flex items-center gap-1 text-slate-800 dark:text-slate-200 font-medium">
+                                  <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
+                                  {b.electrician.user?.name}
+                                </span>
+                              ) : (
+                                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                  {t('awaitingProSelection')}
+                                </span>
+                              )}
+                              <span>•</span>
+                              <span className="flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-slate-400" />
+                                {formatBdDateTime(b.scheduledAt)}
                               </span>
-                            )}
-                            {b.isEmergency && (
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                                {t('emergencyTag')}
+                              <span>•</span>
+                              <span className="flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-slate-400" />
+                                {b.addressCity}
                               </span>
-                            )}
+                            </div>
                           </div>
 
-                          <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            {b.problemDescription}
-                          </h3>
-
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
-                            {b.electrician ? (
-                              <span className="flex items-center gap-1 text-slate-800 dark:text-slate-200 font-medium">
-                                <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
-                                {b.electrician.user?.name}
-                              </span>
-                            ) : (
-                              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                                {t('awaitingProSelection')}
-                              </span>
-                            )}
-                            <span>•</span>
-                            <span className="flex items-center gap-1">
-                              <Calendar className="w-3 h-3 text-slate-400" />
-                              {formatBdDateTime(b.scheduledAt)}
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1">
-                              <MapPin className="w-3 h-3 text-slate-400" />
-                              {b.addressCity}
-                            </span>
+                          <div className="shrink-0 flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                            {b.electrician && (() => {
+                              const canChat = b.status !== 'PENDING';
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!canChat}
+                                  onClick={() => canChat && openChat(b.id, b.electrician?.user?.name || 'Specialist', b.electrician?.user?.avatarUrl)}
+                                  className={
+                                    canChat
+                                      ? 'btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
+                                      : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                                  }
+                                  title={
+                                    canChat
+                                      ? 'Chat with assigned specialist'
+                                      : isBn
+                                        ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
+                                        : 'Chat unlocks once specialist accepts'
+                                  }
+                                >
+                                  <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
+                                  <span>{t('chat')}</span>
+                                  {canChat && (unreadByBooking[b.id] || 0) > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
+                                      {unreadByBooking[b.id]}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })()}
+                            {b.invoice?.status !== 'PAID' && (() => {
+                              const canPay = b.status === 'COMPLETED';
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!canPay}
+                                  onClick={() => canPay && setPayModalBooking(b)}
+                                  className={
+                                    canPay
+                                      ? 'btn-primary !py-2 !px-3 text-xs flex items-center gap-1.5 cursor-pointer'
+                                      : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
+                                  }
+                                  title={
+                                    canPay
+                                      ? 'Pay via bKash, Card, or Cash'
+                                      : isBn
+                                        ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
+                                        : 'Available after specialist marks the job Completed'
+                                  }
+                                >
+                                  <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
+                                  <span>{t('payAmount', { amount: b.invoice ? b.invoice.totalAmount : (b.electrician?.hourlyRate || 200) })}</span>
+                                </button>
+                              );
+                            })()}
+                            <Link
+                              to={`/bookings/${b.id}`}
+                              className="btn-secondary !py-2 !px-3.5 text-xs"
+                            >
+                              <span>{t('manageJob')}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
                           </div>
                         </div>
-
-                        <div className="shrink-0 flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-                          {b.electrician && (() => {
-                            const canChat = b.status !== 'PENDING';
-                            return (
-                              <button
-                                type="button"
-                                disabled={!canChat}
-                                onClick={() => canChat && openChat(b.id, b.electrician?.user?.name || 'Specialist', b.electrician?.user?.avatarUrl)}
-                                className={
-                                  canChat
-                                    ? 'btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 relative cursor-pointer'
-                                    : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
-                                }
-                                title={
-                                  canChat
-                                    ? 'Chat with assigned specialist'
-                                    : isBn
-                                      ? 'কাজ গ্রহণ করার পর চ্যাট চালু হবে'
-                                      : 'Chat unlocks once specialist accepts'
-                                }
-                              >
-                                <MessageSquare className={`w-3.5 h-3.5 ${canChat ? 'text-blue-500' : 'text-slate-400'}`} />
-                                <span>{t('chat')}</span>
-                                {canChat && (unreadByBooking[b.id] || 0) > 0 && (
-                                  <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-extrabold animate-pulse">
-                                    {unreadByBooking[b.id]}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })()}
-                          {b.invoice?.status !== 'PAID' && (() => {
-                            const canPay = b.status === 'COMPLETED';
-                            return (
-                              <button
-                                type="button"
-                                disabled={!canPay}
-                                onClick={() => canPay && setPayModalBooking(b)}
-                                className={
-                                  canPay
-                                    ? 'btn-primary !py-2 !px-3 text-xs flex items-center gap-1.5 cursor-pointer'
-                                    : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
-                                }
-                                title={
-                                  canPay
-                                    ? 'Pay via bKash, Card, or Cash'
-                                    : isBn
-                                      ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                                      : 'Available after specialist marks the job Completed'
-                                }
-                              >
-                                <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
-                                <span>{t('payAmount', { amount: b.invoice ? b.invoice.totalAmount : (b.electrician?.hourlyRate || 200) })}</span>
-                              </button>
-                            );
-                          })()}
-                          <Link
-                            to={`/bookings/${b.id}`}
-                            className="btn-secondary !py-2 !px-3.5 text-xs"
-                          >
-                            <span>{t('manageJob')}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
                   );
                 })()}
 
@@ -1154,11 +1152,10 @@ export const CustomerDashboard: React.FC = () => {
                             key={tab.key}
                             type="button"
                             onClick={() => setHistoryFilter(tab.key)}
-                            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${
-                              active
-                                ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-                            }`}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums ${active
+                              ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] font-semibold'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                              }`}
                           >
                             {tab.label}
                           </button>
@@ -1242,16 +1239,14 @@ export const CustomerDashboard: React.FC = () => {
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
                                   <span
-                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                      isCompleted
-                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                                    }`}
+                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${isCompleted
+                                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                                      }`}
                                   >
                                     <span
-                                      className={`w-1.5 h-1.5 rounded-full ${
-                                        isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
-                                      }`}
+                                      className={`w-1.5 h-1.5 rounded-full ${isCompleted ? 'bg-emerald-500' : 'bg-rose-500'
+                                        }`}
                                     />
                                     {isCompleted
                                       ? isBn

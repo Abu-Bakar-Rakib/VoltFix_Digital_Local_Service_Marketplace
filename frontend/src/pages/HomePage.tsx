@@ -293,6 +293,17 @@ export const HomePage: React.FC = () => {
             </>
           ) : (
             <>
+              <div className="flex justify-center mb-5">
+                <Link to="/" className="inline-flex items-center gap-2.5 group">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/25 flex items-center justify-center text-amber-500 transition-all group-hover:scale-105 group-hover:bg-amber-500 group-hover:text-slate-950">
+                    <Zap className="w-5 h-5 fill-current" />
+                  </div>
+                  <span className="text-2xl font-bold font-heading tracking-tight text-slate-900 dark:text-white leading-none">
+                    Volt<span className="text-amber-500 dark:text-amber-400">Fix</span>
+                  </span>
+                </Link>
+              </div>
+
               <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12] mb-5">
                 {t('heroTitlePrefix')}{' '}
                 <span className="text-amber-500 dark:text-amber-400">
