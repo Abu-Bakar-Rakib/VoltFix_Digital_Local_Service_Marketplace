@@ -126,7 +126,7 @@ export const Navbar: React.FC = () => {
 
           {/* Role-Tailored Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-2.5">
-            {isAdmin || isElectrician || location.pathname === '/search' ? null : (
+            {isAdmin || isElectrician || location.pathname === '/search' || location.pathname.startsWith('/dashboard') || location.pathname.startsWith('/customer') ? null : (
               <>
                 <Link
                   to="/search"
