@@ -31,10 +31,21 @@ import {
   Layers,
 } from 'lucide-react';
 
+const DEFAULT_CATEGORIES: Category[] = [
+  { id: 'electrical', name: 'Electrical Wiring', nameBn: 'ইলেকট্রিক্যাল ওয়্যারিং', slug: 'electrical-wiring', description: '' },
+  { id: 'plumbing', name: 'Plumbing & Pipe', nameBn: 'প্লাম্বিং ও পাইপ', slug: 'plumbing-pipe', description: '' },
+  { id: 'ac-cooling', name: 'AC & Cooling', nameBn: 'এসি ও কুলিং', slug: 'ac-cooling', description: '' },
+  { id: 'appliances', name: 'Home Appliances', nameBn: 'হোম অ্যাপ্লায়েন্স', slug: 'home-appliances', description: '' },
+  { id: 'carpentry', name: 'Carpentry & Wood', nameBn: 'কার্পেন্ট্রি ও কাঠ', slug: 'carpentry-wood', description: '' },
+  { id: 'painting', name: 'Painting & Wall Care', nameBn: 'পেইন্টিং ও ওয়াল কেয়ার', slug: 'painting-wall-care', description: '' },
+  { id: 'cleaning', name: 'Deep Home Cleaning', nameBn: 'ডিপ হোম ক্লিনিং', slug: 'deep-home-cleaning', description: '' },
+  { id: 'emergency', name: '24/7 Emergency Repairs', nameBn: '২৪/৭ জরুরি মেরামত', slug: 'emergency-repairs', description: '' },
+];
+
 export const HomePage: React.FC = () => {
   const { t, language } = useLanguage();
   const { isElectrician, isAdmin } = useAuth();
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [activeStep, setActiveStep] = useState(0);
@@ -133,7 +144,14 @@ export const HomePage: React.FC = () => {
   };
 
   useEffect(() => {
-    electricianService.getCategories().then(setCategories).catch(() => { });
+    electricianService
+      .getCategories()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setCategories(data);
+        }
+      })
+      .catch(() => { });
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -318,24 +336,26 @@ export const HomePage: React.FC = () => {
               {/* Search Form Card */}
               <form
                 onSubmit={handleSearchSubmit}
-                className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col md:flex-row gap-2.5 items-center"
+                className="p-2 rounded-2xl md:rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.1] w-full max-w-3xl mx-auto shadow-lg shadow-slate-900/5 dark:shadow-black/30 flex flex-col md:flex-row gap-2 items-center transition-all focus-within:border-amber-500/60 focus-within:ring-4 focus-within:ring-amber-500/10"
               >
-                <div className="flex-1 flex items-center gap-2.5 px-3 py-1.5 w-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
-                  <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+                <div className="flex-1 flex items-center gap-3 pl-2 pr-3 py-1.5 w-full">
+                  <div className="w-8 h-8 rounded-full bg-amber-500/10 dark:bg-amber-400/10 flex items-center justify-center text-amber-500 shrink-0">
+                    <Search className="w-4 h-4" />
+                  </div>
                   <TypewriterSearchInput
                     value={searchQuery}
                     onChange={setSearchQuery}
                     language={language}
                     fallbackPlaceholder={t('heroSearchPlaceholder')}
-                    className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
                   />
                 </div>
 
-                <div className="w-full md:w-52 px-3 py-1.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-white/[0.08]">
+                <div className="w-full md:w-48 px-3.5 py-2 rounded-xl md:rounded-full bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/60 dark:border-white/[0.06]">
                   <select
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full bg-transparent text-xs sm:text-sm text-slate-800 dark:text-slate-300 focus:outline-none cursor-pointer"
+                    className="w-full bg-transparent text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
                   >
                     <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t('allCategories')}</option>
                     {categories.map((c) => (
@@ -348,25 +368,25 @@ export const HomePage: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="btn-primary w-full md:w-auto !py-2.5 !px-6"
+                  className="group btn-primary w-full md:w-auto !rounded-xl md:!rounded-full !py-2.5 !px-6 shadow-md shadow-amber-500/20 hover:shadow-amber-500/30"
                 >
                   <span>{t('heroFindButton')}</span>
-                  <ArrowRight className="w-4 h-4 text-slate-950" />
+                  <ArrowRight className="w-4 h-4 text-slate-950 transition-transform group-hover:translate-x-0.5" />
                 </button>
               </form>
 
               {/* Social Proof chips */}
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 shadow-xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   {t('footerGuar1Title')}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-amber-500" />
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 text-amber-700 dark:text-amber-300 shadow-xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   {t('footerGuar3Title')}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-cyan-500" />
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 border border-cyan-500/20 text-cyan-700 dark:text-cyan-300 shadow-xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
                   {t('footerGuar2Title')}
                 </span>
               </div>

@@ -4,7 +4,7 @@ export const translations = {
   en: {
     // Brand & General
     appName: 'VoltFix',
-    tagline: 'Verified Home & Household Services',
+    tagline: 'Local Service Marketplace',
     emergencyHotline: 'Emergency Hotline: +880 1700-VOLT-FIX',
     online: 'Online',
     offline: 'Offline',
