@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { MapContainer, TileLayer, Marker, Polyline, useMap, ZoomControl } from 'react-leaflet';
+import L from 'leaflet';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { ShieldCheck, Clock, MapPin, Star, ArrowRight } from 'lucide-react';
+import { MapPin, Star, ArrowRight } from 'lucide-react';
 
 interface DispatchScenario {
   id: string;
@@ -22,10 +24,8 @@ interface DispatchScenario {
   etaBn: string;
   rateEn: string;
   rateBn: string;
-  start: [number, number];
-  end: [number, number];
-  curve: string;
-  labelAbove?: boolean;
+  proCoords: [number, number];
+  customerCoords: [number, number];
 }
 
 const SCENARIOS: DispatchScenario[] = [
@@ -47,10 +47,8 @@ const SCENARIOS: DispatchScenario[] = [
     etaBn: '১২ মিনিট',
     rateEn: '৳350 / hr',
     rateBn: '৳৩৫০ / ঘণ্টা',
-    start: [108, 198],
-    end: [438, 92],
-    curve: 'M 108 198 L 222 198 Q 238 198 238 182 L 238 108 Q 238 92 254 92 L 438 92',
-    labelAbove: true,
+    proCoords: [23.7925, 90.4078],
+    customerCoords: [23.7808, 90.4161],
   },
   {
     id: 'dhanmondi',
@@ -70,10 +68,8 @@ const SCENARIOS: DispatchScenario[] = [
     etaBn: '৯ মিনিট',
     rateEn: '৳300 / hr',
     rateBn: '৳৩০০ / ঘণ্টা',
-    start: [148, 52],
-    end: [388, 198],
-    curve: 'M 148 52 L 322 52 Q 338 52 338 68 L 338 182 Q 338 198 354 198 L 388 198',
-    labelAbove: false,
+    proCoords: [23.7495, 90.3822],
+    customerCoords: [23.7438, 90.3718],
   },
   {
     id: 'uttara',
@@ -93,10 +89,8 @@ const SCENARIOS: DispatchScenario[] = [
     etaBn: '১৬ মিনিট',
     rateEn: '৳500 / hr',
     rateBn: '৳৫০০ / ঘণ্টা',
-    start: [458, 198],
-    end: [128, 92],
-    curve: 'M 458 198 L 354 198 Q 338 198 338 182 L 338 108 Q 338 92 322 92 L 128 92',
-    labelAbove: true,
+    proCoords: [23.8692, 90.4018],
+    customerCoords: [23.8583, 90.3991],
   },
   {
     id: 'banani',
@@ -116,12 +110,132 @@ const SCENARIOS: DispatchScenario[] = [
     etaBn: '১৪ মিনিট',
     rateEn: '৳350 / hr',
     rateBn: '৳৩৫০ / ঘণ্টা',
-    start: [92, 138],
-    end: [418, 52],
-    curve: 'M 92 138 L 222 138 Q 238 138 238 122 L 238 68 Q 238 52 254 52 L 418 52',
-    labelAbove: false,
+    proCoords: [23.7805, 90.4005],
+    customerCoords: [23.7937, 90.4066],
   },
 ];
+
+const MapResizer: React.FC = () => {
+  const map = useMap();
+  useEffect(() => {
+    const t1 = setTimeout(() => map.invalidateSize(), 150);
+    const t2 = setTimeout(() => map.invalidateSize(), 500);
+    const onResize = () => map.invalidateSize();
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [map]);
+  return null;
+};
+
+const DhakaBoundsController: React.FC<{ p1: [number, number]; p2: [number, number] }> = ({ p1, p2 }) => {
+  const map = useMap();
+  const [lat1, lng1] = p1;
+  const [lat2, lng2] = p2;
+  useEffect(() => {
+    try {
+      const bounds = L.latLngBounds([
+        [lat1, lng1],
+        [lat2, lng2],
+      ]);
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: true });
+    } catch {
+      // ignore
+    }
+  }, [map, lat1, lng1, lat2, lng2]);
+  return null;
+};
+
+const createProBadgeIcon = () =>
+  L.divIcon({
+    className: 'vf-hero-pro-pin',
+    html: `
+      <div style="
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #0f172a;
+        border: 2.5px solid #f59e0b;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      ">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+      </div>
+    `,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+
+const createHubDotIcon = () =>
+  L.divIcon({
+    className: 'vf-hero-hub-dot',
+    html: `
+      <div style="
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: rgba(148, 163, 184, 0.85);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      "></div>
+    `,
+    iconSize: [10, 10],
+    iconAnchor: [5, 5],
+  });
+
+const createCustomerDestIcon = (label: string) =>
+  L.divIcon({
+    className: 'vf-hero-dest-pin',
+    html: `
+      <div style="position: relative; display: flex; flex-direction: column; align-items: center;">
+        <div style="position: relative; width: 22px; height: 22px;">
+          <div style="
+            position: absolute;
+            inset: -6px;
+            border-radius: 50%;
+            background: rgba(2, 132, 199, 0.3);
+            animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+          "></div>
+          <div style="
+            position: relative;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #0284c7;
+            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          ">
+            <div style="width: 7px; height: 7px; border-radius: 50%; background: #0284c7;"></div>
+          </div>
+        </div>
+        <div style="
+          margin-top: 5px;
+          padding: 2px 8px;
+          border-radius: 6px;
+          background: #0f172a;
+          color: #ffffff;
+          font-size: 10px;
+          font-weight: 600;
+          white-space: nowrap;
+          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+        ">
+          ${label}
+        </div>
+      </div>
+    `,
+    iconSize: [110, 44],
+    iconAnchor: [55, 11],
+  });
 
 export const HeroDispatchIllustration: React.FC = () => {
   const { language } = useLanguage();
@@ -139,6 +253,12 @@ export const HeroDispatchIllustration: React.FC = () => {
   }, [isPaused]);
 
   const active = SCENARIOS[activeIdx];
+  const proIcon = useMemo(() => createProBadgeIcon(), []);
+  const hubDotIcon = useMemo(() => createHubDotIcon(), []);
+  const customerIcon = useMemo(
+    () => createCustomerDestIcon(isBn ? active.areaBn : active.areaEn),
+    [isBn, active.areaBn, active.areaEn]
+  );
 
   return (
     <section className="px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 border-b border-slate-200/80 dark:border-white/[0.08] transition-colors">
@@ -149,205 +269,57 @@ export const HeroDispatchIllustration: React.FC = () => {
           className="rounded-2xl bg-white dark:bg-[#0E1422] border border-slate-200 dark:border-white/[0.09] shadow-[0_12px_36px_-12px_rgba(15,23,42,0.12)] dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.6)] overflow-hidden"
         >
           {/* Top Telemetry Bar */}
-          <div className="px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50/60 dark:bg-white/[0.02]">
+          <div className="px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-white/[0.06] flex items-center justify-center gap-2 text-xs bg-slate-50/60 dark:bg-white/[0.02]">
             <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>{isBn ? 'লাইভ ডিসপ্যাচ · ঢাকা' : 'Live dispatch · Dhaka'}</span>
             </div>
-
-            <div className="flex items-center gap-4 text-slate-500 dark:text-slate-400 tabular-nums">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 stroke-[1.5] text-slate-400 dark:text-slate-500" />
-                {isBn ? 'এনআইডি ভেরিফাইড' : 'NID verified'}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-4 h-4 stroke-[1.5] text-slate-400 dark:text-slate-500" />
-                {isBn ? 'গড় পৌঁছানোর সময় ২০ মি.' : 'Avg. arrival 20 min'}
-              </span>
-            </div>
           </div>
 
-          {/* Split Showcase: Realistic Dhaka Street Map + Live Specialist Card */}
+          {/* Split Showcase: Compact Real Dhaka Street Map + Live Specialist Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* Left: Realistic Cartographic Vector Map */}
-            <div className="lg:col-span-7 relative bg-[#EEF2F6] dark:bg-[#0B111E] border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-white/[0.06] p-3 sm:p-4">
-              <svg
-                viewBox="0 0 560 264"
-                className="w-full h-auto rounded-xl"
-                role="img"
-                aria-label={
-                  isBn
-                    ? 'ভোল্টফিক্স লাইভ জিপিএস ডিসপ্যাচ ম্যাপ'
-                    : 'VoltFix live GPS dispatch map'
-                }
+            {/* Left: Compact Interactive Dhaka Map */}
+            <div
+              className="lg:col-span-7 relative isolate h-[240px] sm:h-[268px] lg:h-full lg:min-h-[268px] bg-slate-100 dark:bg-[#0B111E] border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-white/[0.06] overflow-hidden"
+              aria-label={isBn ? 'ভোল্টফিক্স লাইভ জিপিএস ডিসপ্যাচ ম্যাপ' : 'VoltFix live GPS dispatch map'}
+            >
+              <MapContainer
+                center={active.customerCoords}
+                zoom={14}
+                zoomControl={false}
+                scrollWheelZoom={false}
+                className="w-full h-full z-10"
               >
-                <defs>
-                  <linearGradient id="vf-road-route" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#F59E0B" />
-                    <stop offset="100%" stopColor="#0284C7" />
-                  </linearGradient>
-                  <filter id="vf-pin-shadow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0F172A" floodOpacity="0.22" />
-                  </filter>
-                </defs>
-
-                {/* Map Base Land */}
-                <rect width="560" height="264" rx="12" className="fill-[#EEF2F6] dark:fill-[#0B111E]" />
-
-                {/* Realistic Park / Greenbelt Zones */}
-                <path
-                  d="M 18 18 L 106 18 L 106 72 Q 72 82 18 70 Z"
-                  className="fill-[#DCFCE7] dark:fill-[#064E3B]/45"
+                <ZoomControl position="topright" />
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
-                <path
-                  d="M 442 152 L 542 152 L 542 246 L 456 246 Q 440 205 442 152 Z"
-                  className="fill-[#DCFCE7] dark:fill-[#064E3B]/45"
-                />
+                <MapResizer />
+                <DhakaBoundsController p1={active.proCoords} p2={active.customerCoords} />
 
-                {/* Realistic Lake / Water Body (Hatirjheel / Gulshan Lake feel) */}
-                <path
-                  d="M 262 12 C 282 48, 258 92, 294 128 C 322 155, 292 212, 316 254 L 336 254 C 314 212, 344 152, 314 122 C 280 88, 304 46, 284 12 Z"
-                  className="fill-[#BAE6FD] dark:fill-[#0C4A6E]/65"
+                {/* Inactive Dhaka hub dots */}
+                {SCENARIOS.map((item, idx) =>
+                  idx === activeIdx ? null : (
+                    <Marker key={item.id} position={item.proCoords} icon={hubDotIcon} interactive={false} />
+                  )
+                )}
+
+                {/* Active Route Polyline */}
+                <Polyline
+                  positions={[active.proCoords, active.customerCoords]}
+                  pathOptions={{
+                    color: '#0284c7',
+                    weight: 3.5,
+                    dashArray: '7, 7',
+                    opacity: 0.85,
+                  }}
                 />
 
-                {/* Realistic Urban Building Footprints */}
-                <g className="fill-[#E2E8F0] dark:fill-[#151E32]">
-                  <rect x="122" y="20" width="44" height="22" rx="3" />
-                  <rect x="174" y="20" width="48" height="22" rx="3" />
-                  <rect x="122" y="64" width="96" height="18" rx="3" />
-                  <rect x="352" y="20" width="78" height="24" rx="3" />
-                  <rect x="446" y="20" width="90" height="24" rx="3" />
-                  <rect x="352" y="64" width="60" height="18" rx="3" />
-                  <rect x="462" y="64" width="74" height="18" rx="3" />
-
-                  <rect x="24" y="106" width="58" height="22" rx="3" />
-                  <rect x="108" y="106" width="110" height="22" rx="3" />
-                  <rect x="24" y="152" width="72" height="34" rx="3" />
-                  <rect x="114" y="152" width="104" height="34" rx="3" />
-                  <rect x="352" y="106" width="76" height="32" rx="3" />
-                  <rect x="448" y="106" width="88" height="32" rx="3" />
-
-                  <rect x="24" y="212" width="68" height="34" rx="3" />
-                  <rect x="110" y="212" width="108" height="34" rx="3" />
-                  <rect x="352" y="212" width="74" height="34" rx="3" />
-                </g>
-
-                {/* Secondary Streets */}
-                <g className="stroke-white/85 dark:stroke-[#1E293B]" fill="none" strokeWidth="5" strokeLinecap="round">
-                  <path d="M 16 52 L 544 52" />
-                  <path d="M 16 138 L 544 138" />
-                  <path d="M 16 198 L 544 198" />
-                </g>
-
-                {/* Primary Arterial Roads (with subtle casing) */}
-                <g fill="none" strokeLinecap="round">
-                  <path
-                    d="M 16 92 L 544 92 M 238 12 L 238 252 M 338 12 L 338 252"
-                    className="stroke-slate-300/80 dark:stroke-slate-700/70"
-                    strokeWidth="11"
-                  />
-                  <path
-                    d="M 16 92 L 544 92 M 238 12 L 238 252 M 338 12 L 338 252"
-                    className="stroke-white dark:stroke-[#23304A]"
-                    strokeWidth="8"
-                  />
-                </g>
-
-                {/* Subtle Map District Labels */}
-                <g className="fill-slate-400/90 dark:fill-slate-500/80" fontSize="8.5" fontWeight="600" letterSpacing="1.2">
-                  <text x="36" y="38">UTTARA</text>
-                  <text x="396" y="38">BANANI</text>
-                  <text x="466" y="130">GULSHAN</text>
-                  <text x="356" y="238">DHANMONDI</text>
-                </g>
-
-                {/* Nearby Specialist Nodes */}
-                {SCENARIOS.map((item, idx) => (
-                  <g key={item.id} transform={`translate(${item.start[0]}, ${item.start[1]})`}>
-                    <circle
-                      r={idx === activeIdx ? 8 : 5}
-                      className={
-                        idx === activeIdx
-                          ? 'fill-amber-500/25'
-                          : 'fill-slate-400/20 dark:fill-slate-600/25'
-                      }
-                    />
-                    <circle
-                      r={idx === activeIdx ? 4.5 : 3}
-                      className={
-                        idx === activeIdx
-                          ? 'fill-amber-500'
-                          : 'fill-slate-400 dark:fill-slate-600'
-                      }
-                    />
-                  </g>
-                ))}
-
-                {/* Active Street Route (Casing + Dashed Motion) */}
-                <path
-                  d={active.curve}
-                  fill="none"
-                  className="stroke-amber-500/20"
-                  strokeWidth="7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  key={active.id}
-                  id="vf-dispatch-road"
-                  d={active.curve}
-                  fill="none"
-                  stroke="url(#vf-road-route)"
-                  strokeWidth="3"
-                  strokeDasharray="7 5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <animate
-                    attributeName="stroke-dashoffset"
-                    from="24"
-                    to="0"
-                    dur="1.2s"
-                    repeatCount="indefinite"
-                  />
-                </path>
-
-                {/* Destination Customer Pin + Offset Label */}
-                <g transform={`translate(${active.end[0]}, ${active.end[1]})`} filter="url(#vf-pin-shadow)">
-                  <circle r="13" fill="#0284C7" opacity="0.16" />
-                  <circle r="7" className="fill-white dark:fill-slate-900" stroke="#0284C7" strokeWidth="3" />
-                  <circle r="2.8" fill="#0284C7" />
-                  <g transform={`translate(0, ${active.labelAbove ? -26 : 24})`}>
-                    <rect
-                      x="-44"
-                      y="-10"
-                      width="88"
-                      height="20"
-                      rx="6"
-                      className="fill-slate-900 dark:fill-white"
-                    />
-                    <text
-                      x="0"
-                      y="3.5"
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight="600"
-                      className="fill-white dark:fill-slate-950"
-                    >
-                      {isBn ? active.areaBn : active.areaEn}
-                    </text>
-                  </g>
-                </g>
-
-                {/* Moving Technician Scooter Badge */}
-                <g key={`marker-${active.id}`} filter="url(#vf-pin-shadow)">
-                  <animateMotion dur="4.2s" repeatCount="indefinite">
-                    <mpath href="#vf-dispatch-road" />
-                  </animateMotion>
-                  <circle r="12" fill="#0F172A" stroke="#F59E0B" strokeWidth="2.5" />
-                  <path d="M 1 -5 L -3.5 0.5 L 0 0.5 L -1 5 L 3.5 -0.5 L 0 -0.5 Z" fill="#FBBF24" />
-                </g>
-              </svg>
+                {/* Active Specialist & Customer Markers */}
+                <Marker position={active.proCoords} icon={proIcon} />
+                <Marker position={active.customerCoords} icon={customerIcon} />
+              </MapContainer>
             </div>
 
             {/* Right: Interactive Live Dispatch Feed */}

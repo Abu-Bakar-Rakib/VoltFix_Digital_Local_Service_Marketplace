@@ -273,7 +273,7 @@ export const RegisterPage: React.FC = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                     {isBn ? 'পূর্ণ নাম' : 'Full name'}
@@ -282,6 +282,8 @@ export const RegisterPage: React.FC = () => {
                     <User className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
+                      name="register-name"
+                      autoComplete="off"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -300,6 +302,10 @@ export const RegisterPage: React.FC = () => {
                       <Mail className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="email"
+                        name="register-email"
+                        autoComplete="off"
+                        readOnly
+                        onFocus={(e) => { e.currentTarget.readOnly = false; }}
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -317,6 +323,10 @@ export const RegisterPage: React.FC = () => {
                       <Phone className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="tel"
+                        name="register-phone"
+                        autoComplete="off"
+                        readOnly
+                        onFocus={(e) => { e.currentTarget.readOnly = false; }}
                         required
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
@@ -338,6 +348,10 @@ export const RegisterPage: React.FC = () => {
                     <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showPassword ? 'text' : 'password'}
+                      name="register-new-password"
+                      autoComplete="new-password"
+                      readOnly
+                      onFocus={(e) => { e.currentTarget.readOnly = false; }}
                       required
                       minLength={6}
                       value={password}

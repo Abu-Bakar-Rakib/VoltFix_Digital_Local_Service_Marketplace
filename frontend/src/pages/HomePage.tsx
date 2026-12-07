@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Clock,
+  Banknote,
   Award,
   PhoneCall,
   MapPin,
@@ -375,19 +376,21 @@ export const HomePage: React.FC = () => {
                 </button>
               </form>
 
-              {/* Social Proof chips */}
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 shadow-xs">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  {t('footerGuar1Title')}
+              {/* Quiet Specification Strip */}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] leading-5 font-medium text-slate-600 dark:text-slate-400">
+                <span className="inline-flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 stroke-[1.5] text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>{t('footerGuar1Title')}</span>
                 </span>
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 text-amber-700 dark:text-amber-300 shadow-xs">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  {t('footerGuar3Title')}
+                <span className="hidden sm:block h-3.5 w-px bg-slate-200 dark:bg-white/[0.1]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-2">
+                  <Banknote className="w-4 h-4 stroke-[1.5] text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>{t('footerGuar3Title')}</span>
                 </span>
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 border border-cyan-500/20 text-cyan-700 dark:text-cyan-300 shadow-xs">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                  {t('footerGuar2Title')}
+                <span className="hidden sm:block h-3.5 w-px bg-slate-200 dark:bg-white/[0.1]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-2">
+                  <Clock className="w-4 h-4 stroke-[1.5] text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>{t('footerGuar2Title')}</span>
                 </span>
               </div>
             </>
@@ -733,21 +736,21 @@ export const HomePage: React.FC = () => {
                     num: '1',
                     icon: Navigation,
                     title: t('step1Title'),
-                    desc: t('step1Desc'),
+                    desc: '',
                     to: '/search',
                   },
                   {
                     num: '2',
                     icon: ShieldCheck,
                     title: t('step2Title'),
-                    desc: t('step2Desc'),
+                    desc: '',
                     to: '/search',
                   },
                   {
                     num: '3',
                     icon: Clock,
                     title: t('step3Title'),
-                    desc: t('step3Desc'),
+                    desc: '',
                     to: '/search?emergencyOnly=true',
                   },
                 ]
@@ -802,9 +805,11 @@ export const HomePage: React.FC = () => {
                   >
                     {step.title}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {step.desc}
-                  </p>
+                  {step.desc && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {step.desc}
+                    </p>
+                  )}
                 </Link>
               );
             })}
@@ -875,36 +880,38 @@ export const HomePage: React.FC = () => {
                 </div>
               </>
             ) : (
-              <>
-                <div className="space-y-1 max-w-xl">
-                  <h4 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
-                    {language === 'bn'
-                      ? 'বাসা বা অফিসের যেকোনো মেরামতে দক্ষ কারিগর খুঁজুন'
-                      : 'Book a verified specialist for your home'}
-                  </h4>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-                    {language === 'bn'
-                      ? 'ঢাকা জুড়ে এনআইডি-ভেরিফাইড ইলেকট্রিশিয়ান, প্লাম্বার ও এসি টেকনিশিয়ান — ৩০ মিনিটেই পৌঁছায়'
-                      : 'NID-verified electricians, plumbers, and AC technicians across Dhaka with ~30 min arrival'}
-                  </p>
-                </div>
+              <div className="w-full relative overflow-hidden rounded-2xl p-6 sm:p-8 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/50 dark:from-[#0E1422] dark:via-[#11192C] dark:to-[#171F33] border border-amber-200/70 dark:border-amber-500/20 shadow-sm">
+                {/* Subtle ambient glow */}
+                <div className="pointer-events-none absolute -top-16 -right-16 w-56 h-56 rounded-full bg-amber-400/15 dark:bg-amber-500/15 blur-3xl" />
 
-                <div className="flex items-center gap-4 shrink-0">
-                  <Link
-                    to="/search?emergencyOnly=true"
-                    className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    {language === 'bn' ? 'জরুরি সেবা' : '24/7 emergency'}
-                  </Link>
-                  <Link
-                    to="/search"
-                    className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    <span>{language === 'bn' ? 'সকল সেবা খুঁজুন' : 'Find specialists'}</span>
-                    <ArrowRight className="w-4 h-4 stroke-[1.5]" />
-                  </Link>
+                <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
+                  <div className="max-w-xl">
+                    <h4 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                      {language === 'bn' ? (
+                        <>
+                          এখনই বাসা বা অফিসের{' '}
+                          <span className="text-amber-600 dark:text-amber-400">কোনো মেরামত দরকার?</span>
+                        </>
+                      ) : (
+                        <>
+                          Need a trusted pro{' '}
+                          <span className="text-amber-600 dark:text-amber-400">at your doorstep today?</span>
+                        </>
+                      )}
+                    </h4>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <Link
+                      to="/search"
+                      className="group h-10 px-5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shadow-md shadow-amber-500/20 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      <span>{language === 'bn' ? 'হ্যাঁ, কারিগর খুঁজুন' : 'Yes, Find Specialists'}</span>
+                      <ArrowRight className="w-4 h-4 stroke-[1.75] transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>
