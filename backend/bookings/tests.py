@@ -1,3 +1,4 @@
+from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 from django.contrib.auth import get_user_model
@@ -351,3 +352,33 @@ class BookingBusinessLogicTests(TestCase):
         self.assertTrue(
             Notification.objects.filter(user=self.provider_user, entityId=str(stale_booking.id)).exists()
         )
+
+    def test_direct_booking_creates_provider_notification(self):
+        from accounts.models import Notification
+
+        self.client.force_authenticate(user=self.customer)
+        scheduled_at = (timezone.now() + timedelta(hours=2)).isoformat()
+        res = self.client.post(
+            '/api/bookings/direct/',
+            {
+                'electricianId': str(self.provider.id),
+                'problemDescription': 'Main breaker keeps tripping',
+                'scheduledAt': scheduled_at,
+                'addressStreet': 'House 10, Road 4',
+                'addressCity': 'Dhaka',
+                'isEmergency': True,
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        booking_id = res.json()['data']['id']
+
+        notif = Notification.objects.filter(
+            user=self.provider_user,
+            type='NEW_BOOKING',
+            entityType='BOOKING',
+            entityId=booking_id,
+        ).first()
+        self.assertIsNotNone(notif)
+        self.assertIn('URGENT 24/7', notif.title)
+        self.assertIn('Booking Customer', notif.message)

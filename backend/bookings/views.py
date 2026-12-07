@@ -8,6 +8,7 @@ from voltfix.response import api_success, api_error
 from .models import Booking, BookingStatus, BookingType, BookingPhoto, BookingStatusHistory, Quote, QuoteStatus
 from .serializers import BookingSerializer, QuoteSerializer
 from electricians.models import ElectricianProfile, Service
+from accounts.models import Notification
 
 
 PENDING_DIRECT_BOOKING_TIMEOUT_HOURS = 1
@@ -122,6 +123,18 @@ def create_direct_booking(request):
         changedBy=request.user,
         reason='Booking requested by customer'
     )
+
+    if electrician.user_id and electrician.user_id != request.user.id:
+        service_label = service.title if service else 'Direct Service'
+        urgency = 'URGENT 24/7 ' if booking.isEmergency else ''
+        Notification.objects.create(
+            user=electrician.user,
+            title=f'New {urgency}Booking Request #{booking.bookingNumber}',
+            message=f'{request.user.name} requested {service_label} in {booking.addressCity or "Dhaka"}. Respond within 1 hour to accept or decline.',
+            type='NEW_BOOKING',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking request created.', status_code=201)
 

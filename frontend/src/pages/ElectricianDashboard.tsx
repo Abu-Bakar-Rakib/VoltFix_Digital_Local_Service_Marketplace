@@ -17,6 +17,7 @@ import {
   Calendar,
   MapPin,
   AlertTriangle,
+  Bell,
   Upload,
   ArrowRight,
   ArrowUpRight,
@@ -257,6 +258,7 @@ export const ElectricianDashboard: React.FC = () => {
   const previousBookings = bookings.filter((b) =>
     ['COMPLETED', 'CANCELLED'].includes(b.status)
   );
+  const pendingBookings = activeBookings.filter((b) => b.status === 'PENDING');
 
   const mapState = useCustomerWorkMap({
     providerLocation: [profile?.latitude || 23.8103, profile?.longitude || 90.4125],
@@ -555,6 +557,101 @@ export const ElectricianDashboard: React.FC = () => {
 
           {/* Right Main Workspace */}
           <div className={`${activeTab === 'map' ? 'lg:col-span-8' : 'lg:col-span-9'} relative z-10 space-y-6 min-w-0`}>
+
+            {/* Live New Booking Request Notification Banner (visible across all tabs) */}
+            {pendingBookings.length > 0 && (
+              <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-500/10 border border-amber-300/80 dark:border-amber-500/30 p-4 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                        {isBn
+                          ? `${pendingBookings.length}টি নতুন বুকিং অনুরোধ এসেছে`
+                          : `${pendingBookings.length} New Booking Request${pendingBookings.length > 1 ? 's' : ''}`}
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        {isBn
+                          ? '১ ঘণ্টার মধ্যে গ্রহণ বা বাতিল না করলে অনুরোধটি স্বয়ংক্রিয়ভাবে বাতিল হয়ে যাবে'
+                          : 'Respond within 1 hour before unanswered direct requests auto-expire'}
+                      </p>
+                    </div>
+                  </div>
+                  {activeTab !== 'jobs' && (
+                    <button
+                      type="button"
+                      onClick={() => selectTab('jobs')}
+                      className="text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                    >
+                      {isBn ? 'সব দেখুন' : 'View in Assigned Jobs'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {pendingBookings.slice(0, 3).map((b) => {
+                    const remainingMs = getPendingAutoDiscardRemainingMs(b);
+                    return (
+                      <div
+                        key={b.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#0D1322] border border-amber-200/80 dark:border-white/[0.08]"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {b.customer?.name || (isBn ? 'নতুন গ্রাহক' : 'Customer')}
+                            </span>
+                            {b.isEmergency && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
+                                24/7
+                              </span>
+                            )}
+                            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                              #{b.bookingNumber}
+                            </span>
+                            {remainingMs !== null && remainingMs > 0 && (
+                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                                • {formatAutoDiscardCountdown(remainingMs, isBn)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                            {b.service?.title ? `${b.service.title} — ` : ''}
+                            {b.problemDescription || (isBn ? 'সার্ভিস অনুরোধ' : 'Service request')}
+                            {b.addressCity ? ` · ${b.addressCity}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptBooking(b.id)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            {isBn ? 'গ্রহণ করুন' : 'Accept'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openRejectModal(b)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
+                          </button>
+                          <Link
+                            to={`/bookings/${b.id}`}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 transition-colors"
+                          >
+                            {isBn ? 'বিস্তারিত' : 'Details'}
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* TAB 1: ASSIGNED JOBS */}
             {activeTab === 'jobs' && (

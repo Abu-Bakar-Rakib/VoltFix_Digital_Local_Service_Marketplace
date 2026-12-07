@@ -23,15 +23,31 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
-  // Fetch initial notifications when user logs in
+  // Fetch notifications on login and poll periodically for live updates
   useEffect(() => {
-    if (user) {
-      notificationService.getNotifications()
-        .then((items) => setNotifications(items))
-        .catch(() => { });
-    } else {
+    if (!user) {
       setNotifications([]);
+      return;
     }
+
+    let cancelled = false;
+    const fetchNotifications = () => {
+      notificationService.getNotifications()
+        .then((items) => {
+          if (!cancelled) setNotifications(items);
+        })
+        .catch(() => { });
+    };
+
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 10000);
+    window.addEventListener('focus', fetchNotifications);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', fetchNotifications);
+    };
   }, [user]);
 
   // Manage Socket.io connection lifecycle

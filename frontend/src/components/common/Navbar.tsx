@@ -315,7 +315,13 @@ export const Navbar: React.FC = () => {
                               notifications.slice(0, 8).map((n) => (
                                 <div
                                   key={n.id}
-                                  onClick={() => markNotificationRead(n.id)}
+                                  onClick={() => {
+                                    markNotificationRead(n.id);
+                                    if (n.entityType === 'BOOKING' && n.entityId) {
+                                      setNotifDropdownOpen(false);
+                                      navigate(`/bookings/${n.entityId}`);
+                                    }
+                                  }}
                                   className={`py-2.5 px-2 rounded-lg cursor-pointer transition-colors ${n.isRead ? 'hover:bg-slate-100 dark:hover:bg-slate-800/40 text-slate-500 dark:text-slate-400' : 'bg-slate-100/70 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800'
                                     }`}
                                 >
