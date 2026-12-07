@@ -47,3 +47,58 @@ export const isAutoDiscardedBooking = (
   const reason = (booking.cancellationReason || '').toLowerCase();
   return reason.includes('1 hour') || reason.includes('discarded');
 };
+
+/**
+ * Return the ISO timestamp when a completed/cancelled booking was most recently updated or finalized
+ * (preferring updatedAt, statusHistory completion/cancellation time, or payment time over scheduledAt).
+ */
+export const getBookingActivityDate = (
+  booking: Pick<Booking, 'updatedAt' | 'createdAt' | 'scheduledAt' | 'statusHistory' | 'payments'>
+): string => {
+  const candidates: string[] = [];
+  if (booking.updatedAt) candidates.push(booking.updatedAt);
+  if (booking.statusHistory?.length) {
+    for (const h of booking.statusHistory) {
+      if (h.createdAt) candidates.push(h.createdAt);
+    }
+  }
+  if (booking.payments?.length) {
+    for (const p of booking.payments) {
+      if (p.createdAt) candidates.push(p.createdAt);
+    }
+  }
+
+  let bestIso = '';
+  let bestMs = -Infinity;
+  for (const iso of candidates) {
+    const ms = new Date(iso).getTime();
+    if (!Number.isNaN(ms) && ms > bestMs) {
+      bestMs = ms;
+      bestIso = iso;
+    }
+  }
+
+  if (bestIso) return bestIso;
+  return booking.scheduledAt || booking.createdAt || '';
+};
+
+/**
+ * Sort Previous Activity items as a LIFO stack so the most recently completed/updated/cancelled
+ * booking always appears first, ordered descending by its latest activity timestamp.
+ */
+export const sortPreviousActivityStack = <
+  T extends Pick<Booking, 'updatedAt' | 'createdAt' | 'scheduledAt' | 'statusHistory' | 'payments'>
+>(
+  bookings: T[]
+): T[] => {
+  const toMs = (iso?: string) => {
+    if (!iso) return 0;
+    const ms = new Date(iso).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+  return [...bookings].sort((a, b) => {
+    const diff = toMs(getBookingActivityDate(b)) - toMs(getBookingActivityDate(a));
+    if (diff !== 0) return diff;
+    return toMs(b.createdAt) - toMs(a.createdAt);
+  });
+};

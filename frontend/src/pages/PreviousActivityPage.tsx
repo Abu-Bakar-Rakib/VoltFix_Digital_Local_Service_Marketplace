@@ -8,7 +8,11 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { formatBdDateTime } from '../utils/dateTime';
-import { isAutoDiscardedBooking } from '../utils/bookingUtils';
+import {
+  getBookingActivityDate,
+  isAutoDiscardedBooking,
+  sortPreviousActivityStack,
+} from '../utils/bookingUtils';
 import {
   Search,
   ArrowLeft,
@@ -41,8 +45,8 @@ export const PreviousActivityPage: React.FC = () => {
     bookingService
       .getMyBookings()
       .then((data) => {
-        const previousOnly = data.filter((b) =>
-          ['COMPLETED', 'CANCELLED'].includes(b.status)
+        const previousOnly = sortPreviousActivityStack(
+          data.filter((b) => ['COMPLETED', 'CANCELLED'].includes(b.status))
         );
         setBookings(previousOnly);
       })
@@ -264,7 +268,7 @@ export const PreviousActivityPage: React.FC = () => {
                         </span>
                         <span className="inline-flex items-center gap-1 tabular-nums">
                           <Calendar className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
-                          {formatBdDateTime(b.scheduledAt)}
+                          {formatBdDateTime(getBookingActivityDate(b))}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />

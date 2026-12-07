@@ -47,7 +47,9 @@ import { formatBdDateTime, getBdStartOfToday } from '../utils/dateTime';
 import {
   findProviderQuote,
   formatAutoDiscardCountdown,
+  getBookingActivityDate,
   getPendingAutoDiscardRemainingMs,
+  sortPreviousActivityStack,
 } from '../utils/bookingUtils';
 import { getBookingDistanceKm } from '../utils/distance';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
@@ -255,8 +257,8 @@ export const ElectricianDashboard: React.FC = () => {
     return true;
   });
 
-  const previousBookings = bookings.filter((b) =>
-    ['COMPLETED', 'CANCELLED'].includes(b.status)
+  const previousBookings = sortPreviousActivityStack(
+    bookings.filter((b) => ['COMPLETED', 'CANCELLED'].includes(b.status))
   );
   const pendingBookings = activeBookings.filter((b) => b.status === 'PENDING');
 
@@ -1090,7 +1092,7 @@ export const ElectricianDashboard: React.FC = () => {
                                   </span>
                                   <span className="inline-flex items-center gap-1 tabular-nums">
                                     <Calendar className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
-                                    {formatBdDateTime(b.scheduledAt)}
+                                    {formatBdDateTime(getBookingActivityDate(b))}
                                   </span>
                                   <span className="inline-flex items-center gap-1">
                                     <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />

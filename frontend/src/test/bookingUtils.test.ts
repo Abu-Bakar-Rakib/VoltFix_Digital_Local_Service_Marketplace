@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   findProviderQuote,
+  getBookingActivityDate,
   getPendingAutoDiscardRemainingMs,
   formatAutoDiscardCountdown,
   isAutoDiscardedBooking,
+  sortPreviousActivityStack,
   PENDING_DIRECT_TIMEOUT_MS,
 } from '../utils/bookingUtils';
 import { Booking } from '../types';
@@ -109,5 +111,42 @@ describe('1-hour auto-discard helpers', () => {
         cancellationReason: 'Cancelled by user',
       })
     ).toBe(false);
+  });
+});
+
+describe('sortPreviousActivityStack', () => {
+  it('places the most recently updated/completed booking first regardless of scheduledAt', () => {
+    const olderScheduledCompletedLater = {
+      id: 'b-just-done',
+      scheduledAt: '2026-12-01T10:00:00Z',
+      createdAt: '2026-12-01T08:00:00Z',
+      updatedAt: '2026-12-07T12:50:00Z',
+      statusHistory: [],
+      payments: [],
+    };
+    const newerScheduledCancelledEarlier = {
+      id: 'b-old-cancelled',
+      scheduledAt: '2026-12-09T10:00:00Z',
+      createdAt: '2026-12-05T08:00:00Z',
+      updatedAt: '2026-12-06T09:00:00Z',
+      statusHistory: [],
+      payments: [],
+    };
+    const middleDone = {
+      id: 'b-middle',
+      scheduledAt: '2026-12-04T10:00:00Z',
+      createdAt: '2026-12-04T08:00:00Z',
+      updatedAt: '2026-12-07T08:00:00Z',
+      statusHistory: [],
+      payments: [],
+    };
+
+    const sorted = sortPreviousActivityStack([
+      newerScheduledCancelledEarlier,
+      olderScheduledCompletedLater,
+      middleDone,
+    ]);
+    expect(sorted.map((b) => b.id)).toEqual(['b-just-done', 'b-middle', 'b-old-cancelled']);
+    expect(getBookingActivityDate(olderScheduledCompletedLater)).toBe('2026-12-07T12:50:00Z');
   });
 });

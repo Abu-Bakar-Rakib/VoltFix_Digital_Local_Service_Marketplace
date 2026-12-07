@@ -14,8 +14,10 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { formatBdDateTime, getBdDateInputValue, toBdIsoString } from '../utils/dateTime';
 import {
   formatAutoDiscardCountdown,
+  getBookingActivityDate,
   getPendingAutoDiscardRemainingMs,
   isAutoDiscardedBooking,
+  sortPreviousActivityStack,
 } from '../utils/bookingUtils';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 import {
@@ -216,8 +218,10 @@ export const CustomerDashboard: React.FC = () => {
       !['COMPLETED', 'CANCELLED'].includes(b.status) ||
       (b.status === 'COMPLETED' && b.invoice?.status !== 'PAID')
   );
-  const previousBookings = bookings.filter(
-    (b) => b.status === 'CANCELLED' || (b.status === 'COMPLETED' && b.invoice?.status === 'PAID')
+  const previousBookings = sortPreviousActivityStack(
+    bookings.filter(
+      (b) => b.status === 'CANCELLED' || (b.status === 'COMPLETED' && b.invoice?.status === 'PAID')
+    )
   );
 
   const visibleRejectedBookings = bookings.filter(
@@ -1299,7 +1303,7 @@ export const CustomerDashboard: React.FC = () => {
                                   </span>
                                   <span className="inline-flex items-center gap-1 tabular-nums">
                                     <Calendar className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
-                                    {formatBdDateTime(b.scheduledAt)}
+                                    {formatBdDateTime(getBookingActivityDate(b))}
                                   </span>
                                   <span className="inline-flex items-center gap-1">
                                     <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-slate-400" />
