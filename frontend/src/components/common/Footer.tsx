@@ -3,12 +3,10 @@ import { Link } from 'react-router-dom';
 import { Zap, Phone } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { LanguageSwitcher } from './LanguageSwitcher';
-import { ThemeToggle } from './ThemeToggle';
 
 export const Footer: React.FC = () => {
   const { language } = useLanguage();
-  const { user, isElectrician, isAdmin } = useAuth();
+  const { isElectrician, isAdmin } = useAuth();
   const isBn = language === 'bn';
 
   return (
@@ -47,8 +45,8 @@ export const Footer: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Navigation & Preferences */}
-          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
+          {/* Right Navigation Column */}
+          <div className="md:col-span-7 flex md:justify-end">
             {isAdmin ? (
               <div>
                 <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
@@ -186,128 +184,6 @@ export const Footer: React.FC = () => {
                 </ul>
               </div>
             )}
-
-            <div>
-              <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
-                {isBn ? 'প্ল্যাটফর্ম' : 'Platform'}
-              </h4>
-              <ul className="space-y-2 text-xs">
-                {isAdmin ? (
-                  <>
-                    <li>
-                      <Link
-                        to="/admin?tab=logs"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'অডিট লগ' : 'Audit logs'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/#how-it-works"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'কীভাবে কাজ করে' : 'How it works'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/settings"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'অ্যাকাউন্ট সেটিংস' : 'Account settings'}
-                      </Link>
-                    </li>
-                  </>
-                ) : isElectrician ? (
-                  <>
-                    <li>
-                      <Link
-                        to="/electrician/dashboard?tab=map"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'কাছাকাছি গ্রাহক খুঁজুন' : 'Find nearby customers'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/#how-it-works"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'কীভাবে কাজ করে' : 'How it works'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/settings"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'অ্যাকাউন্ট সেটিংস' : 'Account settings'}
-                      </Link>
-                    </li>
-                  </>
-                ) : (
-                  <>
-                    <li>
-                      <Link
-                        to="/search"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'কারিগর খুঁজুন' : 'Find specialists'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/#how-it-works"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'কীভাবে কাজ করে' : 'How it works'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/register"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'অ্যাকাউন্ট খুলুন' : 'Create account'}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/login"
-                        className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
-                      >
-                        {isBn ? 'লগইন' : 'Log in'}
-                      </Link>
-                    </li>
-                  </>
-                )}
-              </ul>
-            </div>
-
-            <div className="col-span-2 sm:col-span-1">
-              <h4 className="text-xs font-medium text-slate-900 dark:text-[#eef0f5] mb-3">
-                {isBn ? 'পছন্দসমূহ' : 'Preferences'}
-              </h4>
-              {user ? (
-                <Link
-                  to="/settings"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
-                >
-                  {isBn ? 'সেটিংসে ভাষা ও থিম পরিবর্তন করুন' : 'Change theme & language in Settings'}
-                </Link>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <ThemeToggle />
-                  <LanguageSwitcher />
-                </div>
-              )}
-              <p className="mt-3 text-xs text-slate-500 dark:text-[#7a8296] leading-relaxed">
-                {isBn
-                  ? 'বুকিংয়ে ঠিকানা সুরক্ষিত থাকে'
-                  : 'Customer addresses masked until accepted'}
-              </p>
-            </div>
           </div>
         </div>
 
