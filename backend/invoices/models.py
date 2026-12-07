@@ -19,6 +19,7 @@ class PaymentMethod(models.TextChoices):
     NAGAD = 'NAGAD', 'Nagad'
     ROCKET = 'ROCKET', 'Rocket'
     CARD = 'CARD', 'Credit / Debit Card'
+    SSLCOMMERZ = 'SSLCOMMERZ', 'SSLCommerz Gateway'
     ONLINE_SANDBOX = 'ONLINE_SANDBOX', 'Online Sandbox'
     WALLET = 'WALLET', 'Digital Wallet'
 

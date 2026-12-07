@@ -300,3 +300,67 @@ class PaymentBusinessLogicTests(TestCase):
         }, format='json')
         self.assertEqual(reissue_res.status_code, 400)
         self.assertEqual(reissue_res.json()['error']['code'], 'ALREADY_PAID')
+
+    def test_sslcommerz_init_sandbox_and_success_settlement(self):
+        from accounts.models import Notification
+
+        self._issue_invoice(labor=400.0, parts=100.0)
+        self.client.force_authenticate(user=self.customer)
+
+        init_res = self.client.post(
+            '/api/payments/sslcommerz/init',
+            {'bookingId': str(self.booking.id)},
+            format='json',
+        )
+        self.assertEqual(init_res.status_code, 200)
+        init_data = init_res.json()['data']
+        self.assertEqual(init_data['mode'], 'LOCAL_SANDBOX')
+        self.assertTrue(init_data['tranId'].startswith('VFSSL-'))
+        self.assertIn(init_data['tranId'], init_data['gatewayUrl'])
+
+        # Sandbox HTML page renders cleanly
+        page_res = self.client.get(f"/api/payments/sslcommerz/sandbox-checkout?tran_id={init_data['tranId']}")
+        self.assertEqual(page_res.status_code, 200)
+        self.assertContains(page_res, 'SSL<span>COMMERZ</span>')
+
+        # Success callback finalizes payment, updates invoice, sends notifications, and redirects
+        success_res = self.client.post(
+            '/api/payments/sslcommerz/success',
+            {'tran_id': init_data['tranId'], 'val_id': 'VAL-123', 'card_type': 'bKash'},
+        )
+        self.assertEqual(success_res.status_code, 302)
+        self.assertIn(f'/bookings/{self.booking.id}?paymentStatus=success', success_res['Location'])
+
+        payment = Payment.objects.get(transactionId=init_data['tranId'])
+        self.assertEqual(payment.status, PaymentStatus.COMPLETED)
+        self.assertEqual(payment.method, 'SSLCOMMERZ')
+        self.assertEqual(payment.metadata['channel'], 'bKash')
+
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.invoice.status, InvoiceStatus.PAID)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.electrician_user,
+                type='PAYMENT',
+                entityId=str(self.booking.id),
+            ).exists()
+        )
+
+    def test_sslcommerz_fail_and_cancel_callbacks(self):
+        self._issue_invoice(labor=250.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+        init_res = self.client.post(
+            '/api/payments/sslcommerz/init',
+            {'bookingId': str(self.booking.id)},
+            format='json',
+        )
+        tran_id = init_res.json()['data']['tranId']
+
+        fail_res = self.client.post('/api/payments/sslcommerz/fail', {'tran_id': tran_id})
+        self.assertEqual(fail_res.status_code, 302)
+        self.assertIn('paymentStatus=failed', fail_res['Location'])
+
+        payment = Payment.objects.get(transactionId=tran_id)
+        self.assertEqual(payment.status, PaymentStatus.FAILED)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.invoice.status, InvoiceStatus.ISSUED)

@@ -55,10 +55,20 @@ export const BookingDetailPage: React.FC = () => {
     searchParams.get('showDispatch') === 'true'
   );
 
+  const [gatewayBanner, setGatewayBanner] = useState<{ status: 'success' | 'failed' | 'cancelled'; tranId?: string } | null>(null);
+
   useEffect(() => {
-    if (searchParams.get('showDispatch') === 'true') {
+    const pStatus = searchParams.get('paymentStatus');
+    const pTranId = searchParams.get('tranId') || undefined;
+    const hasDispatch = searchParams.get('showDispatch') === 'true';
+    if (hasDispatch || pStatus) {
+      if (pStatus === 'success' || pStatus === 'failed' || pStatus === 'cancelled') {
+        setGatewayBanner({ status: pStatus, tranId: pTranId });
+      }
       const next = new URLSearchParams(searchParams);
       next.delete('showDispatch');
+      next.delete('paymentStatus');
+      next.delete('tranId');
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);
@@ -302,6 +312,36 @@ export const BookingDetailPage: React.FC = () => {
         )}
 
         {/* Details Grid: Left Information & Right Actions */}
+        {gatewayBanner && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${gatewayBanner.status === 'success'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              }`}
+          >
+            <span>
+              {gatewayBanner.status === 'success'
+                ? isBn
+                  ? `SSLCommerz পেমেন্ট সম্পন্ন হয়েছে${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}।`
+                  : `SSLCommerz payment confirmed${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}.`
+                : gatewayBanner.status === 'cancelled'
+                  ? isBn
+                    ? 'SSLCommerz পেমেন্ট বাতিল করা হয়েছে। আপনি চাইলে আবার চেষ্টা করতে পারেন।'
+                    : 'SSLCommerz payment was cancelled. You can retry anytime.'
+                  : isBn
+                    ? 'SSLCommerz পেমেন্ট ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                    : 'SSLCommerz payment failed. Please try again.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setGatewayBanner(null)}
+              className="text-xs opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
           {/* Left 2 Cols: Compact Service & Location Summary */}
           <div className="lg:col-span-2">

@@ -1,10 +1,18 @@
+import json
 import random
 import string
+import urllib.parse
+import urllib.request
+import uuid
 from datetime import datetime
+from django.conf import settings
+from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone
+from django.utils.html import escape
 from django.db import transaction
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
 from .models import Invoice, InvoiceStatus, Payment, PaymentStatus
 from .serializers import InvoiceSerializer, PaymentSerializer
@@ -432,3 +440,396 @@ def acknowledge_payment(request, id):
         pass
 
     return api_success(data=PaymentSerializer(payment).data, message='Payment receipt acknowledged.')
+
+
+def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=''):
+    """Idempotently settle a PENDING SSLCommerz payment, update invoice, and notify both parties."""
+    booking = payment.booking
+    invoice = payment.invoice or getattr(booking, 'invoice', None)
+    if not booking.electrician and hasattr(booking, 'quotes'):
+        accepted_quote = booking.quotes.filter(status='ACCEPTED').first()
+        if accepted_quote and accepted_quote.electrician:
+            booking.electrician = accepted_quote.electrician
+            booking.save(update_fields=['electrician'])
+
+    electrician = booking.electrician
+    provider_user = electrician.user if electrician and hasattr(electrician, 'user') else None
+    now = timezone.now()
+
+    if payment.status == PaymentStatus.COMPLETED:
+        return payment
+
+    amount = float(payment.amount)
+    platform_fee = round(float((invoice.platformFee if invoice else None) or (amount * 0.10)), 2)
+    net_payout = round(max(0.0, amount - platform_fee), 2)
+    channel_label = card_type.strip() if card_type else 'SSLCommerz Gateway'
+    method_display = f'SSLCommerz ({channel_label})' if card_type else 'SSLCommerz Gateway'
+
+    if invoice:
+        if not invoice.electrician and electrician:
+            invoice.electrician = electrician
+        invoice.status = InvoiceStatus.PAID
+        invoice.approvedAt = invoice.approvedAt or now
+        invoice.save()
+
+    metadata = dict(payment.metadata or {})
+    metadata.update({
+        'provider': 'SSLCommerz',
+        'channel': channel_label,
+        'valId': val_id or metadata.get('valId'),
+        'bankTranId': bank_tran_id or metadata.get('bankTranId'),
+        'settledAt': now.isoformat(),
+        'methodDisplay': method_display,
+        'autoSettledToProvider': provider_user is not None,
+        'payoutStatus': 'SENT' if provider_user else 'PENDING',
+        'payoutAmount': net_payout,
+        'platformFee': platform_fee,
+        'providerName': provider_user.name if provider_user else None,
+        'providerPhone': provider_user.phone if provider_user else None,
+        'payoutDisbursedAt': now.isoformat() if provider_user else None,
+    })
+
+    payment.status = PaymentStatus.COMPLETED
+    payment.metadata = metadata
+    if provider_user:
+        payment.acknowledgedAt = now
+        payment.acknowledgedBy = provider_user
+    payment.save()
+
+    original_status = booking.status
+    if booking.status not in [BookingStatus.COMPLETED, BookingStatus.CANCELLED]:
+        booking.status = BookingStatus.COMPLETED
+        booking.save()
+
+    BookingStatusHistory.objects.create(
+        booking=booking,
+        fromStatus=original_status,
+        toStatus=booking.status,
+        changedBy=booking.customer,
+        reason=f'Paid ৳{amount:.2f} via {method_display} (TrxID: {payment.transactionId})'
+    )
+
+    try:
+        Notification.objects.create(
+            user=booking.customer,
+            title='Payment Confirmed (SSLCommerz)',
+            message=f'Your SSLCommerz payment of ৳{amount:.2f} ({method_display}) for booking #{booking.bookingNumber} succeeded. TrxID: {payment.transactionId}.',
+            type='PAYMENT',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
+        if provider_user:
+            Notification.objects.create(
+                user=provider_user,
+                title='SSLCommerz Payout Sent',
+                message=f'৳{net_payout:.2f} (from ৳{amount:.2f} via {method_display}) has been settled for job #{booking.bookingNumber}. TrxID: {payment.transactionId}.',
+                type='PAYMENT',
+                entityId=str(booking.id),
+                entityType='BOOKING',
+            )
+    except Exception:
+        pass
+
+    return payment
+
+
+def _validate_sslcommerz_remote(val_id, expected_amount):
+    """Validate an SSLCommerz transaction against the official Validation API when configured."""
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+    if not (store_id and store_passwd and val_id):
+        return True
+    base = (
+        'https://securepay.sslcommerz.com'
+        if getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
+        else 'https://sandbox.sslcommerz.com'
+    )
+    query = urllib.parse.urlencode({
+        'val_id': val_id,
+        'store_id': store_id,
+        'store_passwd': store_passwd,
+        'format': 'json',
+    })
+    try:
+        with urllib.request.urlopen(f'{base}/validator/api/validationserverAPI.php?{query}', timeout=12) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+        status = str(payload.get('status', '')).upper()
+        paid_amount = float(payload.get('amount') or 0)
+        return status in ('VALID', 'VALIDATED') and abs(paid_amount - float(expected_amount)) <= 1.0
+    except Exception:
+        return False
+
+
+def _sslcommerz_param(request, key):
+    return (request.POST.get(key) or request.GET.get(key) or '').strip()
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def sslcommerz_init(request):
+    """Initialize an SSLCommerz session (real Sandbox/Live API if configured, else built-in sandbox checkout)."""
+    booking_id = request.data.get('bookingId')
+    booking = Booking.objects.select_for_update().filter(id=booking_id).first()
+    if not booking:
+        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    is_customer = booking.customer_id == request.user.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_admin):
+        return api_error('You do not have permission to pay for this booking', code='FORBIDDEN', status_code=403)
+
+    if not is_admin and booking.status != BookingStatus.COMPLETED:
+        return api_error('Payment is only available after the service provider completes the job.', code='JOB_NOT_COMPLETED', status_code=400)
+
+    if Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED).exists():
+        return api_error('Payment has already been completed for this booking.', code='ALREADY_PAID', status_code=400)
+
+    invoice = getattr(booking, 'invoice', None)
+    if not invoice:
+        return api_error('Payment is only available after the service provider issues an invoice.', code='INVOICE_REQUIRED', status_code=400)
+
+    amount = round(float(invoice.totalAmount), 2)
+    if amount <= 0:
+        return api_error('Zero-amount invoices should be settled directly without a payment gateway redirect.', code='INVALID_AMOUNT', status_code=400)
+
+    tran_id = f"VFSSL-{uuid.uuid4().hex[:12].upper()}"
+    Payment.objects.create(
+        booking=booking,
+        invoice=invoice,
+        customer=request.user,
+        amount=amount,
+        currency='BDT',
+        method='SSLCOMMERZ',
+        status=PaymentStatus.PENDING,
+        transactionId=tran_id,
+        metadata={'gateway': 'SSLCommerz', 'initiatedAt': timezone.now().isoformat()},
+    )
+
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+    if store_id and store_passwd:
+        is_live = getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
+        api_url = (
+            'https://securepay.sslcommerz.com/gwprocess/v4/api.php'
+            if is_live
+            else 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
+        )
+        post_data = urllib.parse.urlencode({
+            'store_id': store_id,
+            'store_passwd': store_passwd,
+            'total_amount': f'{amount:.2f}',
+            'currency': 'BDT',
+            'tran_id': tran_id,
+            'success_url': request.build_absolute_uri('/api/payments/sslcommerz/success'),
+            'fail_url': request.build_absolute_uri('/api/payments/sslcommerz/fail'),
+            'cancel_url': request.build_absolute_uri('/api/payments/sslcommerz/cancel'),
+            'ipn_url': request.build_absolute_uri('/api/payments/sslcommerz/ipn'),
+            'shipping_method': 'NO',
+            'product_name': f'VoltFix Service #{booking.bookingNumber}',
+            'product_category': 'Household Service',
+            'product_profile': 'non-physical-goods',
+            'cus_name': booking.customer.name or 'VoltFix Customer',
+            'cus_email': booking.customer.email or 'customer@voltfix.com',
+            'cus_add1': booking.addressStreet or 'Dhaka',
+            'cus_city': booking.addressCity or 'Dhaka',
+            'cus_country': 'Bangladesh',
+            'cus_phone': booking.customerPhone or booking.customer.phone or '+8801700000000',
+        }).encode('utf-8')
+        try:
+            req = urllib.request.Request(api_url, data=post_data, method='POST')
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                ssl_res = json.loads(resp.read().decode('utf-8'))
+            gateway_url = ssl_res.get('GatewayPageURL')
+            if ssl_res.get('status') == 'SUCCESS' and gateway_url:
+                return api_success(data={
+                    'gatewayUrl': gateway_url,
+                    'tranId': tran_id,
+                    'mode': 'LIVE' if is_live else 'SANDBOX',
+                })
+            return api_error(
+                ssl_res.get('failedreason') or 'Failed to initiate SSLCommerz session.',
+                code='GATEWAY_ERROR',
+                status_code=502,
+            )
+        except Exception as exc:
+            return api_error(f'Unable to reach SSLCommerz gateway: {exc}', code='GATEWAY_UNREACHABLE', status_code=502)
+
+    # Built-in SSLCommerz Hosted Sandbox Simulator fallback when merchant credentials are not configured
+    return api_success(data={
+        'gatewayUrl': f'/api/payments/sslcommerz/sandbox-checkout?tran_id={tran_id}',
+        'tranId': tran_id,
+        'mode': 'LOCAL_SANDBOX',
+    })
+
+
+@csrf_exempt
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def sslcommerz_sandbox_checkout(request):
+    """Built-in interactive SSLCommerz Sandbox Checkout page for local development and demos."""
+    tran_id = request.GET.get('tran_id', '').strip()
+    payment = Payment.objects.select_related('booking', 'booking__electrician__user', 'customer').filter(transactionId=tran_id).first()
+    if not payment:
+        return HttpResponse('<h3>Invalid or expired SSLCommerz transaction.</h3>', status=404)
+
+    booking = payment.booking
+    provider_name = booking.electrician.user.name if booking.electrician and booking.electrician.user else 'VoltFix Specialist'
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SSLCommerz Sandbox Checkout — VoltFix</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; }}
+    .card {{ width: 100%; max-width: 440px; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.2); overflow: hidden; }}
+    .header {{ background: #0f172a; color: #ffffff; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; }}
+    .brand {{ font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }}
+    .brand span {{ color: #38bdf8; }}
+    .badge {{ background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }}
+    .body {{ padding: 22px; }}
+    .summary {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 18px; }}
+    .row {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: #475569; }}
+    .row:last-child {{ margin-bottom: 0; padding-top: 8px; border-top: 1px dashed #cbd5e1; font-weight: 700; font-size: 15px; color: #0f172a; }}
+    label {{ display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 8px; }}
+    select {{ width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 13px; margin-bottom: 18px; background: #ffffff; }}
+    .actions {{ display: flex; flex-direction: column; gap: 10px; }}
+    button {{ width: 100%; padding: 11px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; border: none; cursor: pointer; }}
+    .btn-success {{ background: #10b981; color: #ffffff; }}
+    .btn-fail {{ background: #fee2e2; color: #b91c1c; }}
+    .btn-cancel {{ background: #f1f5f9; color: #475569; }}
+    .meta {{ margin-top: 14px; font-size: 11px; color: #64748b; text-align: center; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="brand">SSL<span>COMMERZ</span></div>
+      <div class="badge">SANDBOX GATEWAY</div>
+    </div>
+    <div class="body">
+      <div class="summary">
+        <div class="row"><span>Merchant</span><span>VoltFix Bangladesh</span></div>
+        <div class="row"><span>Booking</span><span>#{escape(booking.bookingNumber)} ({escape(provider_name)})</span></div>
+        <div class="row"><span>Transaction ID</span><span>{escape(tran_id)}</span></div>
+        <div class="row"><span>Payable Amount</span><span>&#2547;{payment.amount:.2f} BDT</span></div>
+      </div>
+
+      <form method="post" action="/api/payments/sslcommerz/success">
+        <input type="hidden" name="tran_id" value="{escape(tran_id)}" />
+        <input type="hidden" name="val_id" value="SANDBOX-{escape(tran_id)}" />
+        <label for="card_type">Select Payment Channel</label>
+        <select id="card_type" name="card_type">
+          <option value="bKash">bKash (MFS)</option>
+          <option value="Nagad">Nagad (MFS)</option>
+          <option value="Rocket">Rocket (DBBL MFS)</option>
+          <option value="VISA-City Bank">VISA Card</option>
+          <option value="MASTER-BRAC Bank">Mastercard</option>
+          <option value="IBBL Net Banking">Internet Banking</option>
+        </select>
+        <div class="actions">
+          <button type="submit" class="btn-success">Confirm Payment (Success)</button>
+        </div>
+      </form>
+
+      <div class="actions" style="margin-top: 10px;">
+        <form method="post" action="/api/payments/sslcommerz/fail">
+          <input type="hidden" name="tran_id" value="{escape(tran_id)}" />
+          <button type="submit" class="btn-fail">Simulate Failed Payment</button>
+        </form>
+        <form method="post" action="/api/payments/sslcommerz/cancel">
+          <input type="hidden" name="tran_id" value="{escape(tran_id)}" />
+          <button type="submit" class="btn-cancel">Cancel &amp; Return to VoltFix</button>
+        </form>
+      </div>
+
+      <p class="meta">256-Bit SSL Encrypted Sandbox Checkout Simulator</p>
+    </div>
+  </div>
+</body>
+</html>"""
+    return HttpResponse(html, content_type='text/html')
+
+
+@csrf_exempt
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def sslcommerz_success(request):
+    tran_id = _sslcommerz_param(request, 'tran_id')
+    val_id = _sslcommerz_param(request, 'val_id')
+    card_type = _sslcommerz_param(request, 'card_type')
+    bank_tran_id = _sslcommerz_param(request, 'bank_tran_id')
+
+    payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(transactionId=tran_id).first()
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    if not payment:
+        return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=failed')
+
+    if not _validate_sslcommerz_remote(val_id, payment.amount):
+        payment.status = PaymentStatus.FAILED
+        payment.save(update_fields=['status', 'updatedAt'])
+        return HttpResponseRedirect(f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=failed')
+
+    _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
+    return HttpResponseRedirect(f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=success&tranId={urllib.parse.quote(tran_id)}')
+
+
+@csrf_exempt
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def sslcommerz_fail(request):
+    tran_id = _sslcommerz_param(request, 'tran_id')
+    payment = Payment.objects.select_for_update().filter(transactionId=tran_id).first()
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    if not payment:
+        return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=failed')
+
+    if payment.status == PaymentStatus.PENDING:
+        payment.status = PaymentStatus.FAILED
+        payment.save(update_fields=['status', 'updatedAt'])
+    return HttpResponseRedirect(f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=failed')
+
+
+@csrf_exempt
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def sslcommerz_cancel(request):
+    tran_id = _sslcommerz_param(request, 'tran_id')
+    payment = Payment.objects.select_for_update().filter(transactionId=tran_id).first()
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    if not payment:
+        return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=cancelled')
+
+    if payment.status == PaymentStatus.PENDING:
+        payment.status = PaymentStatus.FAILED
+        payment.save(update_fields=['status', 'updatedAt'])
+    return HttpResponseRedirect(f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=cancelled')
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def sslcommerz_ipn(request):
+    tran_id = _sslcommerz_param(request, 'tran_id')
+    val_id = _sslcommerz_param(request, 'val_id')
+    status = _sslcommerz_param(request, 'status').upper()
+    card_type = _sslcommerz_param(request, 'card_type')
+    bank_tran_id = _sslcommerz_param(request, 'bank_tran_id')
+
+    payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(transactionId=tran_id).first()
+    if not payment:
+        return api_error('Transaction not found', code='NOT_FOUND', status_code=404)
+
+    if status in ('VALID', 'VALIDATED') and _validate_sslcommerz_remote(val_id, payment.amount):
+        _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
+        return api_success(message='IPN verified and payment settled.')
+
+    if payment.status == PaymentStatus.PENDING:
+        payment.status = PaymentStatus.FAILED
+        payment.save(update_fields=['status', 'updatedAt'])
+    return api_success(message='IPN recorded.')

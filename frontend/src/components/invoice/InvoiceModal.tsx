@@ -34,7 +34,7 @@ interface InvoiceModalProps {
   electricianPhone?: string;
 }
 
-type PaymentCategory = 'MOBILE_BANKING' | 'CARD' | 'COD';
+type PaymentCategory = 'SSLCOMMERZ' | 'MOBILE_BANKING' | 'CARD' | 'COD';
 type MobileProvider = 'bKash' | 'Nagad' | 'Rocket';
 
 const BkashLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
@@ -95,7 +95,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   );
 
   // Customer Payment Category & Options
-  const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('MOBILE_BANKING');
+  const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('SSLCOMMERZ');
   const [mobileProvider, setMobileProvider] = useState<MobileProvider>('bKash');
   const [mobileNumber, setMobileNumber] = useState<string>('');
   const [trxId, setTrxId] = useState<string>('');
@@ -275,6 +275,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         } catch {
           // continue to payment
         }
+      }
+
+      if (paymentCategory === 'SSLCOMMERZ') {
+        if (totalPayable > 0) {
+          const session = await invoiceService.initSslCommerzPayment(bookingId);
+          window.location.href = session.gatewayUrl;
+          return;
+        }
+        methodCode = 'SSLCOMMERZ';
+        payloadProvider = 'SSLCommerz (Zero Invoice)';
+        payloadAccount = 'Gateway Bypass';
       }
 
       const res = await invoiceService.processPayment({
@@ -573,14 +584,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             </div>
 
-            {/* 3 Main Payment Tabs */}
+            {/* 4 Payment Method Tabs */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 {t('selectPaymentMethod')}
               </label>
 
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                {/* 1. Mobile Banking */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
+                {/* 1. SSLCommerz Gateway */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentCategory('SSLCOMMERZ')}
+                  className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${paymentCategory === 'SSLCOMMERZ'
+                    ? 'bg-sky-500/10 border-sky-500 text-sky-600 dark:text-sky-400 ring-2 ring-sky-500/20 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                  <ShieldCheck className="w-5 h-5" />
+                  <span className="text-[11px] sm:text-xs font-bold leading-tight">SSLCommerz</span>
+                </button>
+
+                {/* 2. Mobile Banking */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('MOBILE_BANKING')}
@@ -593,7 +617,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <span className="text-[11px] sm:text-xs font-bold leading-tight">{language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}</span>
                 </button>
 
-                {/* 2. Card */}
+                {/* 3. Card */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('CARD')}
@@ -606,7 +630,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <span className="text-[11px] sm:text-xs font-bold leading-tight">{language === 'bn' ? 'কার্ড' : 'Credit / Debit Card'}</span>
                 </button>
 
-                {/* 3. Cash */}
+                {/* 4. Cash */}
                 <button
                   type="button"
                   onClick={() => setPaymentCategory('COD')}
@@ -620,6 +644,37 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* TAB CONTENT 0: SSLCOMMERZ HOSTED GATEWAY */}
+            {paymentCategory === 'SSLCOMMERZ' && (
+              <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2.5 animate-in fade-in duration-200">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      {language === 'bn' ? 'SSLCommerz নিরাপদ পেমেন্ট গেটওয়ে' : 'SSLCommerz Secure Payment Gateway'}
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      {language === 'bn'
+                        ? 'bKash, Nagad, Rocket, Visa, Mastercard অথবা নেট ব্যাংকিংয়ের মাধ্যমে নিরাপদে পেমেন্ট করতে নিচের বাটনে ক্লিক করুন।'
+                        : 'Redirect securely to SSLCommerz checkout to pay via bKash, Nagad, Rocket, Visa, Mastercard, or Net Banking.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {['bKash', 'Nagad', 'Rocket', 'VISA', 'Mastercard', 'Net Banking'].map((ch) => (
+                    <span
+                      key={ch}
+                      className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-500/20 text-[10px] font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      {ch}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* TAB CONTENT 1: MOBILE BANKING (MFS) */}
             {paymentCategory === 'MOBILE_BANKING' && (

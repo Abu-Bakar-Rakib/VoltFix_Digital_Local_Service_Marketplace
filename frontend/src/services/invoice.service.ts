@@ -40,6 +40,16 @@ export const invoiceService = {
     return res.data.data;
   },
 
+  async initSslCommerzPayment(
+    bookingId: string
+  ): Promise<{ gatewayUrl: string; tranId: string; mode: string }> {
+    const res = await api.post<ApiResponse<{ gatewayUrl: string; tranId: string; mode: string }>>(
+      '/payments/sslcommerz/init',
+      { bookingId }
+    );
+    return res.data.data;
+  },
+
   async getEarnings(): Promise<any> {
     const res = await api.get<ApiResponse<any>>('/payments/earnings');
     return res.data.data;
