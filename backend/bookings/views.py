@@ -314,9 +314,9 @@ def cancel_booking(request, id):
             status_code=400,
         )
 
-    if booking.status in (BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED) and not is_admin:
+    if booking.status in (BookingStatus.ON_THE_WAY, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED):
         return api_error(
-            'Cannot cancel booking once work has started.',
+            'Cannot cancel booking once the specialist is on the way or work has started.',
             code='BOOKING_LOCKED',
             status_code=400,
         )

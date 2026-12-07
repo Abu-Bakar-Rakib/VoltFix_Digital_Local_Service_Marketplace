@@ -292,7 +292,7 @@ def my_avatar_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def notifications_list(request):
-    notifications = Notification.objects.filter(user=request.user)
+    notifications = Notification.objects.filter(user=request.user).exclude(type='CHAT_MESSAGE')
     return api_success(data=NotificationSerializer(notifications, many=True).data)
 
 @api_view(['PATCH'])

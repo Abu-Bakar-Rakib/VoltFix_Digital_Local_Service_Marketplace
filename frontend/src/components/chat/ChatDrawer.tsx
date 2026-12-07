@@ -48,7 +48,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
   const [activeTooltipMessageId, setActiveTooltipMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load message history & join room with auto-polling
   useEffect(() => {
@@ -213,7 +213,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
 
   return (
     <div className="fixed inset-y-0 right-0 z-50 w-full h-[100dvh] sm:max-w-md bg-white dark:bg-[#0D1322] border-l border-slate-200/90 dark:border-white/[0.08] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 text-slate-900 dark:text-slate-100">
-      
+
       {/* Messenger Header */}
       <div className="px-4 py-3 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-md">
         <div className="flex items-center gap-3">
@@ -313,13 +313,12 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
 
                   {/* Message Bubble */}
                   <div
-                    className={`relative cursor-pointer transition-all ${
-                      isThumbsUpOnly
+                    className={`relative cursor-pointer transition-all ${isThumbsUpOnly
                         ? 'text-4xl py-1 select-none animate-in zoom-in-75'
                         : isMe
-                        ? 'bg-[#0084FF] text-white rounded-2xl rounded-br-xs px-3.5 py-2 text-xs shadow-xs leading-relaxed'
-                        : 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-slate-100 rounded-2xl rounded-bl-xs px-3.5 py-2 text-xs shadow-xs border border-slate-200/70 dark:border-white/[0.06] leading-relaxed'
-                    }`}
+                          ? 'bg-[#0084FF] text-white rounded-2xl rounded-br-xs px-3.5 py-2 text-xs shadow-xs leading-relaxed'
+                          : 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-slate-100 rounded-2xl rounded-bl-xs px-3.5 py-2 text-xs shadow-xs border border-slate-200/70 dark:border-white/[0.06] leading-relaxed'
+                      }`}
                   >
                     {m.attachmentUrl && (
                       <div className="mb-1.5 overflow-hidden rounded-xl">

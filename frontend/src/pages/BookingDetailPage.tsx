@@ -128,7 +128,7 @@ export const BookingDetailPage: React.FC = () => {
   const isCompleted = booking.status === 'COMPLETED';
   const isCancelled = booking.status === 'CANCELLED';
   const canChat = booking.status !== 'PENDING';
-  const canCancel = !['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(booking.status);
+  const canCancel = !['ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(booking.status);
   const providerDistanceKm = isElectrician
     ? getBookingDistanceKm(
       booking.addressLat,
@@ -138,6 +138,7 @@ export const BookingDetailPage: React.FC = () => {
     )
     : null;
   const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
+  const isBookingPaid = Boolean(latestCompletedPayment || booking.invoice?.status === 'PAID');
 
   const counterpartName = isCustomer
     ? booking.electrician?.user?.name || 'Assigned Specialist'
@@ -315,8 +316,8 @@ export const BookingDetailPage: React.FC = () => {
         {gatewayBanner && (
           <div
             className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${gatewayBanner.status === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
               }`}
           >
             <span>
@@ -566,7 +567,7 @@ export const BookingDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                {booking.status !== 'PENDING' && booking.status !== 'CANCELLED' && (
+                {booking.status !== 'PENDING' && booking.status !== 'CANCELLED' && !isBookingPaid && !booking.review && (
                   <button
                     type="button"
                     disabled={!canCancel}
@@ -575,8 +576,8 @@ export const BookingDetailPage: React.FC = () => {
                       canCancel
                         ? undefined
                         : isBn
-                          ? 'কাজ শুরু হওয়ার পর আর বাতিল করা যাবে না'
-                          : 'Cannot cancel after work process starts'
+                          ? 'স্পেশালিস্ট রওনা হওয়ার পর বা কাজ শুরু হলে আর বাতিল করা যাবে না'
+                          : 'Cannot cancel once specialist is on the way or work has started'
                     }
                     className={
                       canCancel
@@ -700,7 +701,7 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {!isCancelled && (
+                {!isCancelled && !isBookingPaid && !booking.review && (
                   <button
                     type="button"
                     disabled={!canCancel}
@@ -709,8 +710,8 @@ export const BookingDetailPage: React.FC = () => {
                       canCancel
                         ? undefined
                         : isBn
-                          ? 'কাজ শুরু হওয়ার পর আর বাতিল করা যাবে না'
-                          : 'Cannot cancel after work process starts'
+                          ? 'স্পেশালিস্ট রওনা হওয়ার পর বা কাজ শুরু হলে আর বাতিল করা যাবে না'
+                          : 'Cannot cancel once specialist is on the way or work has started'
                     }
                     className={
                       canCancel

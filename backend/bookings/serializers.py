@@ -80,4 +80,10 @@ class BookingSerializer(serializers.ModelSerializer):
         from invoices.serializers import PaymentSerializer
         ret['payments'] = PaymentSerializer(instance.payments.all(), many=True).data
 
+        if hasattr(instance, 'review') and instance.review:
+            from reviews.serializers import ReviewSerializer
+            ret['review'] = ReviewSerializer(instance.review).data
+        else:
+            ret['review'] = None
+
         return ret
