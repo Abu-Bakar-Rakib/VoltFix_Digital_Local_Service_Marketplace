@@ -382,3 +382,93 @@ class BookingBusinessLogicTests(TestCase):
         self.assertIsNotNone(notif)
         self.assertIn('URGENT 24/7', notif.title)
         self.assertIn('Booking Customer', notif.message)
+
+    def test_counterpart_notifications_for_quotes_chat_and_reviews(self):
+        from accounts.models import Notification
+
+        # 1. Customer posts open request -> provider notified
+        self.client.force_authenticate(user=self.customer)
+        scheduled_at = (timezone.now() + timedelta(hours=3)).isoformat()
+        open_res = self.client.post(
+            '/api/bookings/open-request/',
+            {
+                'problemDescription': 'Kitchen sink pipe leaking',
+                'scheduledAt': scheduled_at,
+                'addressStreet': 'House 8, Road 2',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(open_res.status_code, 201)
+        open_id = open_res.json()['data']['id']
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='OPEN_REQUEST',
+                entityId=open_id,
+            ).exists()
+        )
+
+        # 2. Provider submits quote -> customer notified
+        self.client.force_authenticate(user=self.provider_user)
+        quote_res = self.client.post(
+            f'/api/quotes/{open_id}',
+            {'estimatedPrice': 450, 'note': 'Can fix today'},
+            format='json',
+        )
+        self.assertEqual(quote_res.status_code, 201)
+        quote_id = quote_res.json()['data']['id']
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.customer,
+                type='QUOTE',
+                entityId=open_id,
+            ).exists()
+        )
+
+        # 3. Customer accepts quote -> provider notified
+        self.client.force_authenticate(user=self.customer)
+        acc_res = self.client.post(
+            f'/api/quotes/{open_id}/accept/{quote_id}',
+            {},
+            format='json',
+        )
+        self.assertEqual(acc_res.status_code, 200)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='BOOKING_STATUS',
+                entityId=open_id,
+                title__icontains='Quote Accepted',
+            ).exists()
+        )
+
+        # 4. Customer sends chat message -> provider notified
+        msg_res = self.client.post(
+            f'/api/chat/{open_id}/',
+            {'content': 'Please call when you reach the gate'},
+            format='json',
+        )
+        self.assertEqual(msg_res.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='CHAT_MESSAGE',
+                entityId=open_id,
+            ).exists()
+        )
+
+        # 5. Customer leaves review -> provider notified
+        rev_res = self.client.post(
+            '/api/reviews/',
+            {'bookingId': open_id, 'rating': 5, 'comment': 'Great job'},
+            format='json',
+        )
+        self.assertEqual(rev_res.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='REVIEW',
+                entityId=open_id,
+            ).exists()
+        )

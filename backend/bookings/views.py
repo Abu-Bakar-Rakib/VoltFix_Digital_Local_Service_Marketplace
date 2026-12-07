@@ -169,6 +169,24 @@ def create_open_request(request):
         reason='Open service request posted'
     )
 
+    matching_providers = ElectricianProfile.objects.filter(
+        verificationStatus='APPROVED'
+    ).select_related('user')
+    if booking.addressCity:
+        city_matches = matching_providers.filter(city__iexact=booking.addressCity)
+        if city_matches.exists():
+            matching_providers = city_matches
+    for provider in matching_providers[:25]:
+        if provider.user_id and provider.user_id != request.user.id:
+            Notification.objects.create(
+                user=provider.user,
+                title=f'New Open Request #{booking.bookingNumber}',
+                message=f'{request.user.name} posted an open job in {booking.addressCity or "Dhaka"}: {(booking.problemDescription or "Service request")[:100]}',
+                type='OPEN_REQUEST',
+                entityId=str(booking.id),
+                entityType='BOOKING',
+            )
+
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Open request created.', status_code=201)
 
 @api_view(['GET'])
@@ -378,6 +396,17 @@ def submit_quote(request, bookingId):
         note=data.get('note', ''),
         status=QuoteStatus.PENDING
     )
+
+    if booking.customer_id and booking.customer_id != request.user.id:
+        Notification.objects.create(
+            user=booking.customer,
+            title=f'New Quote for #{booking.bookingNumber}',
+            message=f'{request.user.name} submitted a quote of ৳{estimated_price:.0f} for your service request.',
+            type='QUOTE',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
+
     return api_success(data=QuoteSerializer(quote, context={'request': request}).data, message='Quote submitted.', status_code=201)
 
 @api_view(['POST'])
@@ -400,6 +429,9 @@ def accept_quote(request, bookingId, quoteId):
     quote.save()
 
     # Reject other quotes
+    other_quotes = list(
+        Quote.objects.filter(booking=booking).exclude(id=quote.id).select_related('electrician__user')
+    )
     Quote.objects.filter(booking=booking).exclude(id=quote.id).update(status=QuoteStatus.REJECTED)
 
     # Assign electrician to booking & advance status
@@ -422,5 +454,26 @@ def accept_quote(request, bookingId, quoteId):
             changedBy=request.user,
             reason=f"Accepted quote from {changed_name}"
         )
+
+    if quote.electrician and quote.electrician.user_id and quote.electrician.user_id != request.user.id:
+        Notification.objects.create(
+            user=quote.electrician.user,
+            title=f'Quote Accepted for #{booking.bookingNumber}',
+            message=f'{request.user.name} accepted your ৳{quote.estimatedPrice:.0f} quote for booking #{booking.bookingNumber}.',
+            type='BOOKING_STATUS',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
+
+    for rejected in other_quotes:
+        if rejected.electrician and rejected.electrician.user_id and rejected.electrician.user_id != request.user.id:
+            Notification.objects.create(
+                user=rejected.electrician.user,
+                title=f'Quote Update for #{booking.bookingNumber}',
+                message=f'The customer selected another specialist for request #{booking.bookingNumber}.',
+                type='QUOTE',
+                entityId=str(booking.id),
+                entityType='BOOKING',
+            )
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Quote accepted.')

@@ -6,6 +6,7 @@ from voltfix.response import api_success, api_error
 from .models import Message
 from .serializers import MessageSerializer
 from bookings.models import Booking, BookingStatus
+from accounts.models import Notification
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -88,6 +89,17 @@ def messages_view(request, bookingId):
         attachmentUrl=attachment_url,
         attachmentType=attachment_type
     )
+
+    recipient = booking.electrician.user if is_customer and booking.electrician else (booking.customer if is_electrician else None)
+    if recipient and recipient.id != request.user.id:
+        Notification.objects.create(
+            user=recipient,
+            title=f'New Message on #{booking.bookingNumber}',
+            message=f'{request.user.name}: {(content or "Sent an attachment")[:100]}',
+            type='CHAT_MESSAGE',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
 
     return api_success(data=MessageSerializer(msg).data, message='Message sent.', status_code=201)
 

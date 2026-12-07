@@ -6,6 +6,7 @@ from .models import Review, Dispute, Report, DisputeStatus, ReportStatus
 from .serializers import ReviewSerializer, DisputeSerializer
 from bookings.models import Booking
 from electricians.models import ElectricianProfile, VerificationStatus
+from accounts.models import Notification
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -45,6 +46,16 @@ def create_review(request):
         booking.electrician.reviewCount = all_reviews.count()
         booking.electrician.save(update_fields=['ratingAverage', 'reviewCount'])
 
+        if booking.electrician.user_id and booking.electrician.user_id != request.user.id:
+            Notification.objects.create(
+                user=booking.electrician.user,
+                title=f'New {rating}-Star Review Received',
+                message=f'{request.user.name} rated booking #{booking.bookingNumber} {rating}/5 stars.',
+                type='REVIEW',
+                entityId=str(booking.id),
+                entityType='BOOKING',
+            )
+
     return api_success(data=ReviewSerializer(review).data, message='Review submitted.', status_code=201 if created else 200)
 
 @api_view(['GET'])
@@ -67,6 +78,17 @@ def reply_to_review(request, id):
     review.replyComment = request.data.get('reply', '')
     review.repliedAt = timezone.now()
     review.save()
+
+    if review.customer_id and review.customer_id != request.user.id:
+        Notification.objects.create(
+            user=review.customer,
+            title='Specialist Replied to Your Review',
+            message=f'{request.user.name} replied to your review for booking #{review.booking.bookingNumber}.',
+            type='REVIEW',
+            entityId=str(review.booking_id),
+            entityType='BOOKING',
+        )
+
     return api_success(data=ReviewSerializer(review).data, message='Reply posted.')
 
 @api_view(['POST'])
@@ -190,4 +212,16 @@ def create_dispute(request):
         description=description,
         status=DisputeStatus.OPEN,
     )
+
+    counterpart = booking.electrician.user if is_customer and booking.electrician else (booking.customer if is_electrician else None)
+    if counterpart and counterpart.id != request.user.id:
+        Notification.objects.create(
+            user=counterpart,
+            title=f'Dispute Opened on #{booking.bookingNumber}',
+            message=f'{request.user.name} opened a dispute: {reason}',
+            type='DISPUTE',
+            entityId=str(booking.id),
+            entityType='BOOKING',
+        )
+
     return api_success(data=DisputeSerializer(dispute).data, message='Dispute filed successfully.', status_code=201)

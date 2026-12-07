@@ -131,6 +131,20 @@ def approve_invoice(request, id):
     invoice.status = InvoiceStatus.APPROVED
     invoice.approvedAt = timezone.now()
     invoice.save()
+
+    if invoice.electrician and invoice.electrician.user_id and invoice.electrician.user_id != request.user.id:
+        try:
+            Notification.objects.create(
+                user=invoice.electrician.user,
+                title=f'Invoice Approved #{invoice.booking.bookingNumber}',
+                message=f'{request.user.name} approved your invoice of ৳{invoice.totalAmount:.2f}.',
+                type='INVOICE',
+                entityId=str(invoice.booking_id),
+                entityType='BOOKING',
+            )
+        except Exception:
+            pass
+
     return api_success(data=InvoiceSerializer(invoice).data, message='Invoice approved.')
 
 @api_view(['POST'])
