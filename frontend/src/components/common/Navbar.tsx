@@ -125,51 +125,37 @@ export const Navbar: React.FC = () => {
           </Link>
 
           {/* Role-Tailored Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-2.5">
+          <nav className="hidden md:flex items-center gap-1">
             {isAdmin || isElectrician || location.pathname === '/search' || location.pathname.startsWith('/dashboard') || location.pathname.startsWith('/customer') ? null : (
               <>
                 <Link
                   to="/search"
-                  className={`group px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-2 transition-all ${isSearchRegular
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
-                    : 'bg-slate-100/90 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 hover:border-amber-500/60 hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors ${isSearchRegular
+                    ? 'bg-slate-100 dark:bg-white/[0.08] text-slate-950 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.05]'
                     }`}
                 >
-                  <Search
-                    className={`w-3.5 h-3.5 transition-transform group-hover:scale-110 ${isSearchRegular ? 'text-slate-950' : 'text-amber-500 dark:text-amber-400'
-                      }`}
-                  />
+                  <Search className="w-3.5 h-3.5 stroke-[1.75] text-slate-400 dark:text-slate-500" />
                   <span>{t('navFind')}</span>
                 </Link>
 
                 <Link
                   to="/search?emergencyOnly=true"
-                  className={`group px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-2 transition-all ${isSearchEmergency
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                    : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white hover:border-rose-600 dark:hover:bg-rose-600 dark:hover:text-white'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors ${isSearchEmergency
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/5'
                     }`}
                 >
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span
-                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isSearchEmergency ? 'bg-white' : 'bg-rose-500 group-hover:bg-white'
-                        }`}
-                    />
-                    <span
-                      className={`relative inline-flex rounded-full h-2 w-2 ${isSearchEmergency ? 'bg-white' : 'bg-rose-500 group-hover:bg-white'
-                        }`}
-                    />
-                  </span>
-                  <Siren className="w-3.5 h-3.5 shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
                   <span>{t('navEmergency')}</span>
                 </Link>
 
                 {!user && (
                   <Link
                     to="/register?role=ELECTRICIAN"
-                    className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 flex items-center gap-1.5 transition-all"
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.05] transition-colors"
                   >
-                    <Zap className="w-3.5 h-3.5 fill-current" />
-                    <span>{t('navJoinElectrician')}</span>
+                    {t('navJoinElectrician')}
                   </Link>
                 )}
               </>
