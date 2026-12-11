@@ -52,6 +52,7 @@ export const CustomerDashboard: React.FC = () => {
   const [favorites, setFavorites] = useState<ElectricianProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [payModalBooking, setPayModalBooking] = useState<Booking | null>(null);
+  const [quoteSortOrder, setQuoteSortOrder] = useState<'LATEST' | 'PRICE_ASC' | 'PRICE_DESC'>('LATEST');
   const [dismissedRejections, setDismissedRejections] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('voltfix_dismissed_rejections');
@@ -851,16 +852,52 @@ export const CustomerDashboard: React.FC = () => {
 
                       {/* Competing Bids */}
                       <div>
-                        <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                          {t('receivedQuotes')}
-                        </h4>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                          <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            {t('receivedQuotes')}
+                          </h4>
+                          {req.quotes && req.quotes.length > 0 && (
+                            <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/[0.06]">
+                              {(
+                                [
+                                  { key: 'LATEST', label: isBn ? 'সর্বশেষ' : 'Latest' },
+                                  { key: 'PRICE_ASC', label: isBn ? 'কম → বেশি' : 'Low to High' },
+                                  { key: 'PRICE_DESC', label: isBn ? 'বেশি → কম' : 'High to Low' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setQuoteSortOrder(opt.key)}
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                                    quoteSortOrder === opt.key
+                                      ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-xs font-semibold'
+                                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                         {!req.quotes || req.quotes.length === 0 ? (
                           <p className="text-xs text-slate-400 italic py-3">
                             {t('waitingQuotesDesc')}
                           </p>
                         ) : (
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {req.quotes.map((q) => {
+                            {[...req.quotes]
+                              .sort((a, b) => {
+                                if (quoteSortOrder === 'PRICE_ASC') {
+                                  return Number(a.estimatedPrice ?? 0) - Number(b.estimatedPrice ?? 0);
+                                }
+                                if (quoteSortOrder === 'PRICE_DESC') {
+                                  return Number(b.estimatedPrice ?? 0) - Number(a.estimatedPrice ?? 0);
+                                }
+                                return 0;
+                              })
+                              .map((q) => {
                               const isQuoteAccepted =
                                 q.status === 'ACCEPTED' ||
                                 (req.electricianId &&
