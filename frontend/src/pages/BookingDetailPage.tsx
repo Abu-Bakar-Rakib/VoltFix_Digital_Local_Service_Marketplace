@@ -77,6 +77,7 @@ export const BookingDetailPage: React.FC = () => {
   const [disputeOpen, setDisputeOpen] = useState<boolean>(false);
   const [disputeReason, setDisputeReason] = useState<string>('');
   const [disputeDescription, setDisputeDescription] = useState<string>('');
+  const [disputeFiles, setDisputeFiles] = useState<File[]>([]);
   const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
   const [disputeNotice, setDisputeNotice] = useState<string | null>(null);
   const [reasonModalMode, setReasonModalMode] = useState<'cancel' | 'reject' | null>(null);
@@ -805,13 +806,27 @@ export const BookingDetailPage: React.FC = () => {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!disputeReason.trim() || !disputeDescription.trim()) return;
+              if (disputeFiles.length === 0) {
+                setActionError(
+                  isBn
+                    ? 'অভিযোগের সাথে কমপক্ষে একটি প্রমাণ (ছবি বা ফাইল) সংযুক্ত করুন।'
+                    : 'Please attach at least one proof image or file for your dispute.'
+                );
+                return;
+              }
               setSubmittingDispute(true);
               setActionError(null);
               try {
-                await bookingService.createDispute(booking.id, disputeReason.trim(), disputeDescription.trim());
+                await bookingService.createDispute(
+                  booking.id,
+                  disputeReason.trim(),
+                  disputeDescription.trim(),
+                  disputeFiles
+                );
                 setDisputeOpen(false);
                 setDisputeReason('');
                 setDisputeDescription('');
+                setDisputeFiles([]);
                 setDisputeNotice(
                   isBn
                     ? 'আপনার অভিযোগ অ্যাডমিন ডিসপিউট ডেস্কে পাঠানো হয়েছে।'
@@ -854,6 +869,40 @@ export const BookingDetailPage: React.FC = () => {
                 placeholder={isBn ? 'ঘটনাটি বিস্তারিত লিখুন...' : 'Describe what happened...'}
                 className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isBn ? 'প্রমাণ সংযুক্ত করুন (ছবি / ফাইল) *' : 'Attach Proof (Images / Files) *'}
+              </label>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []).slice(0, 5);
+                  setDisputeFiles(files);
+                }}
+                className="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-500/15 file:text-amber-700 dark:file:text-amber-300 hover:file:bg-amber-500/25 cursor-pointer"
+              />
+              {disputeFiles.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {disputeFiles.map((f, idx) => (
+                    <span
+                      key={`${f.name}-${idx}`}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300"
+                    >
+                      <span className="truncate max-w-[140px]">{f.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDisputeFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button

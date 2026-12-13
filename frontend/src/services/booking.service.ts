@@ -47,11 +47,19 @@ export const bookingService = {
     return res.data.data;
   },
 
-  async createDispute(bookingId: string, reason: string, description: string): Promise<any> {
-    const res = await api.post<ApiResponse<any>>('/reviews/disputes', {
-      bookingId,
-      reason,
-      description,
+  async createDispute(
+    bookingId: string,
+    reason: string,
+    description: string,
+    evidenceFiles: File[] = []
+  ): Promise<any> {
+    const formData = new FormData();
+    formData.append('bookingId', bookingId);
+    formData.append('reason', reason);
+    formData.append('description', description);
+    evidenceFiles.forEach((file) => formData.append('evidence', file));
+    const res = await api.post<ApiResponse<any>>('/reviews/disputes', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
     });
     return res.data.data;
   },

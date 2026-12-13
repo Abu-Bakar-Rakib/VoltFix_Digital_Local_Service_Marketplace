@@ -840,6 +840,22 @@ export const AdminDashboard: React.FC = () => {
                           {d.reason}
                         </div>
 
+                        {Array.isArray(d.evidencePhotos) && d.evidencePhotos.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {d.evidencePhotos.map((url: string, idx: number) => (
+                              <a
+                                key={`${url}-${idx}`}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                              >
+                                Proof #{idx + 1}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
                         {d.resolution && (
                           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-300">
                             <strong className="block text-[10px] font-mono uppercase text-slate-400 mb-0.5">

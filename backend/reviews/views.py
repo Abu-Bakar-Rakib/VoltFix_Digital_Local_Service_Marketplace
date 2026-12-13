@@ -205,11 +205,30 @@ def create_dispute(request):
     if not (is_customer or is_electrician):
         return api_error('You do not have permission to dispute this booking.', code='FORBIDDEN', status_code=403)
 
+    evidence_urls = []
+    uploaded_files = request.FILES.getlist('evidence') or request.FILES.getlist('photos')
+    if uploaded_files:
+        from django.core.files.storage import default_storage
+        for file in uploaded_files[:5]:
+            saved_path = default_storage.save(f'disputes/{file.name}', file)
+            evidence_urls.append(f'/uploads/{saved_path}')
+
+    extra_photos = request.data.get('evidencePhotos')
+    if isinstance(extra_photos, list):
+        evidence_urls.extend([str(u) for u in extra_photos if u])
+
+    if not evidence_urls:
+        return api_error(
+            'Please attach at least one proof image or file when filing a dispute.',
+            code='EVIDENCE_REQUIRED',
+            status_code=400,
+        )
+
     dispute = Dispute.objects.create(
         booking=booking,
-        filedBy=request.user,
-        reason=reason,
-        description=description,
+        raisedBy=request.user,
+        reason=f'{reason} — {description}',
+        evidencePhotos=evidence_urls,
         status=DisputeStatus.OPEN,
     )
 
