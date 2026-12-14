@@ -121,20 +121,36 @@ export const HomeAssistantWidget: React.FC = () => {
         <div className="mb-3 w-[340px] sm:w-[380px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[520px]">
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-slate-900/90 border border-white/30 flex items-center justify-center shadow-inner">
-                <svg viewBox="0 0 36 36" className="w-6 h-6" fill="none" aria-hidden="true">
-                  <line x1="18" y1="3" x2="18" y2="8" stroke="#FCD34D" strokeWidth="2.2" strokeLinecap="round" />
-                  <circle cx="18" cy="3" r="2" fill="#38BDF8" />
-                  <rect x="6" y="8" width="24" height="20" rx="7" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.8" />
-                  <rect x="10" y="13" width="16" height="9" rx="4" fill="#1E293B" />
-                  <circle cx="14.5" cy="17.5" r="2" fill="#38BDF8" />
-                  <circle cx="21.5" cy="17.5" r="2" fill="#38BDF8" />
-                  <path d="M15 24.5h6" stroke="#FCD34D" strokeWidth="1.8" strokeLinecap="round" />
+              <div className="w-10 h-10 rounded-full bg-slate-900 border border-white/30 flex items-center justify-center shadow-inner overflow-hidden">
+                <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="hdrMetal" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#F8FAFC" />
+                      <stop offset="55%" stopColor="#CBD5E1" />
+                      <stop offset="100%" stopColor="#64748B" />
+                    </linearGradient>
+                    <linearGradient id="hdrVisor" x1="14" y1="17" x2="34" y2="27" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#0F172A" />
+                      <stop offset="100%" stopColor="#1E293B" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="24" y1="4" x2="24" y2="10" stroke="#94A3B8" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="24" cy="4" r="2.6" fill="#38BDF8" />
+                  <rect x="8" y="18" width="4" height="10" rx="2" fill="#475569" />
+                  <rect x="36" y="18" width="4" height="10" rx="2" fill="#475569" />
+                  <rect x="11" y="10" width="26" height="24" rx="9" fill="url(#hdrMetal)" stroke="#475569" strokeWidth="1.2" />
+                  <rect x="14" y="15" width="20" height="11" rx="5.5" fill="url(#hdrVisor)" />
+                  <ellipse cx="19.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
+                  <ellipse cx="28.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
+                  <circle cx="19" cy="19.5" r="0.8" fill="#E0F2FE" />
+                  <circle cx="28" cy="19.5" r="0.8" fill="#E0F2FE" />
+                  <path d="M19 29.5c2 1.6 8 1.6 10 0" stroke="#334155" strokeWidth="1.6" strokeLinecap="round" />
+                  <path d="M14 36c0-2.5 4.5-4 10-4s10 1.5 10 4v4H14v-4z" fill="#475569" />
                 </svg>
               </div>
               <div>
                 <p className="text-sm font-semibold leading-tight">
-                  {isBn ? 'Bit 01 • VoltFix AI' : 'Bit 01 • VoltFix AI'}
+                  {isBn ? 'VoltFix AI বট' : 'VoltFix AI Bot'}
                 </p>
                 <p className="text-[11px] text-amber-50 flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
@@ -156,16 +172,14 @@ export const HomeAssistantWidget: React.FC = () => {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col ${
-                  msg.role === 'user' ? 'items-end' : 'items-start'
-                }`}
+                className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'
+                  }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                    msg.role === 'user'
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${msg.role === 'user'
                       ? 'bg-amber-500 text-white rounded-br-sm'
                       : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-sm shadow-sm'
-                  }`}
+                    }`}
                 >
                   {msg.text}
                 </div>
@@ -240,29 +254,44 @@ export const HomeAssistantWidget: React.FC = () => {
         type="button"
         onClick={() => setIsOpen((v) => !v)}
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
-        className="group relative flex items-center gap-2.5 pl-2 pr-4 py-2 rounded-full bg-slate-900 dark:bg-slate-800 text-white border-2 border-amber-400/90 shadow-xl hover:shadow-amber-500/25 hover:scale-105 transition-all"
+        className="group relative flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-slate-900 dark:bg-slate-800 text-white border-2 border-amber-400/90 shadow-xl hover:shadow-amber-500/30 hover:scale-105 transition-all"
+        className="group relative flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-slate-900 dark:bg-slate-800 text-white border border-amber-400/90 shadow-lg hover:shadow-amber-500/30 hover:scale-105 transition-all"
       >
-        <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 shadow-inner">
-          <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none" aria-hidden="true">
-            <line x1="18" y1="3" x2="18" y2="8" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
-            <circle cx="18" cy="3" r="2.2" fill="#38BDF8" />
-            <rect x="6" y="8" width="24" height="20" rx="7" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.6" />
-            <rect x="10" y="13" width="16" height="9" rx="4" fill="#1E293B" />
-            <circle cx="14.5" cy="17.5" r="2" fill="#38BDF8" />
-            <circle cx="21.5" cy="17.5" r="2" fill="#38BDF8" />
-            <path d="M15 24.5h6" stroke="#FCD34D" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
-        </span>
-        <div className="text-left">
-          <span className="block text-[10px] font-medium uppercase tracking-wider text-amber-300 leading-none">
-            Bit 01
-          </span>
-          <span className="block text-sm font-semibold leading-tight">
-            {isBn ? 'AI বট' : 'AI Bot'}
-          </span>
-        </div>
-      </button>
-    </div>
-  );
+        <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
+          <svg viewBox="0 0 48 48" className="w-10 h-10" fill="none" aria-hidden="true">
+            <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
+              <svg viewBox="0 0 48 48" className="w-7 h-7" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="botMetal" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#FFFFFF" />
+                    <stop offset="55%" stopColor="#CBD5E1" />
+                    <stop offset="100%" stopColor="#64748B" />
+                  </linearGradient>
+                  <linearGradient id="botVisor" x1="14" y1="17" x2="34" y2="27" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#020617" />
+                    <stop offset="100%" stopColor="#1E293B" />
+                  </linearGradient>
+                </defs>
+                <line x1="24" y1="4" x2="24" y2="10" stroke="#94A3B8" strokeWidth="2.5" strokeLinecap="round" />
+                <circle cx="24" cy="4" r="2.6" fill="#38BDF8" />
+                <rect x="8" y="18" width="4" height="10" rx="2" fill="#F59E0B" />
+                <rect x="36" y="18" width="4" height="10" rx="2" fill="#F59E0B" />
+                <rect x="11" y="10" width="26" height="24" rx="9" fill="url(#botMetal)" stroke="#475569" strokeWidth="1.2" />
+                <rect x="14" y="15" width="20" height="11" rx="5.5" fill="url(#botVisor)" />
+                <ellipse cx="19.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
+                <ellipse cx="28.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
+                <circle cx="19" cy="19.5" r="0.8" fill="#E0F2FE" />
+                <circle cx="28" cy="19.5" r="0.8" fill="#E0F2FE" />
+                <path d="M19 29.5c2 1.6 8 1.6 10 0" stroke="#334155" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M14 36c0-2.5 4.5-4 10-4s10 1.5 10 4v4H14v-4z" fill="#F59E0B" />
+              </svg>
+              <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
+            </span>
+            <span className="text-sm font-semibold pr-0.5">
+              <span className="text-xs font-semibold pr-0.5">
+                {isBn ? 'AI বট' : 'AI Bot'}
+              </span>
+            </button>
+          </div>
+          );
 };
