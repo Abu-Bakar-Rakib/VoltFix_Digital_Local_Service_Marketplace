@@ -124,9 +124,6 @@ export const LoginPage: React.FC = () => {
                 {isBn ? 'নতুন অ্যাকাউন্ট' : 'Create account'}
               </Link>
             </div>
-            <div className="hidden lg:block pb-2">
-              <LanguageSwitcher />
-            </div>
           </div>
 
           <div className="mb-6">
