@@ -6,6 +6,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { TypewriterSearchInput } from '../components/common/TypewriterSearchInput';
 import { HeroDispatchIllustration } from '../components/home/HeroDispatchIllustration';
+import { HomeAssistantWidget } from '../components/home/HomeAssistantWidget';
 import { getLocalizedCategoryName } from '../utils/categoryLabel';
 import {
   Zap,
@@ -916,6 +917,7 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      <HomeAssistantWidget />
     </div>
   );
 };

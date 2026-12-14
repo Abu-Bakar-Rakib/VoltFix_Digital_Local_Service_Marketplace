@@ -1,7 +1,7 @@
 from django.utils import timezone
 from django.db.models import Q, Count
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from voltfix.response import api_success, api_error
 from .models import Message
 from .serializers import MessageSerializer
@@ -96,3 +96,172 @@ def messages_view(request, bookingId):
 def mark_as_read(request, bookingId):
     Message.objects.filter(booking_id=bookingId).exclude(sender=request.user).update(isRead=True, readAt=timezone.now())
     return api_success(message='Messages marked as read.')
+
+
+def _build_assistant_context():
+    from electricians.models import Category, ElectricianProfile
+
+    categories = list(Category.objects.filter(isActive=True).values('name', 'slug')[:12])
+    specialist_count = ElectricianProfile.objects.filter(verificationStatus='APPROVED').count()
+    return categories, specialist_count
+
+
+def _call_gemini_assistant(message, language, categories, specialist_count):
+    import json
+    import urllib.request
+    from django.conf import settings
+
+    api_key = getattr(settings, 'GEMINI_API_KEY', '')
+    if not api_key:
+        return None
+
+    cat_names = ', '.join(c['name'] for c in categories) or 'Electrical, Plumbing, AC Repair, Appliance Repair'
+    lang_label = 'Bengali (Bangla)' if language == 'bn' else 'English'
+    system_prompt = (
+        f"You are VoltFix AI Assistant, a helpful, concise support assistant for VoltFix, a local home-service "
+        f"marketplace in Dhaka, Bangladesh. Reply in {lang_label}. "
+        f"Active service categories: {cat_names}. "
+        f"Approved specialists currently on VoltFix: {specialist_count}. "
+        f"Key features: instant booking, custom job requests with specialist bidding, live dispatch tracking, "
+        f"SSLCommerz (bKash/Nagad/Card) and Cash payments, and dispute resolution. "
+        f"Keep answers under 4 short sentences and suggest next steps clearly."
+    )
+
+    payload = {
+        'contents': [
+            {
+                'role': 'user',
+                'parts': [{'text': f"{system_prompt}\n\nUser question: {message}"}],
+            }
+        ],
+        'generationConfig': {'temperature': 0.4, 'maxOutputTokens': 240},
+    }
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-2.0-flash:generateContent?key={api_key}"
+    )
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            body = json.loads(resp.read().decode('utf-8'))
+        candidates = body.get('candidates') or []
+        if candidates:
+            parts = (candidates[0].get('content') or {}).get('parts') or []
+            text = ''.join(p.get('text', '') for p in parts).strip()
+            if text:
+                return text
+    except Exception:
+        return None
+    return None
+
+
+def _fallback_assistant_reply(message, language, categories, specialist_count):
+    q = message.lower()
+    is_bn = language == 'bn'
+    cat_list = ', '.join(c['name'] for c in categories[:6])
+    if not cat_list:
+        cat_list = 'ইলেকট্রিক্যাল, প্লাম্বিং, এসি রিপেয়ার, অ্যাপ্লায়েন্স' if is_bn else 'Electrical, Plumbing, AC Repair, Appliance Repair'
+
+    if any(k in q for k in ['emergency', 'urgent', '24/7', 'জরুরি', 'এখনই']):
+        reply = (
+            f"জরুরি সমস্যার জন্য আমাদের {specialist_count}+ যাচাইকৃত কারিগর প্রস্তুত আছেন। "
+            f"হোমপেজের 'জরুরি ২৪/৭' বাটনে ক্লিক করে দ্রুত বুকিং দিন অথবা কাস্টম জব পোস্ট করুন।"
+            if is_bn else
+            f"For urgent issues, we have {specialist_count}+ verified specialists ready. "
+            f"Click 'Emergency 24/7' or browse specialists to book immediate dispatch."
+        )
+        actions = [
+            {'label': 'জরুরি সেবা দেখুন' if is_bn else 'Find Specialists', 'to': '/electricians'},
+            {'label': 'অ্যাকাউন্ট খুলুন' if is_bn else 'Sign Up', 'to': '/register'},
+        ]
+    elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট']):
+        reply = (
+            "VoltFix-এ প্রতিটি কারিগরের প্রোফাইলে কলআউট ও ঘণ্টাভিত্তিক রেট স্পষ্টভাবে দেওয়া থাকে। "
+            "চাইলে কাস্টম জব পোস্ট করে একাধিক কারিগরের বিড (কম থেকে বেশি রেট) তুলনা করতে পারেন।"
+            if is_bn else
+            "Each specialist on VoltFix lists transparent callout and hourly rates upfront. "
+            "You can also post a custom job and compare bids sorted from low to high."
+        )
+        actions = [
+            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Specialists', 'to': '/electricians'},
+        ]
+    elif any(k in q for k in ['pay', 'bkash', 'nagad', 'card', 'ssl', 'cash', 'পেমেন্ট', 'বিকাশ', 'নগদ', 'ক্যাশ']):
+        reply = (
+            "কাজ সম্পন্ন হওয়ার পর আপনি SSLCommerz (বিকাশ, নগদ, কার্ড) অথবা সরাসরি ক্যাশের মাধ্যমে পেমেন্ট করতে পারবেন।"
+            if is_bn else
+            "After your service is completed, you can pay securely via SSLCommerz (bKash, Nagad, Card) or Cash."
+        )
+        actions = [
+            {'label': 'লগইন করুন' if is_bn else 'Log In', 'to': '/login'},
+        ]
+    elif any(k in q for k in ['join', 'register', 'provider', 'specialist', 'mechanic', 'কারিগর হতে', 'যোগ দিন']):
+        reply = (
+            "VoltFix-এ সার্ভিস স্পেশালিস্ট হিসেবে যোগ দিতে 'সার্ভিস স্পেশালিস্ট হিসেবে যোগ দিন' পেজে গিয়ে আপনার প্রোফাইল ও এনআইডি তথ্য জমা দিন।"
+            if is_bn else
+            "To join VoltFix as a specialist, click 'Join as Specialist' on the registration page and submit your profile for verification."
+        )
+        actions = [
+            {'label': 'স্পেশালিস্ট রেজিস্ট্রেশন' if is_bn else 'Join as Specialist', 'to': '/register?role=ELECTRICIAN'},
+        ]
+    else:
+        reply = (
+            f"VoltFix-এ স্বাগতম! আমাদের সক্রিয় সেবাসমূহ: {cat_list}। "
+            f"বর্তমানে {specialist_count}+ যাচাইকৃত কারিগর সেবার জন্য প্রস্তুত। আপনি কোন সেবাটি খুঁজছেন?"
+            if is_bn else
+            f"Welcome to VoltFix! Active categories include: {cat_list}. "
+            f"We currently have {specialist_count}+ verified specialists available. What service do you need?"
+        )
+        actions = [
+            {'label': 'সকল সেবা দেখুন' if is_bn else 'Browse Services', 'to': '/electricians'},
+            {'label': 'নতুন অ্যাকাউন্ট' if is_bn else 'Create Account', 'to': '/register'},
+        ]
+
+    suggestions = (
+        ['জরুরি ইলেকট্রিশিয়ান দরকার', 'সার্ভিস চার্জ কেমন?', 'পেমেন্ট কীভাবে করব?', 'কারিগর হিসেবে যোগ দেব']
+        if is_bn else
+        ['I need an urgent electrician', 'How does pricing work?', 'How can I pay?', 'Join as a specialist']
+    )
+    return reply, suggestions, actions
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def ai_assistant_view(request):
+    message = (request.data.get('message') or '').strip()
+    if not message:
+        return api_error('Message is required.', status_code=400)
+
+    raw_lang = (request.data.get('language') or '').strip().lower()
+    if raw_lang in ('en', 'bn'):
+        language = raw_lang
+    else:
+        language = 'bn' if any('\u0980' <= ch <= '\u09FF' for ch in message) else 'en'
+
+    categories, specialist_count = _build_assistant_context()
+    gemini_reply = _call_gemini_assistant(message, language, categories, specialist_count)
+    _, suggestions, actions = _fallback_assistant_reply(message, language, categories, specialist_count)
+
+    if gemini_reply:
+        return api_success(
+            data={
+                'reply': gemini_reply,
+                'suggestions': suggestions,
+                'actions': actions,
+                'source': 'gemini',
+            }
+        )
+
+    fallback_reply, suggestions, actions = _fallback_assistant_reply(message, language, categories, specialist_count)
+    return api_success(
+        data={
+            'reply': fallback_reply,
+            'suggestions': suggestions,
+            'actions': actions,
+            'source': 'assistant',
+        }
+    )
