@@ -47,6 +47,7 @@ Finding reliable, certified household and office repair specialists in emergency
 4. **Conditional Privacy Masking:** Exact street addresses and telephone numbers remain strictly hidden until the booking status advances to `ACCEPTED`.
 5. **Itemized Digital Invoices:** Labor and parts breakdowns requiring explicit customer sign-off before payment execution.
 6. **Per-Booking Real-Time Chat & Live Notifications:** Zero platform leakage with photo sharing, read receipts, and live socket alerts.
+7. **Homepage AI Assistant Bot (`POST /api/chat/assistant`):** Bilingual (`EN`/`BN`) floating robot assistant on the landing page with live category/specialist context, quick-action navigation, and optional Gemini (`GEMINI_API_KEY`) support.
 
 ---
 
