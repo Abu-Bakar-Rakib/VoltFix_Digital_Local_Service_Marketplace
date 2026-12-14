@@ -121,16 +121,24 @@ export const HomeAssistantWidget: React.FC = () => {
         <div className="mb-3 w-[340px] sm:w-[380px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[520px]">
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-                <Bot className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-full bg-slate-900/90 border border-white/30 flex items-center justify-center shadow-inner">
+                <svg viewBox="0 0 36 36" className="w-6 h-6" fill="none" aria-hidden="true">
+                  <line x1="18" y1="3" x2="18" y2="8" stroke="#FCD34D" strokeWidth="2.2" strokeLinecap="round" />
+                  <circle cx="18" cy="3" r="2" fill="#38BDF8" />
+                  <rect x="6" y="8" width="24" height="20" rx="7" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.8" />
+                  <rect x="10" y="13" width="16" height="9" rx="4" fill="#1E293B" />
+                  <circle cx="14.5" cy="17.5" r="2" fill="#38BDF8" />
+                  <circle cx="21.5" cy="17.5" r="2" fill="#38BDF8" />
+                  <path d="M15 24.5h6" stroke="#FCD34D" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
               </div>
               <div>
                 <p className="text-sm font-semibold leading-tight">
-                  {isBn ? 'VoltFix AI সহকারী' : 'VoltFix AI Assistant'}
+                  {isBn ? 'Bit 01 • VoltFix AI' : 'Bit 01 • VoltFix AI'}
                 </p>
                 <p className="text-[11px] text-amber-50 flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
-                  {isBn ? 'তাৎক্ষণিক সহায়তা' : 'Instant help'}
+                  {isBn ? 'স্মার্ট এআই বট' : 'Smart AI Bot'}
                 </p>
               </div>
             </div>
@@ -231,13 +239,29 @@ export const HomeAssistantWidget: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        aria-label={isBn ? 'AI সহকারী খুলুন' : 'Open AI Assistant'}
-        className="group flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-lg hover:shadow-xl transition-all"
+        aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
+        className="group relative flex items-center gap-2.5 pl-2 pr-4 py-2 rounded-full bg-slate-900 dark:bg-slate-800 text-white border-2 border-amber-400/90 shadow-xl hover:shadow-amber-500/25 hover:scale-105 transition-all"
       >
-        <Bot className="w-5 h-5" />
-        <span className="text-sm font-semibold">
-          {isBn ? 'AI সাহায্য' : 'AI Help'}
+        <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 shadow-inner">
+          <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none" aria-hidden="true">
+            <line x1="18" y1="3" x2="18" y2="8" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="18" cy="3" r="2.2" fill="#38BDF8" />
+            <rect x="6" y="8" width="24" height="20" rx="7" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.6" />
+            <rect x="10" y="13" width="16" height="9" rx="4" fill="#1E293B" />
+            <circle cx="14.5" cy="17.5" r="2" fill="#38BDF8" />
+            <circle cx="21.5" cy="17.5" r="2" fill="#38BDF8" />
+            <path d="M15 24.5h6" stroke="#FCD34D" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
         </span>
+        <div className="text-left">
+          <span className="block text-[10px] font-medium uppercase tracking-wider text-amber-300 leading-none">
+            Bit 01
+          </span>
+          <span className="block text-sm font-semibold leading-tight">
+            {isBn ? 'AI বট' : 'AI Bot'}
+          </span>
+        </div>
       </button>
     </div>
   );
