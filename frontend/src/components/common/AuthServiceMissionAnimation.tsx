@@ -1,142 +1,111 @@
 import React from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { ShieldCheck, Zap, MapPin, Clock } from 'lucide-react';
+import { ShieldCheck, Zap, Star, Sparkles } from 'lucide-react';
 
 export const AuthServiceMissionAnimation: React.FC = () => {
   const { language } = useLanguage();
   const isBn = language === 'bn';
 
   return (
-    <div className="w-full max-w-md select-none space-y-6">
-      {/* Main Interactive-Style Visual Card */}
-      <div className="relative rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur-md p-6 shadow-2xl overflow-hidden">
-        {/* Subtle ambient glows */}
-        <div className="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-amber-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-cyan-500/15 blur-3xl" />
+    <div className="w-full max-w-md select-none">
+      <div className="relative rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-slate-950/95 p-6 shadow-2xl overflow-hidden">
+        {/* Animated ambient background orbs */}
+        <div className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-500/20 blur-3xl animate-pulse" />
+        <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-cyan-500/20 blur-3xl animate-pulse" />
 
-        {/* Top Live Status Pill */}
-        <div className="relative flex items-center justify-between mb-5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            {isBn ? 'লাইভ ডিসপ্যাচ সক্রিয়' : 'Live Dispatch Active'}
-          </div>
-          <span className="text-[11px] font-mono text-slate-400">
-            {isBn ? 'ঢাকা মেট্রো' : 'DHAKA METRO'}
+        {/* Header badge */}
+        <div className="relative flex items-center justify-between mb-4">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+            {isBn ? 'স্মার্ট সার্ভিস নেটওয়ার্ক' : 'Smart Service Network'}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+            {isBn ? 'অনলাইন' : 'Online'}
           </span>
         </div>
 
-        {/* Center Radar + Smart Home Graphic */}
-        <div className="relative flex items-center justify-center py-4">
+        {/* Animated Orbital Hub */}
+        <div className="relative h-56 flex items-center justify-center">
+          {/* Outer rotating ring */}
+          <div className="absolute h-48 w-48 rounded-full border border-dashed border-amber-400/30 animate-[spin_20s_linear_infinite]" />
+          {/* Inner counter-rotating ring */}
+          <div className="absolute h-36 w-36 rounded-full border border-dashed border-cyan-400/35 animate-[spin_14s_linear_infinite_reverse]" />
+          {/* Expanding radar ping */}
+          <div className="absolute h-24 w-24 rounded-full border border-amber-400/40 animate-ping" />
+
+          {/* Animated SVG energy paths */}
           <svg
-            viewBox="0 0 320 190"
-            className="w-full h-auto"
+            viewBox="0 0 320 200"
+            className="absolute inset-0 w-full h-full pointer-events-none"
             fill="none"
-            role="img"
-            aria-label={isBn ? 'মানুষের সেবায় ভোল্টফিক্স' : 'VoltFix Live Dispatch'}
+            aria-hidden="true"
           >
-            <defs>
-              <radialGradient id="vf-radar-bg" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.22" />
-                <stop offset="65%" stopColor="#0EA5E9" stopOpacity="0.06" />
-                <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="vf-path-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#F59E0B" />
-                <stop offset="100%" stopColor="#38BDF8" />
-              </linearGradient>
-            </defs>
-
-            <circle cx="160" cy="95" r="84" fill="url(#vf-radar-bg)" />
-
-            {/* Concentric radar rings */}
-            <circle cx="160" cy="95" r="76" stroke="#FFFFFF" strokeOpacity="0.08" strokeDasharray="4 4" />
-            <circle cx="160" cy="95" r="52" stroke="#F59E0B" strokeOpacity="0.22" />
-            <circle cx="160" cy="95" r="28" stroke="#38BDF8" strokeOpacity="0.28" />
-
-            {/* Connecting dispatch arcs */}
             <path
-              d="M 52 136 Q 104 68 160 95"
-              stroke="url(#vf-path-grad)"
-              strokeWidth="2.2"
-              strokeDasharray="5 4"
-              strokeLinecap="round"
+              id="vf-arc-left"
+              d="M 44 148 Q 100 60 160 100"
+              stroke="#F59E0B"
+              strokeOpacity="0.45"
+              strokeWidth="2"
+              strokeDasharray="5 5"
             />
             <path
-              d="M 268 58 Q 214 64 160 95"
+              id="vf-arc-right"
+              d="M 276 52 Q 220 140 160 100"
               stroke="#38BDF8"
-              strokeOpacity="0.7"
-              strokeWidth="1.8"
-              strokeDasharray="4 4"
-              strokeLinecap="round"
+              strokeOpacity="0.45"
+              strokeWidth="2"
+              strokeDasharray="5 5"
             />
-
-            {/* Center Smart Home Hub */}
-            <g transform="translate(136, 70)">
-              <rect x="0" y="0" width="48" height="48" rx="14" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.8" />
-              <path
-                d="M12 25L24 14L36 25M16 22V35H32V22"
-                stroke="#F8FAFC"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="24" cy="28" r="2.5" fill="#F59E0B" />
-            </g>
-
-            {/* Specialist Node 1 */}
-            <g transform="translate(36, 120)">
-              <circle cx="16" cy="16" r="14" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.5" />
-              <path d="M17 9L12 17h4l-1 6 5-8h-4l1-6z" fill="#FBBF24" />
-            </g>
-
-            {/* Specialist Node 2 */}
-            <g transform="translate(252, 42)">
-              <circle cx="16" cy="16" r="13" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.5" />
-              <circle cx="16" cy="16" r="4" fill="#38BDF8" />
-            </g>
+            {/* Moving glowing pulse along left arc */}
+            <circle r="4" fill="#FBBF24">
+              <animateMotion dur="2.6s" repeatCount="indefinite" path="M 44 148 Q 100 60 160 100" />
+            </circle>
+            {/* Moving glowing pulse along right arc */}
+            <circle r="4" fill="#38BDF8">
+              <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path="M 276 52 Q 220 140 160 100" />
+            </circle>
           </svg>
+
+          {/* Center glowing VoltFix Core */}
+          <div className="relative z-10 h-16 w-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 p-[2px] shadow-[0_0_30px_rgba(245,158,11,0.45)]">
+            <div className="h-full w-full rounded-[14px] bg-slate-950 flex items-center justify-center">
+              <Zap className="w-7 h-7 text-amber-400 fill-amber-400/20 animate-pulse" />
+            </div>
+          </div>
+
+          {/* Floating Live Match Card (Top-Right) */}
+          <div className="absolute top-2 right-1 z-20 rounded-xl bg-slate-900/90 border border-white/15 px-3 py-2 shadow-lg backdrop-blur-md animate-[bounce_4s_ease-in-out_infinite]">
+            <div className="flex items-center gap-2">
+              <span className="h-6 w-6 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center text-[11px] font-bold">
+                RH
+              </span>
+              <div>
+                <p className="text-[11px] font-semibold text-white leading-none">
+                  {isBn ? 'রফিকুল • ৮ মিনিট' : 'Rafiqul • 8 min'}
+                </p>
+                <p className="text-[10px] text-amber-400 flex items-center gap-0.5 mt-0.5">
+                  <Star className="w-2.5 h-2.5 fill-amber-400" /> 4.9 • {isBn ? 'ভেরিফায়েড' : 'Verified'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Floating Verified Badge (Bottom-Left) */}
+          <div className="absolute bottom-2 left-1 z-20 rounded-xl bg-slate-900/90 border border-emerald-400/25 px-3 py-1.5 shadow-lg backdrop-blur-md flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span className="text-[11px] font-medium text-slate-200">
+              {isBn ? 'নিরাপদ পেমেন্ট ও বিডিং' : 'Secure Pay & Bidding'}
+            </span>
+          </div>
         </div>
 
-        {/* Bottom 3-Column Feature Strip */}
-        <div className="grid grid-cols-3 gap-2.5 pt-4 border-t border-white/10">
-          <div className="rounded-xl bg-white/[0.04] p-2.5 text-center">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
-            <p className="text-[11px] font-semibold text-white">
-              {isBn ? 'যাচাইকৃত' : 'Verified'}
-            </p>
-            <p className="text-[10px] text-slate-400">
-              {isBn ? 'এনআইডি প্রো' : 'NID Pros'}
-            </p>
-          </div>
-          <div className="rounded-xl bg-white/[0.04] p-2.5 text-center">
-            <Clock className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-            <p className="text-[11px] font-semibold text-white">
-              {isBn ? 'দ্রুত পৌঁছানো' : 'Fast ETA'}
-            </p>
-            <p className="text-[10px] text-slate-400">
-              {isBn ? '~২০ মিনিট' : '~20 mins'}
-            </p>
-          </div>
-          <div className="rounded-xl bg-white/[0.04] p-2.5 text-center">
-            <MapPin className="w-4 h-4 text-cyan-400 mx-auto mb-1" />
-            <p className="text-[11px] font-semibold text-white">
-              {isBn ? 'লাইভ ট্র্যাকিং' : 'Live GPS'}
-            </p>
-            <p className="text-[10px] text-slate-400">
-              {isBn ? 'রিয়েল-টাইম' : 'Real-time'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Tagline */}
-      <div className="flex items-center justify-center gap-2 text-xs text-slate-400">
-        <Zap className="w-3.5 h-3.5 text-amber-400" />
-        <span>
+        {/* Bottom Caption */}
+        <p className="mt-3 text-center text-xs text-slate-400">
           {isBn
-            ? 'একটি অ্যাকাউন্টেই বুকিং, বিডিং এবং লাইভ ট্র্যাকিং'
-            : 'Booking, bidding & live tracking in one unified workspace'}
-        </span>
+            ? 'নিকটস্থ দক্ষ কারিগর খুঁজুন এবং রিয়েল-টাইমে ট্র্যাক করুন'
+            : 'Match with nearby verified pros & track arrival in real time'}
+        </p>
       </div>
     </div>
   );

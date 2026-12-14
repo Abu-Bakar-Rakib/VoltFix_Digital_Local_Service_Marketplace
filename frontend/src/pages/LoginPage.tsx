@@ -90,13 +90,8 @@ export const LoginPage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="relative z-10 flex-1 flex items-center justify-center py-8">
+        <div className="relative z-10 flex-1 flex items-center justify-center py-4">
           <AuthServiceMissionAnimation />
-        </div>
-
-        <div className="relative z-10 pt-8 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-          <span>{isBn ? '২৪/৭ জরুরি সহায়তা' : '24/7 Emergency Support'}</span>
-          <span className="font-medium text-slate-300">{isBn ? '+৮৮০ ১৪০০-৩৩৪-৯৬০' : '+880 1400-334-960'}</span>
         </div>
       </aside>
 
