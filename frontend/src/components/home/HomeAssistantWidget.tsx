@@ -254,13 +254,10 @@ export const HomeAssistantWidget: React.FC = () => {
         type="button"
         onClick={() => setIsOpen((v) => !v)}
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
-        className="group relative flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-slate-900 dark:bg-slate-800 text-white border-2 border-amber-400/90 shadow-xl hover:shadow-amber-500/30 hover:scale-105 transition-all"
         className="group relative flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-slate-900 dark:bg-slate-800 text-white border border-amber-400/90 shadow-lg hover:shadow-amber-500/30 hover:scale-105 transition-all"
       >
-        <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
-          <svg viewBox="0 0 48 48" className="w-10 h-10" fill="none" aria-hidden="true">
-            <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
-              <svg viewBox="0 0 48 48" className="w-7 h-7" fill="none" aria-hidden="true">
+        <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
+          <svg viewBox="0 0 48 48" className="w-7 h-7" fill="none" aria-hidden="true">
                 <defs>
                   <linearGradient id="botMetal" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
                     <stop offset="0%" stopColor="#FFFFFF" />
@@ -287,10 +284,9 @@ export const HomeAssistantWidget: React.FC = () => {
               </svg>
               <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
             </span>
-            <span className="text-sm font-semibold pr-0.5">
-              <span className="text-xs font-semibold pr-0.5">
-                {isBn ? 'AI বট' : 'AI Bot'}
-              </span>
+        <span className="text-xs font-semibold pr-0.5">
+          {isBn ? 'AI বট' : 'AI Bot'}
+        </span>
             </button>
           </div>
           );
