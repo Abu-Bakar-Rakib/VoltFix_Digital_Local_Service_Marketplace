@@ -101,7 +101,7 @@ export const LoginPage: React.FC = () => {
       </aside>
 
       {/* Right Auth Form Panel */}
-      <main className="lg:col-span-7 flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 bg-slate-50/50 dark:bg-[#090D16]">
+      <main className="lg:col-span-7 flex flex-col justify-start px-4 pt-5 pb-8 sm:px-8 lg:px-14 lg:pt-8 bg-slate-50/50 dark:bg-[#090D16]">
         <div className="w-full max-w-md mx-auto bg-white dark:bg-[#0E1525] p-6 sm:p-9 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-sm">
           {/* Mobile Brand Header */}
           <div className="lg:hidden mb-6 flex items-center justify-between">
