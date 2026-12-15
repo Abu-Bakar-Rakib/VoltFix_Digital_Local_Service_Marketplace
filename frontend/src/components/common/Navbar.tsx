@@ -44,6 +44,17 @@ export const Navbar: React.FC = () => {
   const [chatDropdownOpen, setChatDropdownOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [authDropdownOpen, setAuthDropdownOpen] = useState(false);
+  const authDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (authDropdownRef.current && !authDropdownRef.current.contains(e.target as Node)) {
+        setAuthDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const chatDropdownRef = useRef<HTMLDivElement>(null);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
@@ -443,7 +454,7 @@ export const Navbar: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="relative">
+              <div ref={authDropdownRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setAuthDropdownOpen((v) => !v)}
