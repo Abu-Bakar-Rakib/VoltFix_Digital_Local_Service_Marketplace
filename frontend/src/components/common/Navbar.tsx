@@ -43,6 +43,7 @@ export const Navbar: React.FC = () => {
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [chatDropdownOpen, setChatDropdownOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [authDropdownOpen, setAuthDropdownOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const chatDropdownRef = useRef<HTMLDivElement>(null);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
@@ -442,20 +443,34 @@ export const Navbar: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/login"
-                  className="text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  {t('navLogin')}
-                </Link>
-                <Link
-                  to="/register"
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAuthDropdownOpen((v) => !v)}
                   className="btn-primary !py-1.5 !px-3.5 !text-xs flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>{t('navSignup')}</span>
-                </Link>
+                  <span>{language === 'bn' ? 'অ্যাকাউন্ট' : 'Account'}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${authDropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {authDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-40 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg py-1 z-50">
+                    <Link
+                      to="/login"
+                      onClick={() => setAuthDropdownOpen(false)}
+                      className="block px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      {t('navLogin')}
+                    </Link>
+                    <Link
+                      to="/register"
+                      onClick={() => setAuthDropdownOpen(false)}
+                      className="block px-3.5 py-2 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      {t('navSignup')}
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
           </div>
