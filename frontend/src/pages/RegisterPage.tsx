@@ -124,7 +124,7 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white dark:bg-[#090D16] text-slate-900 dark:text-slate-100 grid grid-cols-1 lg:grid-cols-12 transition-colors">
       {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-5 bg-slate-900 dark:bg-[#0E1525] text-slate-50 p-10 xl:p-14 flex-col justify-between border-r border-slate-800/80 relative overflow-hidden">
+      <aside className="hidden lg:flex lg:col-span-5 bg-slate-900 dark:bg-[#0E1525] text-slate-50 p-8 xl:p-10 flex-col justify-start gap-8 border-r border-slate-800/80 relative overflow-hidden">
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -144,18 +144,13 @@ export const RegisterPage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="relative z-10 flex-1 flex items-center justify-center py-8">
+        <div className="relative z-10 mt-6 flex items-start justify-center">
           <AuthServiceMissionAnimation />
-        </div>
-
-        <div className="relative z-10 pt-8 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-          <span>{isBn ? '২৪/৭ জরুরি সহায়তা' : '24/7 Emergency Support'}</span>
-          <span className="font-medium text-slate-300">{isBn ? '+৮৮০ ১৪০০-৩৩৪-৯৬০' : '+880 1400-334-960'}</span>
         </div>
       </aside>
 
       {/* Right Registration Panel */}
-      <main className="lg:col-span-7 flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 bg-slate-50/50 dark:bg-[#090D16]">
+      <main className="lg:col-span-7 flex flex-col justify-start px-4 pt-5 pb-8 sm:px-8 lg:px-14 lg:pt-8 bg-slate-50/50 dark:bg-[#090D16]">
         <div className="w-full max-w-md mx-auto bg-white dark:bg-[#0E1525] p-6 sm:p-9 rounded-2xl border border-slate-200/90 dark:border-slate-800/90 shadow-sm">
           {/* Mobile Brand Header */}
           <div className="lg:hidden mb-6 flex items-center justify-between">
