@@ -183,9 +183,6 @@ export const RegisterPage: React.FC = () => {
                 {isBn ? 'নতুন অ্যাকাউন্ট' : 'Create account'}
               </span>
             </div>
-            <div className="hidden lg:block pb-2">
-              <LanguageSwitcher />
-            </div>
           </div>
 
           {accountCreated ? (

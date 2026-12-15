@@ -176,7 +176,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             f"Click 'Emergency 24/7' or browse specialists to book immediate dispatch."
         )
         actions = [
-            {'label': 'জরুরি সেবা দেখুন' if is_bn else 'Find Specialists', 'to': '/electricians'},
+            {'label': 'জরুরি সেবা দেখুন' if is_bn else 'Find Specialists', 'to': '/search'},
             {'label': 'অ্যাকাউন্ট খুলুন' if is_bn else 'Sign Up', 'to': '/register'},
         ]
     elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট']):
@@ -188,7 +188,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             "You can also post a custom job and compare bids sorted from low to high."
         )
         actions = [
-            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Specialists', 'to': '/electricians'},
+            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Specialists', 'to': '/search'},
         ]
     elif any(k in q for k in ['pay', 'bkash', 'nagad', 'card', 'ssl', 'cash', 'পেমেন্ট', 'বিকাশ', 'নগদ', 'ক্যাশ']):
         reply = (
@@ -217,7 +217,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             f"We currently have {specialist_count}+ verified specialists available. What service do you need?"
         )
         actions = [
-            {'label': 'সকল সেবা দেখুন' if is_bn else 'Browse Services', 'to': '/electricians'},
+            {'label': 'সকল সেবা দেখুন' if is_bn else 'Browse Services', 'to': '/search'},
             {'label': 'নতুন অ্যাকাউন্ট' if is_bn else 'Create Account', 'to': '/register'},
         ]
 
