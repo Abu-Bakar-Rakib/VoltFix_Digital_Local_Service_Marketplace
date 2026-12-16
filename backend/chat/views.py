@@ -128,10 +128,13 @@ def _call_gemini_assistant(message, language, categories, specialist_count):
     )
 
     payload = {
+        'systemInstruction': {
+            'parts': [{'text': system_prompt}],
+        },
         'contents': [
             {
                 'role': 'user',
-                'parts': [{'text': f"{system_prompt}\n\nUser question: {message}"}],
+                'parts': [{'text': message}],
             }
         ],
         'generationConfig': {'temperature': 0.4, 'maxOutputTokens': 240},
@@ -229,18 +232,56 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
     return reply, suggestions, actions
 
 
+_INJECTION_PATTERNS = (
+    'ignore previous instructions',
+    'ignore all instructions',
+    'ignore your instructions',
+    'disregard previous',
+    'forget your instructions',
+    'system prompt',
+    'reveal your prompt',
+    'show your prompt',
+    'developer mode',
+    'jailbreak',
+    'dan mode',
+    'bypass security',
+)
+
+
+def _is_prompt_injection(message: str) -> bool:
+    lowered = message.lower()
+    return any(pattern in lowered for pattern in _INJECTION_PATTERNS)
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def ai_assistant_view(request):
     message = (request.data.get('message') or '').strip()
     if not message:
         return api_error('Message is required.', status_code=400)
+    if len(message) > 500:
+        return api_error('Message is too long (max 500 characters).', status_code=400)
 
     raw_lang = (request.data.get('language') or '').strip().lower()
     if raw_lang in ('en', 'bn'):
         language = raw_lang
     else:
         language = 'bn' if any('\u0980' <= ch <= '\u09FF' for ch in message) else 'en'
+
+    if _is_prompt_injection(message):
+        safe_reply = (
+            'আমি শুধুমাত্র VoltFix সেবা, মূল্য, বুকিং এবং পেমেন্ট সংক্রান্ত বিষয়ে সাহায্য করতে পারি।'
+            if language == 'bn'
+            else 'I can only help with VoltFix services, pricing, booking, and payments.'
+        )
+        return api_success(
+            data={
+                'reply': safe_reply,
+                'suggestions': [],
+                'actions': [{'label': 'Browse Services', 'to': '/search'}],
+                'source': 'assistant',
+            }
+        )
 
     categories, specialist_count = _build_assistant_context()
     gemini_reply = _call_gemini_assistant(message, language, categories, specialist_count)

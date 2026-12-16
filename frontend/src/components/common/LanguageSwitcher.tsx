@@ -49,11 +49,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ className = 
           <button
             type="button"
             onClick={() => selectLanguage('en')}
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold transition-colors ${
-              language === 'en'
-                ? 'text-volt-600 dark:text-cyan-400 bg-slate-50 dark:bg-slate-800/70'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold transition-colors ${language === 'en'
+              ? 'text-volt-600 dark:text-cyan-400 bg-slate-50 dark:bg-slate-800/70'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
           >
             <span>English</span>
             {language === 'en' && <Check className="w-3.5 h-3.5" />}
@@ -61,11 +60,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ className = 
           <button
             type="button"
             onClick={() => selectLanguage('bn')}
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold transition-colors ${
-              language === 'bn'
-                ? 'text-volt-600 dark:text-cyan-400 bg-slate-50 dark:bg-slate-800/70'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold transition-colors ${language === 'bn'
+              ? 'text-volt-600 dark:text-cyan-400 bg-slate-50 dark:bg-slate-800/70'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
           >
             <span>বাংলা</span>
             {language === 'bn' && <Check className="w-3.5 h-3.5" />}
