@@ -33,233 +33,180 @@ export const generatePaymentPdf = (data: PaymentReceiptPdfData) => {
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 18;
   const contentWidth = pageWidth - margin * 2;
 
-  // --- Top Decorative Header Bar ---
+  // --- Top Header ---
   doc.setFillColor(15, 23, 42); // slate-900
-  doc.rect(0, 0, pageWidth, 28, 'F');
+  doc.rect(0, 0, pageWidth, 26, 'F');
+  doc.setFillColor(245, 158, 11); // amber-500 accent
+  doc.rect(0, 26, pageWidth, 2, 'F');
 
-  doc.setFillColor(245, 158, 11); // amber-500 gold line
-  doc.rect(0, 28, pageWidth, 2.5, 'F');
-
-  // Brand Name
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('VoltFix Electrical Services', margin, 18);
+  doc.text('VoltFix', margin, 17);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(203, 213, 225); // slate-300
-  doc.text('OFFICIAL PAYMENT RECEIPT & VERIFICATION', pageWidth - margin, 18, { align: 'right' });
+  doc.setFontSize(9.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text('OFFICIAL PAYMENT RECEIPT', pageWidth - margin, 16.5, { align: 'right' });
 
-  let y = 42;
+  let y = 40;
 
-  // --- Receipt Status & Metadata Row ---
-  doc.setTextColor(15, 23, 42);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('Payment Confirmation', margin, y);
-
-  // Green Paid Badge
-  doc.setFillColor(16, 185, 129); // emerald-500
-  doc.roundedRect(pageWidth - margin - 32, y - 5, 32, 7, 2, 2, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'bold');
-  doc.text('PAID IN FULL', pageWidth - margin - 16, y - 0.5, { align: 'center' });
-
-  y += 7;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 116, 139); // slate-500
-  const dateStr = `${formatBdDateTime(data.paidAt || new Date())} (BST)`;
-  doc.text(`Issued On: ${dateStr}`, margin, y);
-
-  y += 8;
+  // --- Hero Amount Card ---
+  doc.setFillColor(248, 250, 252); // slate-50
   doc.setDrawColor(226, 232, 240); // slate-200
-  doc.setLineWidth(0.4);
-  doc.line(margin, y, pageWidth - margin, y);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(margin, y, contentWidth, 28, 3, 3, 'FD');
 
-  y += 8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(100, 116, 139);
+  doc.text('TOTAL AMOUNT PAID', margin + 6, y + 8);
 
-  // --- Two Column Summary: Customer & Specialist ---
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`BDT ${Number(data.amount || 0).toFixed(2)}`, margin + 6, y + 18);
+
+  const dateStr = `${formatBdDateTime(data.paidAt || new Date())} (BST)`;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Paid on ${dateStr}`, margin + 6, y + 24);
+
+  // Green PAID badge
+  doc.setFillColor(16, 185, 129);
+  doc.roundedRect(pageWidth - margin - 28, y + 6, 22, 7, 2, 2, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('PAID', pageWidth - margin - 17, y + 10.7, { align: 'center' });
+
+  y += 36;
+
+  // --- Two-Column Party Cards ---
   const colWidth = (contentWidth - 6) / 2;
 
-  // Left Column: Customer & Service
-  doc.setFillColor(248, 250, 252); // slate-50
-  doc.roundedRect(margin, y, colWidth, 38, 3, 3, 'F');
-  doc.rect(margin, y, colWidth, 38, 'S');
-
-  doc.setTextColor(15, 23, 42);
+  // Left: Customer
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(margin, y, colWidth, 34, 3, 3, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.text('CUSTOMER & SERVICE DETAILS', margin + 4, y + 6);
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('BILLED TO', margin + 5, y + 7);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(data.customerName || 'VoltFix Customer', margin + 5, y + 14);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Customer Name: ${data.customerName || 'Valued Customer'}`, margin + 4, y + 13);
-  doc.text(`Phone: ${data.customerPhone || 'N/A'}`, margin + 4, y + 19);
-  doc.text(`Service Area: ${data.serviceAddress || 'Dhaka, Bangladesh'}`, margin + 4, y + 25);
-  doc.text(`Booking Ref: #${data.bookingNumber || data.transactionId.slice(-6)}`, margin + 4, y + 31);
-
-  // Right Column: Payment & Transaction Info
-  const col2X = margin + colWidth + 6;
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(col2X, y, colWidth, 38, 3, 3, 'F');
-  doc.rect(col2X, y, colWidth, 38, 'S');
-
-  doc.setTextColor(15, 23, 42);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.text('TRANSACTION IDENTIFIERS', col2X + 4, y + 6);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Transaction ID: ${data.transactionId}`, col2X + 4, y + 13);
-  doc.text(`Invoice Number: ${data.invoiceNumber || 'INV-2026-DIRECT'}`, col2X + 4, y + 19);
-  doc.text(`Payment Gateway: VoltFix Settlement Engine`, col2X + 4, y + 25);
-  doc.text(`Currency: ${data.currency || 'BDT'}`, col2X + 4, y + 31);
-
-  y += 46;
-
-  // --- Payment Method Highlight Box ---
-  doc.setFillColor(254, 243, 199); // amber-100 / warm highlight
-  doc.setDrawColor(245, 158, 11); // amber-500
-  doc.roundedRect(margin, y, contentWidth, 24, 3, 3, 'FD');
-
-  doc.setTextColor(146, 64, 14); // amber-900
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('SETTLED PAYMENT METHOD', margin + 6, y + 7);
-
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  const methodLabel = data.methodDisplay || data.method;
-  const accountInfo = data.metadata?.accountNumber || data.metadata?.cardLast4 ? `(Account: ${data.metadata.accountNumber || `•••• ${data.metadata.cardLast4}`})` : '';
-  doc.text(`Channel: ${methodLabel} ${accountInfo}`, margin + 6, y + 13);
-
-  if (data.metadata?.cardHolder) {
-    doc.text(`Cardholder: ${data.metadata.cardHolder}`, margin + 6, y + 18);
-  } else if (data.metadata?.provider) {
-    doc.text(`MFS Provider: ${data.metadata.provider} Instant Settlement`, margin + 6, y + 18);
-  } else {
-    doc.text(`Status: Verified & Completed in Electronic Ledger`, margin + 6, y + 18);
+  if (data.customerPhone) {
+    doc.text(data.customerPhone, margin + 5, y + 20);
+  }
+  if (data.serviceAddress) {
+    const addrLines = doc.splitTextToSize(data.serviceAddress, colWidth - 10);
+    doc.text(addrLines.slice(0, 2), margin + 5, y + 26);
   }
 
-  y += 32;
-
-  // --- Itemized Breakdown Table ---
-  doc.setTextColor(15, 23, 42);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('Service & Charges Breakdown', margin, y);
-
-  y += 5;
-
-  // Table Header
-  doc.setFillColor(30, 41, 59); // slate-800
-  doc.rect(margin, y, contentWidth, 8, 'F');
-
-  doc.setTextColor(255, 255, 255);
+  // Right: Specialist
+  const rightX = margin + colWidth + 6;
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(rightX, y, colWidth, 34, 3, 3, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.text('ITEM DESCRIPTION', margin + 4, y + 5.5);
-  doc.text('CATEGORY', margin + 105, y + 5.5);
-  doc.text('AMOUNT (BDT)', pageWidth - margin - 4, y + 5.5, { align: 'right' });
+  doc.setTextColor(100, 116, 139);
+  doc.text('SERVICE SPECIALIST', rightX + 5, y + 7);
 
-  y += 8;
-
-  // Calculate realistic split
-  const total = Number(data.amount) || 200;
-  const platformFee = Math.round(total * 0.10 * 100) / 100;
-  const baseServiceFee = Math.round((total - platformFee) * 100) / 100;
-
-  const rows = [
-    {
-      desc: data.serviceDescription || 'On-site Electrical Diagnosis & Certified Repair',
-      category: 'Diagnostic & Labor',
-      amount: `BDT ${baseServiceFee.toFixed(2)}`,
-    },
-    {
-      desc: 'VoltFix Platform Technology & Insurance Coverage (10%)',
-      category: 'Platform & Safety',
-      amount: `BDT ${platformFee.toFixed(2)}`,
-    },
-  ];
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(data.electricianName || 'Verified Specialist', rightX + 5, y + 14);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.setDrawColor(226, 232, 240);
+  doc.setTextColor(71, 85, 105);
+  if (data.serviceDescription) {
+    const descLines = doc.splitTextToSize(data.serviceDescription, colWidth - 10);
+    doc.text(descLines.slice(0, 2), rightX + 5, y + 21);
+  } else {
+    doc.text('Home & Commercial Service', rightX + 5, y + 21);
+  }
 
-  rows.forEach((row, i) => {
-    doc.setFillColor(i % 2 === 0 ? 255 : 248, 250, 252);
-    doc.rect(margin, y, contentWidth, 8, 'F');
-    doc.rect(margin, y, contentWidth, 8, 'S');
+  y += 42;
 
-    doc.setTextColor(30, 41, 59);
-    doc.text(row.desc, margin + 4, y + 5.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(row.category, margin + 105, y + 5.5);
-    doc.setTextColor(15, 23, 42);
-    doc.setFont('helvetica', 'bold');
-    doc.text(row.amount, pageWidth - margin - 4, y + 5.5, { align: 'right' });
-    doc.setFont('helvetica', 'normal');
-
-    y += 8;
-  });
-
-  // Table Total Row
-  doc.setFillColor(241, 245, 249); // slate-100
-  doc.rect(margin, y, contentWidth, 10, 'F');
-  doc.setDrawColor(203, 213, 225);
-  doc.rect(margin, y, contentWidth, 10, 'S');
-
-  doc.setTextColor(15, 23, 42);
+  // --- Payment Details Table ---
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text('TOTAL AMOUNT PAID', margin + 4, y + 6.5);
-
-  doc.setTextColor(16, 185, 129); // emerald-600
-  doc.setFontSize(12);
-  doc.text(`BDT ${total.toFixed(2)}`, pageWidth - margin - 4, y + 7, { align: 'right' });
-
-  y += 18;
-
-  // --- Guarantee & Security Seal ---
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(margin, y, contentWidth, 24, 3, 3, 'F');
-  doc.rect(margin, y, contentWidth, 24, 'S');
-
   doc.setTextColor(15, 23, 42);
+  doc.text('Transaction Details', margin, y);
+  y += 4;
+
+  const rows: Array<[string, string]> = [
+    ['Transaction ID', data.transactionId || 'N/A'],
+    ['Invoice Number', data.invoiceNumber || 'N/A'],
+    ['Booking Reference', data.bookingNumber || 'N/A'],
+    ['Payment Method', data.methodDisplay || data.method || 'N/A'],
+  ];
+
+  if (data.metadata?.provider) {
+    rows.push(['Payment Channel', String(data.metadata.provider)]);
+  }
+  if (data.metadata?.accountNumber) {
+    rows.push(['Account / Wallet', String(data.metadata.accountNumber)]);
+  }
+  if (data.metadata?.cardLast4) {
+    rows.push([
+      'Card',
+      `${data.metadata.cardBrand || 'Card'} •••• ${data.metadata.cardLast4}`,
+    ]);
+  }
+
+  rows.forEach(([label, value], idx) => {
+    const rowY = y + idx * 9;
+    if (idx % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(margin, rowY, contentWidth, 9, 'F');
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, rowY + 9, pageWidth - margin, rowY + 9);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text(label, margin + 4, rowY + 6);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(String(value), pageWidth - margin - 4, rowY + 6, { align: 'right' });
+  });
+
+  // --- Footer ---
+  const footerY = pageHeight - 22;
+  doc.setDrawColor(226, 232, 240);
+  doc.line(margin, footerY - 6, pageWidth - margin, footerY - 6);
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.text('VOLTFIX 90-DAY ELECTRICAL SERVICE WARRANTY', margin + 4, y + 6);
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Thank you for choosing VoltFix!', pageWidth / 2, footerY, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
-  doc.text('All electrical installations, fault resolutions, and wiring repairs performed through VoltFix', margin + 4, y + 11);
-  doc.text('are guaranteed against workmanship defects for 90 calendar days from invoice settlement date.', margin + 4, y + 15);
-  doc.text('For dispute arbitration or warranty claims, contact: support@voltfix.com or 01700-VOLTFIX.', margin + 4, y + 19);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    'This is an electronically generated receipt. No signature is required.',
+    pageWidth / 2,
+    footerY + 5,
+    { align: 'center' }
+  );
 
-  y += 32;
-
-  // --- Bottom Verification & Footer ---
-  doc.setDrawColor(226, 232, 240);
-  doc.line(margin, y, pageWidth - margin, y);
-
-  y += 6;
-  doc.setTextColor(148, 163, 184); // slate-400
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text('This document serves as an authentic electronic tax receipt generated by VoltFix Marketplace.', margin, y);
-  doc.text(`Digital Sign ID: ${data.transactionId} | Verified`, pageWidth - margin, y, { align: 'right' });
-
-  // Save the PDF
-  const filename = `VoltFix_Receipt_${data.transactionId}.pdf`;
-  doc.save(filename);
+  const fileName = `VoltFix-Receipt-${data.invoiceNumber || data.transactionId || 'payment'}.pdf`;
+  doc.save(fileName);
 };
