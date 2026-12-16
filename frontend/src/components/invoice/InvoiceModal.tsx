@@ -96,6 +96,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   // Customer Payment Category & Options
   const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('SSLCOMMERZ');
+  const [sslTab, setSslTab] = useState<'MOBILE' | 'CARD'>('MOBILE');
+  const [sslMethod, setSslMethod] = useState<string>('bKash');
   const [mobileProvider, setMobileProvider] = useState<MobileProvider>('bKash');
   const [mobileNumber, setMobileNumber] = useState<string>('');
   const [trxId, setTrxId] = useState<string>('');
@@ -627,31 +629,102 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
             {/* TAB CONTENT 0: SSLCOMMERZ HOSTED GATEWAY */}
             {paymentCategory === 'SSLCOMMERZ' && (
-              <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2.5 animate-in fade-in duration-200">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" />
+              <div className="rounded-2xl border border-sky-500/30 bg-white dark:bg-slate-900/90 overflow-hidden shadow-sm animate-in fade-in duration-200">
+                {/* SSLCommerz Header Bar */}
+                <div className="px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-700 text-white flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-sky-200" />
+                    <span className="text-xs font-bold tracking-wide">SSLCommerz</span>
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      {language === 'bn' ? 'SSLCommerz নিরাপদ পেমেন্ট গেটওয়ে' : 'SSLCommerz Secure Payment Gateway'}
-                    </h4>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                      {language === 'bn'
-                        ? 'bKash, Nagad, Rocket, Visa, Mastercard অথবা নেট ব্যাংকিংয়ের মাধ্যমে নিরাপদে পেমেন্ট করতে নিচের বাটনে ক্লিক করুন।'
-                        : 'Redirect securely to SSLCommerz checkout to pay via bKash, Nagad, Rocket, Visa, Mastercard, or Net Banking.'}
-                    </p>
-                  </div>
+                  <span className="text-[10px] font-medium bg-white/15 px-2 py-0.5 rounded-full">
+                    {language === 'bn' ? 'নিরাপদ চেকআউট' : 'Secured Checkout'}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {['bKash', 'Nagad', 'Rocket', 'VISA', 'Mastercard', 'Net Banking'].map((ch) => (
-                    <span
-                      key={ch}
-                      className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-500/20 text-[10px] font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      {ch}
-                    </span>
-                  ))}
+
+                {/* Channel Tabs: Mobile Banking | Cards */}
+                <div className="grid grid-cols-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSslTab('MOBILE');
+                      setSslMethod('bKash');
+                    }}
+                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${
+                      sslTab === 'MOBILE'
+                        ? 'text-sky-600 dark:text-sky-400 border-b-2 border-sky-500 bg-white dark:bg-slate-900'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                    }`}
+                  >
+                    {language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSslTab('CARD');
+                      setSslMethod('VISA');
+                    }}
+                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${
+                      sslTab === 'CARD'
+                        ? 'text-sky-600 dark:text-sky-400 border-b-2 border-sky-500 bg-white dark:bg-slate-900'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                    }`}
+                  >
+                    {language === 'bn' ? 'কার্ড পেমেন্ট' : 'Cards'}
+                  </button>
+                </div>
+
+                {/* Channel Options Grid */}
+                <div className="p-3.5 space-y-3">
+                  {sslTab === 'MOBILE' ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { name: 'bKash', color: 'text-pink-600 dark:text-pink-400', badge: 'bg-pink-500/10 border-pink-500/30' },
+                        { name: 'Nagad', color: 'text-orange-600 dark:text-orange-400', badge: 'bg-orange-500/10 border-orange-500/30' },
+                        { name: 'Rocket', color: 'text-purple-600 dark:text-purple-400', badge: 'bg-purple-500/10 border-purple-500/30' },
+                        { name: 'Upay', color: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-500/10 border-amber-500/30' },
+                      ].map((m) => (
+                        <button
+                          key={m.name}
+                          type="button"
+                          onClick={() => setSslMethod(m.name)}
+                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                            sslMethod === m.name
+                              ? `${m.badge} ring-2 ring-sky-500/40 font-bold`
+                              : 'border-slate-200 dark:border-slate-700 hover:border-sky-400/50 bg-slate-50/70 dark:bg-slate-800/50'
+                          }`}
+                        >
+                          <span className={`block text-xs font-bold ${m.color}`}>{m.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { name: 'VISA', color: 'text-blue-700 dark:text-blue-400', badge: 'bg-blue-500/10 border-blue-500/30' },
+                        { name: 'Mastercard', color: 'text-red-600 dark:text-red-400', badge: 'bg-red-500/10 border-red-500/30' },
+                        { name: 'AMEX', color: 'text-cyan-700 dark:text-cyan-400', badge: 'bg-cyan-500/10 border-cyan-500/30' },
+                        { name: 'DBBL Nexus', color: 'text-emerald-700 dark:text-emerald-400', badge: 'bg-emerald-500/10 border-emerald-500/30' },
+                      ].map((c) => (
+                        <button
+                          key={c.name}
+                          type="button"
+                          onClick={() => setSslMethod(c.name)}
+                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                            sslMethod === c.name
+                              ? `${c.badge} ring-2 ring-sky-500/40 font-bold`
+                              : 'border-slate-200 dark:border-slate-700 hover:border-sky-400/50 bg-slate-50/70 dark:bg-slate-800/50'
+                          }`}
+                        >
+                          <span className={`block text-xs font-bold ${c.color}`}>{c.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                    {language === 'bn'
+                      ? `নির্বাচিত: ${sslMethod} — SSLCommerz গেটওয়েতে নিরাপদ পেমেন্ট`
+                      : `Selected: ${sslMethod} — Redirects to SSLCommerz Sandbox Checkout`}
+                  </p>
                 </div>
               </div>
             )}
@@ -897,7 +970,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               ) : paymentCategory === 'MOBILE_BANKING' ? (
                 `Pay ৳${totalPayable.toFixed(2)} with ${mobileProvider}`
               ) : (
-                `Pay ৳${totalPayable.toFixed(2)} via Card`
+                paymentCategory === 'SSLCOMMERZ'
+                  ? `Pay ৳${totalPayable.toFixed(2)} via SSLCommerz (${sslMethod})`
+                  : `Pay ৳${totalPayable.toFixed(2)} via Card`
               )}
               <CheckCircle2 className="w-4 h-4 ml-1.5" />
             </button>
