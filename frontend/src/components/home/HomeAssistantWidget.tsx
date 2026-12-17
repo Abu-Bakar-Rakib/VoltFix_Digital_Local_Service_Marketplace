@@ -32,30 +32,43 @@ const STARTER_PROMPTS = {
 };
 
 const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
-  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="vfBotMetal" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FFFFFF" />
-        <stop offset="55%" stopColor="#CBD5E1" />
-        <stop offset="100%" stopColor="#64748B" />
-      </linearGradient>
-      <linearGradient id="vfBotVisor" x1="14" y1="17" x2="34" y2="27" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#020617" />
-        <stop offset="100%" stopColor="#1E293B" />
-      </linearGradient>
-    </defs>
-    <line x1="24" y1="4" x2="24" y2="10" stroke="#94A3B8" strokeWidth="2.5" strokeLinecap="round" />
-    <circle cx="24" cy="4" r="2.6" fill="#38BDF8" />
-    <rect x="8" y="18" width="4" height="10" rx="2" fill="#F59E0B" />
-    <rect x="36" y="18" width="4" height="10" rx="2" fill="#F59E0B" />
-    <rect x="11" y="10" width="26" height="24" rx="9" fill="url(#vfBotMetal)" stroke="#475569" strokeWidth="1.2" />
-    <rect x="14" y="15" width="20" height="11" rx="5.5" fill="url(#vfBotVisor)" />
-    <ellipse cx="19.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
-    <ellipse cx="28.5" cy="20.5" rx="2.2" ry="2.8" fill="#38BDF8" />
-    <circle cx="19" cy="19.5" r="0.8" fill="#E0F2FE" />
-    <circle cx="28" cy="19.5" r="0.8" fill="#E0F2FE" />
-    <path d="M19 29.5c2 1.6 8 1.6 10 0" stroke="#334155" strokeWidth="1.6" strokeLinecap="round" />
-    <path d="M14 36c0-2.5 4.5-4 10-4s10 1.5 10 4v4H14v-4z" fill="#F59E0B" />
+  <svg viewBox="0 0 64 76" className={className} fill="none" aria-hidden="true">
+    {/* Antenna */}
+    <circle cx="32" cy="6" r="4.2" fill="currentColor" />
+    <line x1="32" y1="9.5" x2="32" y2="15" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M24 16c2.2-2 13.8-2 16 0" fill="currentColor" />
+
+    {/* Earpieces */}
+    <rect x="6" y="25" width="7" height="12" rx="3.5" fill="currentColor" />
+    <rect x="51" y="25" width="7" height="12" rx="3.5" fill="currentColor" />
+
+    {/* Head */}
+    <ellipse cx="32" cy="31" rx="21" ry="16" fill="currentColor" />
+
+    {/* White Visor */}
+    <rect x="17" y="24" width="30" height="14" rx="7" fill="#FFFFFF" />
+
+    {/* Eyes */}
+    <circle cx="25.5" cy="31" r="3" fill="#0F172A" />
+    <circle cx="38.5" cy="31" r="3" fill="#0F172A" />
+
+    {/* Floating Torso with AI */}
+    <path
+      d="M19 52c0-4 5.5-5.5 13-5.5s13 1.5 13 5.5c0 9-6.5 18-13 18s-13-9-13-18z"
+      fill="currentColor"
+    />
+    <text
+      x="32"
+      y="61.5"
+      textAnchor="middle"
+      fill="#FFFFFF"
+      fontSize="11.5"
+      fontWeight="800"
+      fontFamily="system-ui, sans-serif"
+      letterSpacing="0.5"
+    >
+      AI
+    </text>
   </svg>
 );
 
