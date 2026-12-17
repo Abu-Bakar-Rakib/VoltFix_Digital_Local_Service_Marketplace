@@ -34,16 +34,16 @@ const STARTER_PROMPTS = {
 const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
   <svg viewBox="0 0 64 76" className={className} fill="none" aria-hidden="true">
     {/* Antenna */}
-    <circle cx="32" cy="6" r="4.2" fill="currentColor" />
-    <line x1="32" y1="9.5" x2="32" y2="15" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-    <path d="M24 16c2.2-2 13.8-2 16 0" fill="currentColor" />
+    <circle cx="32" cy="6" r="4.2" fill="#0F172A" />
+    <line x1="32" y1="9.5" x2="32" y2="15" stroke="#0F172A" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M24 16c2.2-2 13.8-2 16 0" fill="#0F172A" />
 
     {/* Earpieces */}
-    <rect x="6" y="25" width="7" height="12" rx="3.5" fill="currentColor" />
-    <rect x="51" y="25" width="7" height="12" rx="3.5" fill="currentColor" />
+    <rect x="6" y="25" width="7" height="12" rx="3.5" fill="#0F172A" />
+    <rect x="51" y="25" width="7" height="12" rx="3.5" fill="#0F172A" />
 
     {/* Head */}
-    <ellipse cx="32" cy="31" rx="21" ry="16" fill="currentColor" />
+    <ellipse cx="32" cy="31" rx="21" ry="16" fill="#0F172A" />
 
     {/* White Visor */}
     <rect x="17" y="24" width="30" height="14" rx="7" fill="#FFFFFF" />
@@ -55,7 +55,7 @@ const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }
     {/* Floating Torso with AI */}
     <path
       d="M19 52c0-4 5.5-5.5 13-5.5s13 1.5 13 5.5c0 9-6.5 18-13 18s-13-9-13-18z"
-      fill="currentColor"
+      fill="#0F172A"
     />
     <text
       x="32"
@@ -169,7 +169,7 @@ export const HomeAssistantWidget: React.FC = () => {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white">
             <div className="flex items-center gap-2.5">
-              <div className="relative w-10 h-10 rounded-full bg-slate-950 border border-amber-400/50 flex items-center justify-center shadow-inner">
+              <div className="relative w-10 h-10 rounded-full bg-white border border-amber-400/70 flex items-center justify-center shadow-inner">
                 <RobotAvatar className="w-8 h-8" />
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-slate-900" />
               </div>
@@ -215,7 +215,7 @@ export const HomeAssistantWidget: React.FC = () => {
               >
                 <div className={`flex items-end gap-2 max-w-[88%] ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
                   {msg.role === 'assistant' && (
-                    <div className="w-6 h-6 rounded-full bg-slate-900 border border-amber-400/40 flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-white border border-amber-400/60 flex items-center justify-center shrink-0">
                       <RobotAvatar className="w-5 h-5" />
                     </div>
                   )}
@@ -249,7 +249,7 @@ export const HomeAssistantWidget: React.FC = () => {
 
             {loading && (
               <div className="flex items-end gap-2">
-                <div className="w-6 h-6 rounded-full bg-slate-900 border border-amber-400/40 flex items-center justify-center shrink-0">
+                <div className="w-6 h-6 rounded-full bg-white border border-amber-400/60 flex items-center justify-center shrink-0">
                   <RobotAvatar className="w-5 h-5" />
                 </div>
                 <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-bl-sm px-3.5 py-2.5 flex items-center gap-1">
@@ -308,7 +308,7 @@ export const HomeAssistantWidget: React.FC = () => {
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
         className="group relative flex items-center gap-2 pl-1 pr-3.5 py-1 rounded-full bg-slate-900 dark:bg-slate-800 text-white border border-amber-400/80 shadow-[0_8px_25px_rgba(15,23,42,0.3)] hover:shadow-amber-500/25 hover:scale-105 transition-all"
       >
-        <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-slate-700 to-slate-950 border border-amber-400/60 shadow-inner">
+        <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white border border-amber-400/80 shadow-inner">
           <RobotAvatar className="w-7 h-7" />
           <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
         </span>
