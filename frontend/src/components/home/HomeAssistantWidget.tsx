@@ -34,16 +34,16 @@ const STARTER_PROMPTS = {
 const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
   <svg viewBox="0 0 64 76" className={className} fill="none" aria-hidden="true">
     {/* Antenna */}
-    <circle cx="32" cy="6" r="4.2" fill="#0F172A" />
-    <line x1="32" y1="9.5" x2="32" y2="15" stroke="#0F172A" strokeWidth="2.8" strokeLinecap="round" />
-    <path d="M24 16c2.2-2 13.8-2 16 0" fill="#0F172A" />
+    <circle cx="32" cy="6" r="4.2" fill="#F59E0B" />
+    <line x1="32" y1="9.5" x2="32" y2="15" stroke="#F59E0B" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M24 16c2.2-2 13.8-2 16 0" fill="#F59E0B" />
 
     {/* Earpieces */}
-    <rect x="6" y="25" width="7" height="12" rx="3.5" fill="#0F172A" />
-    <rect x="51" y="25" width="7" height="12" rx="3.5" fill="#0F172A" />
+    <rect x="6" y="25" width="7" height="12" rx="3.5" fill="#F59E0B" />
+    <rect x="51" y="25" width="7" height="12" rx="3.5" fill="#F59E0B" />
 
     {/* Head */}
-    <ellipse cx="32" cy="31" rx="21" ry="16" fill="#0F172A" />
+    <ellipse cx="32" cy="31" rx="21" ry="16" fill="#F59E0B" />
 
     {/* White Visor */}
     <rect x="17" y="24" width="30" height="14" rx="7" fill="#FFFFFF" />
@@ -55,7 +55,7 @@ const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }
     {/* Floating Torso with AI */}
     <path
       d="M19 52c0-4 5.5-5.5 13-5.5s13 1.5 13 5.5c0 9-6.5 18-13 18s-13-9-13-18z"
-      fill="#0F172A"
+      fill="#F59E0B"
     />
     <text
       x="32"
@@ -306,15 +306,10 @@ export const HomeAssistantWidget: React.FC = () => {
         type="button"
         onClick={() => setIsOpen((v) => !v)}
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
-        className="group relative flex items-center gap-2 pl-1 pr-3.5 py-1 rounded-full bg-slate-900 dark:bg-slate-800 text-white border border-amber-400/80 shadow-[0_8px_25px_rgba(15,23,42,0.3)] hover:shadow-amber-500/25 hover:scale-105 transition-all"
+        className="group relative flex items-center justify-center w-14 h-16 bg-transparent hover:scale-110 transition-transform drop-shadow-[0_6px_14px_rgba(245,158,11,0.35)] cursor-pointer"
       >
-        <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white border border-amber-400/80 shadow-inner">
-          <RobotAvatar className="w-7 h-7" />
-          <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-slate-900 animate-pulse" />
-        </span>
-        <span className="text-xs font-semibold tracking-wide">
-          {isBn ? 'AI বট' : 'AI Bot'}
-        </span>
+        <RobotAvatar className="w-12 h-14" />
+        <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 animate-pulse" />
       </button>
     </div>
   );
