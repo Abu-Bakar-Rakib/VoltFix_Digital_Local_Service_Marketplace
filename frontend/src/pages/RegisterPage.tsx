@@ -46,7 +46,7 @@ export const RegisterPage: React.FC = () => {
   const [experienceYears, setExperienceYears] = useState(3);
   const [city, setCity] = useState('Dhaka');
   const [hourlyRate, setHourlyRate] = useState(400);
-  const [skills, setSkills] = useState('Electrical Wiring, Pipe Leak Fix, AC Servicing, Appliance Repair, Carpentry');
+  const [skills, setSkills] = useState('');
   const [nidNumber, setNidNumber] = useState('');
   const [tradeLicenseNumber, setTradeLicenseNumber] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -70,6 +70,11 @@ export const RegisterPage: React.FC = () => {
 
     try {
       if (role === 'ELECTRICIAN') {
+        if (!skills.trim()) {
+          setError(isBn ? 'অনুগ্রহ করে অন্তত একটি দক্ষতা লিখুন।' : 'Please enter at least one trade skill.');
+          setLoading(false);
+          return;
+        }
         if (!nidNumber.trim()) {
           setError(isBn ? 'সার্ভিস স্পেশালিস্টের জন্য এনআইডি নম্বর বাধ্যতামূলক।' : 'NID number is mandatory for service providers.');
           setLoading(false);
@@ -294,26 +299,6 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    {isBn ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm password'}
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      name="register-confirm-password"
-                      autoComplete="new-password"
-                      required
-                      minLength={6}
-                      placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="input-field !pl-10 !pr-10 w-full min-w-0"
-                    />
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
@@ -355,26 +340,6 @@ export const RegisterPage: React.FC = () => {
                         className="w-full h-11 pl-10 pr-3.5 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                       />
                     </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    {isBn ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm password'}
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      name="register-confirm-password"
-                      autoComplete="new-password"
-                      required
-                      minLength={6}
-                      placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="input-field !pl-10 !pr-10 w-full min-w-0"
-                    />
                   </div>
                 </div>
 
@@ -426,7 +391,7 @@ export const RegisterPage: React.FC = () => {
                       placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="input-field !pl-10 !pr-10 w-full min-w-0"
+                      className="w-full h-11 pl-10 pr-10 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                     />
                   </div>
                 </div>

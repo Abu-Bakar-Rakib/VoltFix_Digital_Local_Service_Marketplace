@@ -219,7 +219,7 @@ export const translations = {
     noAssignedJobsTitle: 'No Assigned Jobs Yet',
     noAssignedJobsDesc: 'When customers book your service or accept your bids, jobs will appear here.',
     noOpenRequestsTitle: 'No Open Bids Right Now',
-    noOpenRequestsDesc: 'No customer broadcasting open requests in your area at the moment.',
+    noOpenRequestsDesc: 'No open service requests are available in your area right now.',
 
     // Previous Activity Page
     prevActivityTitle: 'Previous Activity',

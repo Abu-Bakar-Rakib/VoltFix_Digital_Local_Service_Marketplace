@@ -76,9 +76,9 @@ export const CustomerDashboard: React.FC = () => {
 
   // Open request form state
   const [openProblem, setOpenProblem] = useState('');
-  const [openStreet, setOpenStreet] = useState('House 10, Road 4, Banani');
-  const [openCity, setOpenCity] = useState('Dhaka');
-  const [openPhone, setOpenPhone] = useState('+8801711223344');
+  const [openStreet, setOpenStreet] = useState('');
+  const [openCity, setOpenCity] = useState('');
+  const [openPhone, setOpenPhone] = useState('');
   const [openLat, setOpenLat] = useState<number>(23.7925);
   const [openLng, setOpenLng] = useState<number>(90.4078);
   const [showOpenMapPicker, setShowOpenMapPicker] = useState(false);
@@ -869,11 +869,10 @@ export const CustomerDashboard: React.FC = () => {
                                   key={opt.key}
                                   type="button"
                                   onClick={() => setQuoteSortOrder(opt.key)}
-                                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                                    quoteSortOrder === opt.key
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${quoteSortOrder === opt.key
                                       ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-xs font-semibold'
                                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                  }`}
+                                    }`}
                                 >
                                   {opt.label}
                                 </button>
@@ -898,94 +897,94 @@ export const CustomerDashboard: React.FC = () => {
                                 return 0;
                               })
                               .map((q) => {
-                              const isQuoteAccepted =
-                                q.status === 'ACCEPTED' ||
-                                (req.electricianId &&
-                                  req.electricianId === q.electricianId &&
-                                  req.status !== 'PENDING' &&
-                                  req.status !== 'CANCELLED');
-                              const isJobAccepted = req.status !== 'PENDING';
-                              const isQuoteRejected =
-                                q.status === 'REJECTED' || (isJobAccepted && !isQuoteAccepted);
+                                const isQuoteAccepted =
+                                  q.status === 'ACCEPTED' ||
+                                  (req.electricianId &&
+                                    req.electricianId === q.electricianId &&
+                                    req.status !== 'PENDING' &&
+                                    req.status !== 'CANCELLED');
+                                const isJobAccepted = req.status !== 'PENDING';
+                                const isQuoteRejected =
+                                  q.status === 'REJECTED' || (isJobAccepted && !isQuoteAccepted);
 
-                              return (
-                                <div
-                                  key={q.id}
-                                  className={`p-4 rounded-xl border flex flex-col justify-between space-y-3 transition-colors ${isQuoteAccepted
-                                    ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-700/50 shadow-xs'
-                                    : isQuoteRejected
-                                      ? 'bg-slate-50/50 dark:bg-slate-900/30 border-slate-200/50 dark:border-white/[0.04] opacity-60'
-                                      : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-white/[0.08]'
-                                    }`}
-                                >
-                                  <div className="flex items-start justify-between">
-                                    <div>
-                                      <div className="flex items-center gap-1.5">
-                                        <h5 className="text-xs font-bold text-slate-900 dark:text-white">
-                                          {q.electrician?.user?.name || 'Specialist'}
-                                        </h5>
-                                        {isQuoteAccepted && (
-                                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
-                                            Accepted
-                                          </span>
-                                        )}
+                                return (
+                                  <div
+                                    key={q.id}
+                                    className={`p-4 rounded-xl border flex flex-col justify-between space-y-3 transition-colors ${isQuoteAccepted
+                                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-700/50 shadow-xs'
+                                      : isQuoteRejected
+                                        ? 'bg-slate-50/50 dark:bg-slate-900/30 border-slate-200/50 dark:border-white/[0.04] opacity-60'
+                                        : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-white/[0.08]'
+                                      }`}
+                                  >
+                                    <div className="flex items-start justify-between">
+                                      <div>
+                                        <div className="flex items-center gap-1.5">
+                                          <h5 className="text-xs font-bold text-slate-900 dark:text-white">
+                                            {q.electrician?.user?.name || 'Specialist'}
+                                          </h5>
+                                          {isQuoteAccepted && (
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                                              Accepted
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                          Rating: {q.electrician?.ratingAverage?.toFixed(1) || '5.0'} ★ •{' '}
+                                          {q.electrician?.experienceYears || 3}y experience
+                                        </p>
                                       </div>
-                                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                        Rating: {q.electrician?.ratingAverage?.toFixed(1) || '5.0'} ★ •{' '}
-                                        {q.electrician?.experienceYears || 3}y experience
+                                      <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                                        ৳{q.estimatedPrice}
+                                      </span>
+                                    </div>
+
+                                    {q.note && (
+                                      <p className="text-xs text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200/60 dark:border-white/5">
+                                        "{q.note}"
                                       </p>
-                                    </div>
-                                    <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                                      ৳{q.estimatedPrice}
-                                    </span>
-                                  </div>
+                                    )}
 
-                                  {q.note && (
-                                    <p className="text-xs text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200/60 dark:border-white/5">
-                                      "{q.note}"
-                                    </p>
-                                  )}
-
-                                  {isQuoteAccepted ? (
-                                    <div className="space-y-2 pt-1">
-                                      <div className="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                        <span>{t('quoteAcceptedAssigned')}</span>
+                                    {isQuoteAccepted ? (
+                                      <div className="space-y-2 pt-1">
+                                        <div className="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-emerald-100/70 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
+                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                          <span>{t('quoteAcceptedAssigned')}</span>
+                                        </div>
+                                        <Link
+                                          to={`/bookings/${req.id}`}
+                                          className="btn-secondary !py-1.5 !w-full justify-center text-xs flex items-center gap-1.5 hover:border-amber-500/50"
+                                        >
+                                          <span>{t('viewAndTrackBooking')}</span>
+                                          <ArrowRight className="w-3.5 h-3.5" />
+                                        </Link>
                                       </div>
-                                      <Link
-                                        to={`/bookings/${req.id}`}
-                                        className="btn-secondary !py-1.5 !w-full justify-center text-xs flex items-center gap-1.5 hover:border-amber-500/50"
+                                    ) : isQuoteRejected ? (
+                                      <div className="py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 text-xs font-medium text-center border border-slate-200/50 dark:border-white/5">
+                                        Quote Not Selected
+                                      </div>
+                                    ) : (
+                                      <button
+                                        onClick={() => handleAcceptQuote(req.id, q.id)}
+                                        disabled={acceptingQuoteId !== null}
+                                        className="btn-primary !py-2 !w-full justify-center text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                                       >
-                                        <span>{t('viewAndTrackBooking')}</span>
-                                        <ArrowRight className="w-3.5 h-3.5" />
-                                      </Link>
-                                    </div>
-                                  ) : isQuoteRejected ? (
-                                    <div className="py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 text-xs font-medium text-center border border-slate-200/50 dark:border-white/5">
-                                      Quote Not Selected
-                                    </div>
-                                  ) : (
-                                    <button
-                                      onClick={() => handleAcceptQuote(req.id, q.id)}
-                                      disabled={acceptingQuoteId !== null}
-                                      className="btn-primary !py-2 !w-full justify-center text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                                    >
-                                      {acceptingQuoteId === q.id ? (
-                                        <>
-                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                          <span>Accepting Quote...</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                          <span>{t('acceptQuoteBtn')}</span>
-                                        </>
-                                      )}
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                        {acceptingQuoteId === q.id ? (
+                                          <>
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            <span>Accepting Quote...</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>{t('acceptQuoteBtn')}</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
                           </div>
                         )}
                       </div>

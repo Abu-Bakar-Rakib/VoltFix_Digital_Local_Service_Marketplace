@@ -20,6 +20,10 @@ class Command(BaseCommand):
             updated_services += 1
 
         cat_fixed = Category.objects.filter(name='Pip Appliance Repair').update(name='Pipe Appliance Repair')
+        for srv in Service.objects.filter(title__icontains='Pip Appliance'):
+            srv.title = srv.title.replace('Pip Appliance', 'Pipe Appliance')
+            srv.save(update_fields=['title'])
+            cat_fixed += 1
 
         name_fixes = 0
         for user in User.objects.all():

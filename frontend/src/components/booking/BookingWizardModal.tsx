@@ -85,9 +85,9 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       serviceId: initialService?.id || '',
       isEmergency: false,
       problemDescription: '',
-      addressStreet: 'House 24, Road 5',
-      addressCity: electrician.city || 'Dhaka',
-      customerPhone: user?.phone || '+8801700112233',
+      addressStreet: '',
+      addressCity: '',
+      customerPhone: user?.phone || '',
       scheduledDate: (() => {
         const d = new Date();
         d.setHours(d.getHours() + 1);
@@ -511,10 +511,24 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     </span>
                   </div>
 
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">Problem:</span>
+                    <span className="font-semibold text-slate-900 dark:text-white text-right line-clamp-2">
+                      {problemDescription || '-'}
+                    </span>
+                  </div>
+
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Schedule:</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {scheduledDate} at {scheduledTime}
+                      {scheduledDate ? scheduledDate.split('-').reverse().join('/') : ''} at {scheduledTime}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Phone:</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {watch('customerPhone') || '-'}
                     </span>
                   </div>
 
@@ -568,14 +582,22 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
 
           <div>
             {step === 1 && (
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="btn-primary !py-1.5 !px-4 text-xs font-bold"
-              >
-                <span>Next Step</span>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-950" />
-              </button>
+              <div className="flex items-center gap-2.5">
+                {!selectedServiceId && (
+                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    Please select a service
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={!selectedServiceId}
+                  onClick={() => setStep(2)}
+                  className="btn-primary !py-1.5 !px-4 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <span>Next Step</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-950" />
+                </button>
+              </div>
             )}
 
             {step === 2 && (
