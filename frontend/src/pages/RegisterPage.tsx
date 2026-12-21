@@ -40,6 +40,7 @@ export const RegisterPage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
   const [experienceYears, setExperienceYears] = useState(3);
@@ -61,6 +62,11 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    if (password !== confirmPassword) {
+      setError(isBn ? 'পাসওয়ার্ড দুটি মেলেনি।' : 'Passwords do not match.');
+      setLoading(false);
+      return;
+    }
 
     try {
       if (role === 'ELECTRICIAN') {
@@ -105,7 +111,10 @@ export const RegisterPage: React.FC = () => {
       setAccountCreated(true);
       setTimeout(() => {
         const redirect = searchParams.get('redirect');
-        navigate(`/login${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`, { replace: true });
+        navigate(`/login${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`, {
+          replace: true,
+          state: { prefillEmail: email.trim() },
+        });
       }, 2800);
     } catch (err: any) {
       const errorData = err.response?.data?.error;
@@ -201,7 +210,7 @@ export const RegisterPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/login')}
+                onClick={() => navigate('/login', { state: { prefillEmail: email.trim() } })}
                 className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>{isBn ? 'সাইন ইন-এ যান' : 'Go to sign in'}</span>
@@ -285,6 +294,26 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {isBn ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm password'}
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="register-confirm-password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="input-field !pl-10 !pr-10 w-full min-w-0"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
@@ -330,6 +359,26 @@ export const RegisterPage: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {isBn ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm password'}
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="register-confirm-password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="input-field !pl-10 !pr-10 w-full min-w-0"
+                    />
+                  </div>
+                </div>
+
+                <div>
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                     {isBn ? 'পাসওয়ার্ড ' : 'Password '}
                     <span className="font-normal text-slate-500 dark:text-slate-400">
@@ -359,6 +408,26 @@ export const RegisterPage: React.FC = () => {
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {isBn ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm password'}
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="register-confirm-password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="input-field !pl-10 !pr-10 w-full min-w-0"
+                    />
                   </div>
                 </div>
 

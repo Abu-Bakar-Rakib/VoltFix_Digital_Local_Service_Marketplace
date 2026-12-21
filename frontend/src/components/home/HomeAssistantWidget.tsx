@@ -165,7 +165,7 @@ export const HomeAssistantWidget: React.FC = () => {
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
       {isOpen && (
-        <div className="mb-3 w-[340px] sm:w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[540px]">
+        <div className="mb-3 w-[340px] sm:w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(500px,calc(100vh-7rem))]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white">
             <div className="flex items-center gap-2.5">

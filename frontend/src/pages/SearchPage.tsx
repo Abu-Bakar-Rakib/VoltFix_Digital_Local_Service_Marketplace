@@ -71,6 +71,19 @@ export const SearchPage: React.FC = () => {
     setBookingElectrician(elec);
   };
 
+  // Sync URL categoryId (supports both UUID and slug, e.g. from footer links)
+  useEffect(() => {
+    const urlCat = searchParams.get('categoryId');
+    if (urlCat) {
+      setCategoryId(urlCat);
+      setQuery('');
+      setEmergencyOnly(false);
+      setRadius(25);
+    } else if (searchParams.get('emergencyOnly') === 'true') {
+      setEmergencyOnly(true);
+    }
+  }, [searchParams]);
+
   // Fetch search results
   useEffect(() => {
     setLoading(true);
@@ -79,6 +92,7 @@ export const SearchPage: React.FC = () => {
       lng,
       radius,
       sort,
+      limit: 50,
     };
     if (query) params.query = query;
     if (categoryId) params.categoryId = categoryId;
@@ -198,10 +212,18 @@ export const SearchPage: React.FC = () => {
 
               {/* Rating & Experience */}
               <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
-                <span className="flex items-center text-amber-500 font-bold">
-                  ★ {elec.ratingAverage ? elec.ratingAverage.toFixed(1) : '5.0'}
-                </span>
-                <span className="text-slate-400 dark:text-slate-500">({elec.reviewCount || 0})</span>
+                {elec.reviewCount && elec.reviewCount > 0 ? (
+                  <>
+                    <span className="flex items-center text-amber-500 font-bold">
+                      ★ {Number(elec.ratingAverage || 0).toFixed(1)}
+                    </span>
+                    <span className="text-slate-400 dark:text-slate-500">({elec.reviewCount})</span>
+                  </>
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
+                    {language === 'bn' ? 'নতুন' : 'New'}
+                  </span>
+                )}
                 <span className="text-slate-300 dark:text-slate-600">•</span>
                 <span>{elec.experienceYears}{t('yearsExp')}</span>
               </div>
@@ -527,7 +549,11 @@ export const SearchPage: React.FC = () => {
                         <div className="min-w-0">
                           <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">{elec.user?.name}</h4>
                           <div className="flex items-center gap-1 text-[11px] text-amber-500">
-                            <span>★ {elec.ratingAverage.toFixed(1)}</span>
+                            <span>
+                              {elec.reviewCount && elec.reviewCount > 0
+                                ? `★ ${Number(elec.ratingAverage || 0).toFixed(1)}`
+                                : (language === 'bn' ? 'নতুন' : 'New')}
+                            </span>
                             <span className="text-slate-400 dark:text-slate-400">• ৳{elec.hourlyRate}{t('hourlyRate')}</span>
                           </div>
                         </div>

@@ -1,4 +1,5 @@
 import math
+import re
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
@@ -220,6 +221,11 @@ def search_view(request):
         dist = calculate_distance_km(lat, lng, profile.latitude, profile.longitude)
         if dist <= radius_km:
             if query:
+                def _matches(text: str) -> bool:
+                    if len(query) <= 3:
+                        return bool(re.search(rf'\b{re.escape(query)}\b', text))
+                    return query in text
+
                 user_name = profile.user.name.lower()
                 bio = (profile.bio or '').lower()
                 city = (profile.city or '').lower()
@@ -227,10 +233,10 @@ def search_view(request):
                 service_titles = [s.title.lower() for s in profile.services.all()]
                 category_names = [s.category.name.lower() for s in profile.services.all()]
                 if not (
-                    query in user_name or query in bio or query in city or
-                    any(query in sk for sk in skills) or
-                    any(query in st for st in service_titles) or
-                    any(query in cn for cn in category_names)
+                    _matches(user_name) or _matches(bio) or _matches(city) or
+                    any(_matches(sk) for sk in skills) or
+                    any(_matches(st) for st in service_titles) or
+                    any(_matches(cn) for cn in category_names)
                 ):
                     continue
             profile.distanceKm = dist

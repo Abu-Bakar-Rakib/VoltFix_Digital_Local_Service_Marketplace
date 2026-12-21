@@ -26,7 +26,8 @@ export const LoginPage: React.FC = () => {
   const redirectTarget = searchParams.get('redirect') || (location.state as any)?.from || '/';
 
   const [loginRole, setLoginRole] = useState<'CUSTOMER' | 'ELECTRICIAN'>('CUSTOMER');
-  const [email, setEmail] = useState('');
+  const prefillEmail = (location.state as { prefillEmail?: string } | null)?.prefillEmail || '';
+  const [email, setEmail] = useState(prefillEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);

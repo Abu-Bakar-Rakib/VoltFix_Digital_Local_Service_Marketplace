@@ -183,15 +183,31 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             {'label': 'অ্যাকাউন্ট খুলুন' if is_bn else 'Sign Up', 'to': '/register'},
         ]
     elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট']):
+        from electricians.models import Service
+        from django.db.models import Min, Max
+
+        matched_cat = next(
+            (c for c in categories if any(w in c['name'].lower() for w in q.split() if len(w) > 3)),
+            None,
+        )
+        srv_qs = Service.objects.filter(isActive=True, basePrice__gt=0)
+        if matched_cat:
+            srv_qs = srv_qs.filter(category__slug=matched_cat['slug'])
+        agg = srv_qs.aggregate(min_p=Min('basePrice'), max_p=Max('basePrice'))
+        min_p = int(agg['min_p'] or 250)
+        max_p = int(agg['max_p'] or 1200)
+        cat_label = matched_cat['name'] if matched_cat else ('সকল সেবা' if is_bn else 'all services')
+        search_to = f"/search?categoryId={matched_cat['slug']}" if matched_cat else '/search'
+
         reply = (
-            "VoltFix-এ প্রতিটি কারিগরের প্রোফাইলে কলআউট ও ঘণ্টাভিত্তিক রেট স্পষ্টভাবে দেওয়া থাকে। "
-            "চাইলে কাস্টম জব পোস্ট করে একাধিক কারিগরের বিড (কম থেকে বেশি রেট) তুলনা করতে পারেন।"
+            f"{cat_label}-এর জন্য আমাদের কারিগরদের রেট সাধারণত ৳{min_p} থেকে ৳{max_p}-এর মধ্যে। "
+            f"বুকিংয়ের আগেই প্রোফাইলে স্পষ্ট রেট দেখতে পারবেন অথবা কাস্টম জব পোস্ট করে বিড তুলনা করতে পারবেন।"
             if is_bn else
-            "Each specialist on VoltFix lists transparent callout and hourly rates upfront. "
-            "You can also post a custom job and compare bids sorted from low to high."
+            f"For {cat_label}, specialist rates currently range from ৳{min_p} to ৳{max_p}. "
+            f"You can view upfront rates on each profile or post a custom job to compare bids."
         )
         actions = [
-            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Specialists', 'to': '/search'},
+            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Matching Pros', 'to': search_to},
         ]
     elif any(k in q for k in ['pay', 'bkash', 'nagad', 'card', 'ssl', 'cash', 'পেমেন্ট', 'বিকাশ', 'নগদ', 'ক্যাশ']):
         reply = (
