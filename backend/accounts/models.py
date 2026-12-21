@@ -141,3 +141,18 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.createdAt:%Y-%m-%d %H:%M} | {self.action} | {self.entityType}"
+
+
+class RevokedToken(models.Model):
+    jti = models.CharField(max_length=128, unique=True, db_index=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='revoked_tokens', null=True, blank=True)
+    expiresAt = models.DateTimeField()
+    createdAt = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'revoked_tokens'
+        verbose_name = 'Revoked Token'
+        verbose_name_plural = 'Revoked Tokens'
+
+    def __str__(self):
+        return f"Revoked {self.jti}"

@@ -6,6 +6,7 @@ import { Star, ShieldCheck, Navigation, Check, MapPin, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
+import { getPublicAreaCoords } from '../../utils/publicAreaCoords';
 
 // Fix Leaflet standard marker icon paths in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -372,7 +373,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
         {electricians.map((elec) => (
           <Marker
             key={elec.id}
-            position={[elec.latitude, elec.longitude]}
+            position={getPublicAreaCoords(elec, center)}
             icon={createElectricianIcon(elec.isOnline)}
           >
             <Popup className="voltfix-popup" autoPan={false}>

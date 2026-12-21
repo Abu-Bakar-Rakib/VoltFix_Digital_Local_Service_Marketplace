@@ -1,9 +1,9 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
-from django.conf.urls.static import static
 from django.http import JsonResponse, HttpResponseRedirect
 from django.utils import timezone
+from voltfix.uploads import serve_protected_upload
 
 # Customize Admin Site Branding
 admin.site.site_header = "⚡ VoltFix Administration"
@@ -62,7 +62,5 @@ urlpatterns = [
     path('api/payments/', include('invoices.payment_urls')),
     path('api/reviews/', include('reviews.urls')),
     path('api/chat/', include('chat.urls')),
+    path('uploads/<path:path>', serve_protected_upload),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import random
 import string
@@ -269,51 +271,56 @@ def process_payment(request):
         )
 
     now = timezone.now()
-    if not invoice.electrician and electrician:
-        invoice.electrician = electrician
-    invoice.status = InvoiceStatus.PAID
-    invoice.approvedAt = now
-    invoice.save()
+    expected_amount = round(float(invoice.totalAmount or 0.0), 2)
+    if expected_amount <= 0:
+        return api_error(
+            'Invoice total amount must be greater than ৳0.',
+            code='INVALID_AMOUNT',
+            status_code=400,
+        )
 
-    amount = float(data.get('amount', invoice.totalAmount))
-    _, platform_fee, net_payout, commission_rate = calculate_commission_split(amount)
+    if 'amount' in data and data.get('amount') is not None and str(data.get('amount')).strip() != '':
+        try:
+            client_amount = round(float(data.get('amount')), 2)
+        except (TypeError, ValueError):
+            return api_error('Invalid payment amount.', code='INVALID_AMOUNT', status_code=400)
+        if client_amount <= 0 or abs(client_amount - expected_amount) > 0.01:
+            return api_error(
+                'Submitted payment amount does not match the invoice total.',
+                code='AMOUNT_MISMATCH',
+                status_code=400,
+            )
+
     raw_method = str(data.get('method', 'COD')).upper().strip()
-    auto_disbursed = raw_method not in ('COD', 'CASH') and provider_user is not None
+    if raw_method not in ('CASH', 'COD'):
+        return api_error(
+            'Online payments must be verified through SSLCommerz gateway checkout.',
+            code='PAYMENT_METHOD_NOT_ALLOWED',
+            status_code=400,
+        )
 
-    # Friendly method names for receipts and notifications
-    method_labels = {
-        'BKASH': 'bKash (MFS)',
-        'NAGAD': 'Nagad (MFS)',
-        'ROCKET': 'Rocket (MFS)',
-        'MOBILE_BANKING': f"Mobile Banking ({data.get('provider', 'MFS')})",
-        'CARD': f"Card Payment ({data.get('cardBrand', 'Credit/Debit')})",
-        'COD': 'Cash',
-        'CASH': 'Cash',
-        'ONLINE_SANDBOX': 'Online Sandbox',
-        'WALLET': 'Digital Wallet'
-    }
-    method_display = method_labels.get(raw_method, raw_method)
+    if Payment.objects.filter(booking=booking, method__in=('CASH', 'COD'), status=PaymentStatus.PENDING).exists():
+        return api_error(
+            'A cash payment is already pending confirmation by your specialist.',
+            code='CASH_PAYMENT_PENDING',
+            status_code=400,
+        )
 
-    # Clean transaction ID
-    client_txn = data.get('transactionId') or data.get('trxId')
-    if client_txn and str(client_txn).strip():
-        txn_id = str(client_txn).strip().upper()
-    else:
-        rand_code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
-        prefix = raw_method[:4] if raw_method in ['BKASH', 'NAGAD', 'ROCKET', 'CARD', 'COD'] else 'PAY'
-        txn_id = f"TXN-{prefix}-{rand_code}"
+    amount = expected_amount
+    _, platform_fee, net_payout, commission_rate = calculate_commission_split(amount)
+    method_display = 'Cash'
+
+    # Server always generates the cash reference ID (never trust client transactionId)
+    rand_code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
+    txn_id = f"TXN-COD-{rand_code}"
 
     metadata = {
-        'provider': data.get('provider') or ('bKash' if raw_method == 'BKASH' else ('Nagad' if raw_method == 'NAGAD' else ('Rocket' if raw_method == 'ROCKET' else raw_method))),
-        'accountNumber': data.get('accountNumber') or data.get('phone'),
-        'cardBrand': data.get('cardBrand'),
-        'cardLast4': data.get('cardLast4'),
-        'cardHolder': data.get('cardHolder'),
+        'provider': 'Cash',
         'notes': data.get('notes'),
-        'settledAt': now.isoformat(),
+        'submittedAt': now.isoformat(),
         'methodDisplay': method_display,
-        'autoSettledToProvider': auto_disbursed,
-        'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
+        'autoSettledToProvider': False,
+        'payoutStatus': 'PENDING_CASH_CONFIRMATION',
         'grossAmount': amount,
         'commissionRate': commission_rate,
         'payoutAmount': net_payout,
@@ -321,9 +328,17 @@ def process_payment(request):
         'commissionAmount': platform_fee,
         'providerName': provider_user.name if provider_user else None,
         'providerPhone': provider_user.phone if provider_user else None,
-        'payoutDisbursedAt': now.isoformat() if auto_disbursed else None,
+        'payoutDisbursedAt': None,
     }
 
+    if not invoice.electrician and electrician:
+        invoice.electrician = electrician
+    if invoice.status == InvoiceStatus.ISSUED:
+        invoice.status = InvoiceStatus.APPROVED
+        invoice.approvedAt = invoice.approvedAt or now
+    invoice.save()
+
+    # Cash payment stays PENDING until the service provider explicitly acknowledges receipt
     payment = Payment.objects.create(
         booking=booking,
         invoice=invoice,
@@ -331,63 +346,38 @@ def process_payment(request):
         amount=amount,
         currency='BDT',
         method=raw_method,
-        status=PaymentStatus.COMPLETED,
+        status=PaymentStatus.PENDING,
         transactionId=txn_id,
         metadata=metadata,
-        acknowledgedAt=now if auto_disbursed else None,
-        acknowledgedBy=provider_user if auto_disbursed else None,
+        acknowledgedAt=None,
+        acknowledgedBy=None,
     )
-    record_commission_entry(booking, invoice, payment, raw_method)
 
-    # Advance booking status to COMPLETED if not already COMPLETED or CANCELLED
-    original_status = booking.status
-    if booking.status not in [BookingStatus.COMPLETED, BookingStatus.CANCELLED]:
-        booking.status = BookingStatus.COMPLETED
-        booking.save()
+    BookingStatusHistory.objects.create(
+        booking=booking,
+        fromStatus=booking.status,
+        toStatus=booking.status,
+        changedBy=request.user,
+        reason=f'Customer submitted cash payment of ৳{amount:.2f} (pending provider acknowledgement, Ref: {txn_id})',
+    )
 
-        BookingStatusHistory.objects.create(
-            booking=booking,
-            fromStatus=original_status,
-            toStatus=BookingStatus.COMPLETED,
-            changedBy=request.user,
-            reason=f'Service completed & paid ৳{amount:.2f} via {method_display}'
-        )
-    elif auto_disbursed and provider_user:
-        BookingStatusHistory.objects.create(
-            booking=booking,
-            fromStatus=booking.status,
-            toStatus=booking.status,
-            changedBy=request.user,
-            reason=f'৳{net_payout:.2f} automatically sent to {provider_user.name} via {method_display} (TrxID: {txn_id})'
-        )
-
-    # In-app notifications
     try:
         Notification.objects.create(
             user=booking.customer,
-            title='Payment Confirmed',
-            message=(
-                f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}) and automatically sent to {provider_user.name}. TrxID: {txn_id}.'
-                if auto_disbursed and provider_user
-                else f'Your payment of ৳{amount:.2f} for booking #{booking.bookingNumber} was successful ({method_display}). TrxID: {txn_id}.'
-            ),
+            title='Cash Payment Submitted (Pending Confirmation)',
+            message=f'Your cash payment of ৳{amount:.2f} for booking #{booking.bookingNumber} is awaiting confirmation from {provider_user.name if provider_user else "your specialist"}.',
             type='PAYMENT',
             entityId=str(booking.id),
-            entityType='BOOKING'
+            entityType='BOOKING',
         )
-
         if provider_user:
             Notification.objects.create(
                 user=provider_user,
-                title='Automatic Payout Sent' if auto_disbursed else 'Job Payment Received',
-                message=(
-                    f'৳{net_payout:.2f} (from ৳{amount:.2f} paid via {method_display}) has been automatically sent to your account ({provider_user.phone or "VoltFix Wallet"}) for job #{booking.bookingNumber}. TrxID: {txn_id}.'
-                    if auto_disbursed
-                    else f'Payment of ৳{amount:.2f} received for job #{booking.bookingNumber} via {method_display}. TrxID: {txn_id}.'
-                ),
+                title='Confirm Cash Payment Receipt',
+                message=f'{request.user.name} marked ৳{amount:.2f} Cash paid for job #{booking.bookingNumber}. Please acknowledge receipt to finalize the invoice.',
                 type='PAYMENT',
                 entityId=str(booking.id),
-                entityType='BOOKING'
+                entityType='BOOKING',
             )
     except Exception:
         pass
@@ -403,22 +393,22 @@ def process_payment(request):
                 'currency': 'BDT',
                 'method': raw_method,
                 'methodDisplay': method_display,
-                'status': 'PAID',
-                'paidAt': now.isoformat(),
+                'status': 'PENDING',
+                'paidAt': None,
                 'metadata': metadata,
                 'providerPayout': {
-                    'autoSettled': auto_disbursed,
-                    'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
+                    'autoSettled': False,
+                    'payoutStatus': 'PENDING_CASH_CONFIRMATION',
                     'payoutAmount': net_payout,
                     'platformFee': platform_fee,
                     'commissionAmount': platform_fee,
                     'providerName': provider_user.name if provider_user else None,
                     'providerPhone': provider_user.phone if provider_user else None,
                 },
-            }
+            },
         },
-        message=f'Payment of ৳{amount:.2f} processed successfully via {method_display}.',
-        status_code=201
+        message=f'Cash payment of ৳{amount:.2f} recorded. Awaiting specialist confirmation.',
+        status_code=201,
     )
 
 @api_view(['GET'])
@@ -512,6 +502,13 @@ def settle_provider_commission(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
         return api_error('Only service providers can settle provider cash commission', code='FORBIDDEN', status_code=403)
+
+    if not _sandbox_allowed() and getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error(
+            'Sandbox commission settlement is disabled in this environment.',
+            code='SANDBOX_DISABLED',
+            status_code=403,
+        )
 
     ledger_id = request.data.get('ledgerId')
     raw_amount = request.data.get('amount')
@@ -624,15 +621,37 @@ def acknowledge_payment(request, id):
     if not (is_assigned_electrician or is_admin):
         return api_error('Only the assigned service provider can acknowledge payment receipt', code='FORBIDDEN', status_code=403)
 
-    if payment.status != PaymentStatus.COMPLETED:
-        return api_error('Only completed payments can be acknowledged', code='INVALID_STATUS', status_code=400)
+    is_cash_pending = payment.status == PaymentStatus.PENDING and str(payment.method or '').upper() in ('CASH', 'COD')
+    if payment.status != PaymentStatus.COMPLETED and not is_cash_pending:
+        return api_error('Only completed or pending cash payments can be acknowledged', code='INVALID_STATUS', status_code=400)
 
-    if payment.acknowledgedAt:
+    if payment.status == PaymentStatus.COMPLETED and payment.acknowledgedAt:
         return api_success(data=PaymentSerializer(payment).data, message='Payment receipt already acknowledged.')
 
-    payment.acknowledgedAt = timezone.now()
-    payment.acknowledgedBy = request.user
-    payment.save()
+    now = timezone.now()
+    if is_cash_pending:
+        invoice = payment.invoice or getattr(booking, 'invoice', None)
+        meta = dict(payment.metadata or {})
+        meta['payoutStatus'] = 'CASH_ON_SITE'
+        meta['confirmedAt'] = now.isoformat()
+        payment.status = PaymentStatus.COMPLETED
+        payment.metadata = meta
+        payment.acknowledgedAt = now
+        payment.acknowledgedBy = request.user
+        payment.save()
+
+        if invoice:
+            if not invoice.electrician and booking.electrician:
+                invoice.electrician = booking.electrician
+            invoice.status = InvoiceStatus.PAID
+            invoice.approvedAt = invoice.approvedAt or now
+            invoice.save()
+
+        record_commission_entry(booking, invoice, payment, payment.method)
+    else:
+        payment.acknowledgedAt = now
+        payment.acknowledgedBy = request.user
+        payment.save()
 
     BookingStatusHistory.objects.create(
         booking=booking,
@@ -748,12 +767,28 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
     return payment
 
 
-def _validate_sslcommerz_remote(val_id, expected_amount):
-    """Validate an SSLCommerz transaction against the official Validation API when configured."""
+def _sandbox_allowed():
+    return bool(getattr(settings, 'DEBUG', False) or getattr(settings, 'ALLOW_SANDBOX_PAYMENTS', False))
+
+
+def _sandbox_signature(tran_id, amount):
+    msg = f'{tran_id}:{float(amount):.2f}'.encode('utf-8')
+    return hmac.new(settings.SECRET_KEY.encode('utf-8'), msg, hashlib.sha256).hexdigest()
+
+
+def _verify_sandbox_signature(tran_id, amount, sig):
+    if not sig or not tran_id:
+        return False
+    expected = _sandbox_signature(tran_id, amount)
+    return hmac.compare_digest(str(sig).strip(), expected)
+
+
+def _validate_sslcommerz_remote(val_id, expected_amount, tran_id=''):
+    """Validate an SSLCommerz transaction against the official Validation API; returns False if credentials missing."""
     store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
     store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
     if not (store_id and store_passwd and val_id):
-        return True
+        return False
     base = (
         'https://securepay.sslcommerz.com'
         if getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
@@ -770,6 +805,9 @@ def _validate_sslcommerz_remote(val_id, expected_amount):
             payload = json.loads(resp.read().decode('utf-8'))
         status = str(payload.get('status', '')).upper()
         paid_amount = float(payload.get('amount') or 0)
+        resp_tran = str(payload.get('tran_id') or '').strip()
+        if tran_id and resp_tran and resp_tran != tran_id:
+            return False
         return status in ('VALID', 'VALIDATED') and abs(paid_amount - float(expected_amount)) <= 1.0
     except Exception:
         return False
@@ -870,7 +908,14 @@ def sslcommerz_init(request):
         except Exception as exc:
             return api_error(f'Unable to reach SSLCommerz gateway: {exc}', code='GATEWAY_UNREACHABLE', status_code=502)
 
-    # Built-in SSLCommerz Hosted Sandbox Simulator fallback when merchant credentials are not configured
+    if not _sandbox_allowed():
+        return api_error(
+            'Payment gateway credentials are not configured and sandbox mode is disabled.',
+            code='SANDBOX_DISABLED',
+            status_code=404,
+        )
+
+    # Built-in SSLCommerz Hosted Sandbox Simulator fallback when DEBUG or ALLOW_SANDBOX_PAYMENTS is enabled
     return api_success(data={
         'gatewayUrl': f'/api/payments/sslcommerz/sandbox-checkout?tran_id={tran_id}',
         'tranId': tran_id,
@@ -882,12 +927,16 @@ def sslcommerz_init(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def sslcommerz_sandbox_checkout(request):
-    """Built-in interactive SSLCommerz Sandbox Checkout page for local development and demos."""
+    """Built-in interactive SSLCommerz Sandbox Checkout page — active ONLY when DEBUG or ALLOW_SANDBOX_PAYMENTS."""
+    if not _sandbox_allowed():
+        return HttpResponse('Not Found', status=404)
+
     tran_id = request.GET.get('tran_id', '').strip()
     payment = Payment.objects.select_related('booking', 'booking__electrician__user', 'customer').filter(transactionId=tran_id).first()
     if not payment:
         return HttpResponse('<h3>Invalid or expired SSLCommerz transaction.</h3>', status=404)
 
+    sandbox_sig = _sandbox_signature(tran_id, payment.amount)
     booking = payment.booking
     provider_name = booking.electrician.user.name if booking.electrician and booking.electrician.user else 'VoltFix Specialist'
     html = f"""<!doctype html>
@@ -934,6 +983,7 @@ def sslcommerz_sandbox_checkout(request):
       <form method="post" action="/api/payments/sslcommerz/success">
         <input type="hidden" name="tran_id" value="{escape(tran_id)}" />
         <input type="hidden" name="val_id" value="SANDBOX-{escape(tran_id)}" />
+        <input type="hidden" name="sandbox_sig" value="{escape(sandbox_sig)}" />
         <label for="card_type">Select Payment Channel</label>
         <select id="card_type" name="card_type">
           <option value="bKash">bKash (MFS)</option>
@@ -976,15 +1026,27 @@ def sslcommerz_success(request):
     val_id = _sslcommerz_param(request, 'val_id')
     card_type = _sslcommerz_param(request, 'card_type')
     bank_tran_id = _sslcommerz_param(request, 'bank_tran_id')
+    sandbox_sig = _sslcommerz_param(request, 'sandbox_sig')
 
     payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(transactionId=tran_id).first()
     frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
     if not payment:
         return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=failed')
 
-    if not _validate_sslcommerz_remote(val_id, payment.amount):
-        payment.status = PaymentStatus.FAILED
-        payment.save(update_fields=['status', 'updatedAt'])
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+
+    if store_id and store_passwd:
+        is_valid = _validate_sslcommerz_remote(val_id, payment.amount, tran_id=tran_id)
+    elif _sandbox_allowed():
+        is_valid = _verify_sandbox_signature(tran_id, payment.amount, sandbox_sig)
+    else:
+        is_valid = False
+
+    if not is_valid:
+        if payment.status == PaymentStatus.PENDING:
+            payment.status = PaymentStatus.FAILED
+            payment.save(update_fields=['status', 'updatedAt'])
         return HttpResponseRedirect(f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=failed')
 
     _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
@@ -1040,7 +1102,7 @@ def sslcommerz_ipn(request):
     if not payment:
         return api_error('Transaction not found', code='NOT_FOUND', status_code=404)
 
-    if status in ('VALID', 'VALIDATED') and _validate_sslcommerz_remote(val_id, payment.amount):
+    if status in ('VALID', 'VALIDATED') and _validate_sslcommerz_remote(val_id, payment.amount, tran_id=tran_id):
         _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
         return api_success(message='IPN verified and payment settled.')
 

@@ -427,11 +427,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                {paymentCategory === 'COD' ? (language === 'bn' ? 'ক্যাশ পেমেন্ট নিশ্চিত হয়েছে' : 'Order Confirmed (Cash)') : t('paymentCompleteTitle')}
+                {receiptData.status === 'PENDING' || paymentCategory === 'COD'
+                  ? (language === 'bn' ? 'ক্যাশ পেমেন্ট জমা হয়েছে' : 'Cash Payment Submitted')
+                  : t('paymentCompleteTitle')}
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
-                {paymentCategory === 'COD'
-                  ? (language === 'bn' ? 'আপনার সার্ভিস ক্যাশ পেমেন্টে নিশ্চিত করা হয়েছে। কাজ শেষ হলে টেকনিশিয়ানকে নগদ অর্থ প্রদান করুন।' : 'Your service is confirmed under Cash payment. Please hand cash to the specialist upon completion.')
+                {receiptData.status === 'PENDING' || paymentCategory === 'COD'
+                  ? (language === 'bn'
+                    ? 'স্পেশালিস্টকে নগদ অর্থ প্রদান করুন। স্পেশালিস্ট প্রাপ্তি নিশ্চিত করলে পেমেন্ট সম্পন্ন হবে।'
+                    : 'Please pay cash directly to the specialist. Payment completes once the specialist acknowledges receipt.')
                   : t('paymentCompleteDesc')}
               </p>
             </div>
@@ -697,11 +701,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       setSslTab('MOBILE');
                       setSslMethod('bKash');
                     }}
-                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${
-                      sslTab === 'MOBILE'
+                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${sslTab === 'MOBILE'
                         ? 'text-sky-600 dark:text-sky-400 border-b-2 border-sky-500 bg-white dark:bg-slate-900'
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                    }`}
+                      }`}
                   >
                     {language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}
                   </button>
@@ -711,11 +714,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       setSslTab('CARD');
                       setSslMethod('VISA');
                     }}
-                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${
-                      sslTab === 'CARD'
+                    className={`py-2.5 text-xs font-bold transition-colors cursor-pointer ${sslTab === 'CARD'
                         ? 'text-sky-600 dark:text-sky-400 border-b-2 border-sky-500 bg-white dark:bg-slate-900'
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                    }`}
+                      }`}
                   >
                     {language === 'bn' ? 'কার্ড পেমেন্ট' : 'Cards'}
                   </button>
@@ -735,11 +737,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           key={m.name}
                           type="button"
                           onClick={() => setSslMethod(m.name)}
-                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                            sslMethod === m.name
+                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${sslMethod === m.name
                               ? `${m.badge} ring-2 ring-sky-500/40 font-bold`
                               : 'border-slate-200 dark:border-slate-700 hover:border-sky-400/50 bg-slate-50/70 dark:bg-slate-800/50'
-                          }`}
+                            }`}
                         >
                           <span className={`block text-xs font-bold ${m.color}`}>{m.name}</span>
                         </button>
@@ -757,11 +758,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           key={c.name}
                           type="button"
                           onClick={() => setSslMethod(c.name)}
-                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                            sslMethod === c.name
+                          className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${sslMethod === c.name
                               ? `${c.badge} ring-2 ring-sky-500/40 font-bold`
                               : 'border-slate-200 dark:border-slate-700 hover:border-sky-400/50 bg-slate-50/70 dark:bg-slate-800/50'
-                          }`}
+                            }`}
                         >
                           <span className={`block text-xs font-bold ${c.color}`}>{c.name}</span>
                         </button>

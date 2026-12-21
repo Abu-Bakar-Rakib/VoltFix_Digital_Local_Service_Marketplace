@@ -55,8 +55,8 @@ export interface ElectricianProfile {
   experienceYears: number;
   skills: string[];
   serviceRadiusKm: number;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
   addressText?: string;
   city?: string;
   isOnline: boolean;

@@ -526,3 +526,70 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(float(inv_data['platformFee']), 120.0)
         self.assertEqual(float(inv_data['totalAmount']), 1200.0)
         self.assertEqual(float(inv_data['netPayout']), 1080.0)
+
+    def test_booking_detail_auth_ownership_and_unconfirmed_contact_masking(self):
+        open_booking = Booking.objects.create(
+            customer=self.customer,
+            type=BookingType.OPEN_REQUEST,
+            problemDescription='Open request masking test',
+            scheduledAt=timezone.now() + timedelta(days=1),
+            addressStreet='House 99, Road 12, Banani',
+            addressCity='Banani, Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='+8801711999888',
+            status=BookingStatus.PENDING,
+        )
+
+        # Logged-out request rejected with 401
+        self.client.force_authenticate(user=None)
+        anon_res = self.client.get(f'/api/bookings/{open_booking.id}/')
+        self.assertEqual(anon_res.status_code, 401)
+
+        # Other unrelated customer gets 403
+        stranger = User.objects.create_user(email='stranger_bk@test.com', password='Password@123!', name='Stranger', role='CUSTOMER')
+        self.client.force_authenticate(user=stranger)
+        stranger_res = self.client.get(f'/api/bookings/{open_booking.id}/')
+        self.assertEqual(stranger_res.status_code, 403)
+
+        # Unrelated approved provider viewing unconfirmed PENDING open-request cannot see exact street/phone/lat/lng
+        other_provider_user = User.objects.create_user(email='otherpro_bk@test.com', password='Password@123!', name='Other Pro', role='ELECTRICIAN')
+        ElectricianProfile.objects.create(user=other_provider_user, hourlyRate=300.0, verificationStatus=VerificationStatus.APPROVED, city='Dhaka')
+        self.client.force_authenticate(user=other_provider_user)
+        pro_res = self.client.get(f'/api/bookings/{open_booking.id}/')
+        self.assertEqual(pro_res.status_code, 403)
+
+        # Customer owner sees own booking, but unconfirmed PENDING booking masks street/phone until confirmed
+        self.client.force_authenticate(user=self.customer)
+        cust_res = self.client.get(f'/api/bookings/{open_booking.id}/')
+        self.assertEqual(cust_res.status_code, 200)
+        self.assertEqual(cust_res.json()['data']['customerPhone'], '[Protected]')
+        self.assertNotIn('House 99', cust_res.json()['data'].get('addressStreet', ''))
+
+        # Direct booking in PENDING status masks exact contact/street from provider until confirmed, OR unconfirmed open_requests_list hides street
+        open_list = self.client.get('/api/bookings/open-requests')
+        self.client.force_authenticate(user=self.provider_user)
+        open_list_pro = self.client.get('/api/bookings/open-requests')
+        self.assertEqual(open_list_pro.status_code, 200)
+        open_item = open_list_pro.json()['data'][0]
+        self.assertNotIn('House 99', open_item.get('addressStreet', ''))
+        self.assertEqual(open_item.get('customerPhone'), '[Protected]')
+
+        # Direct booking confirmed (ACCEPTED): assigned provider sees exact street and customer phone
+        direct_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Confirmed direct job',
+            scheduledAt=timezone.now() + timedelta(days=1),
+            addressStreet='House 14, Road 7, Dhanmondi',
+            addressCity='Dhanmondi, Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone='+8801711999888',
+            status=BookingStatus.ACCEPTED,
+        )
+        confirmed_res = self.client.get(f'/api/bookings/{direct_booking.id}/')
+        self.assertEqual(confirmed_res.status_code, 200)
+        self.assertEqual(confirmed_res.json()['data']['addressStreet'], 'House 14, Road 7, Dhanmondi')
+        self.assertEqual(confirmed_res.json()['data']['customerPhone'], '+8801711999888')

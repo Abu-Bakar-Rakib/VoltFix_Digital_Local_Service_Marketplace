@@ -1,9 +1,9 @@
 from rest_framework import serializers
-from accounts.serializers import UserSerializer
+from accounts.serializers import PublicUserSerializer
 from .models import Review, Dispute, Report
 
 class ReviewSerializer(serializers.ModelSerializer):
-    customer = UserSerializer(read_only=True)
+    customer = PublicUserSerializer(read_only=True)
 
     class Meta:
         model = Review

@@ -3,6 +3,7 @@ import { loadGoogleMapsScript, onGoogleMapsAuthFailure } from '../../services/go
 import { ElectricianProfile } from '../../types';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { AlertTriangle, ExternalLink, RefreshCw, Key } from 'lucide-react';
+import { getPublicAreaCoords } from '../../utils/publicAreaCoords';
 
 interface GoogleElectricianMapProps {
   apiKey: string;
@@ -234,10 +235,10 @@ export const GoogleElectricianMap: React.FC<GoogleElectricianMapProps> = ({
     markersRef.current = [];
 
     electricians.forEach((elec) => {
-      if (!elec.latitude || !elec.longitude) return;
+      const [lat, lng] = getPublicAreaCoords(elec, center);
 
       const marker = new google.maps.Marker({
-        position: { lat: elec.latitude, lng: elec.longitude },
+        position: { lat, lng },
         map,
         title: elec.user?.name || 'Verified Specialist',
         icon: {

@@ -1,6 +1,11 @@
 from rest_framework import serializers
-from accounts.serializers import UserSerializer
-from electricians.serializers import ElectricianProfileSerializer, ServiceSerializer, CategorySerializer
+from accounts.serializers import PublicUserSerializer, UserSerializer
+from electricians.serializers import (
+    BookingElectricianProfileSerializer,
+    PublicElectricianProfileSerializer,
+    ServiceSerializer,
+    CategorySerializer,
+)
 from .models import Booking, BookingPhoto, BookingStatusHistory, Quote
 
 class BookingPhotoSerializer(serializers.ModelSerializer):
@@ -16,7 +21,7 @@ class BookingStatusHistorySerializer(serializers.ModelSerializer):
         fields = ['id', 'booking_id', 'fromStatus', 'toStatus', 'changedBy_id', 'changedByName', 'reason', 'metadata', 'createdAt']
 
 class QuoteSerializer(serializers.ModelSerializer):
-    electrician = ElectricianProfileSerializer(read_only=True)
+    electrician = PublicElectricianProfileSerializer(read_only=True)
     electricianId = serializers.UUIDField(source='electrician_id', read_only=True)
     bookingId = serializers.UUIDField(source='booking_id', read_only=True)
 
@@ -31,7 +36,7 @@ class QuoteSerializer(serializers.ModelSerializer):
 
 class BookingSerializer(serializers.ModelSerializer):
     customer = UserSerializer(read_only=True)
-    electrician = ElectricianProfileSerializer(read_only=True)
+    electrician = BookingElectricianProfileSerializer(read_only=True)
     service = ServiceSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     photos = BookingPhotoSerializer(many=True, read_only=True)
@@ -51,7 +56,22 @@ class BookingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'bookingNumber', 'createdAt', 'updatedAt']
 
+    def _is_participant_or_admin(self, instance):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not getattr(user, 'is_authenticated', False):
+            return False
+        if getattr(user, 'role', '') == 'ADMIN':
+            return True
+        if user.id == instance.customer_id:
+            return True
+        if instance.electrician and user.id == instance.electrician.user_id:
+            return True
+        return False
+
     def get_lastMessage(self, instance):
+        if not self._is_participant_or_admin(instance):
+            return None
         if hasattr(instance, 'messages'):
             msg = instance.messages.select_related('sender').order_by('-createdAt').first()
             if msg:
@@ -76,28 +96,36 @@ class BookingSerializer(serializers.ModelSerializer):
         elif ret.get('estimatedPrice') is None:
             if instance.service and instance.service.basePrice:
                 ret['estimatedPrice'] = float(instance.service.basePrice)
-        request = self.context.get('request')
-        user = getattr(request, 'user', None)
 
-        # Conditional Privacy Masking
-        # If booking is PENDING and user is not admin, customer or assigned electrician:
-        is_owner = user and (user.id == instance.customer_id or (instance.electrician and user.id == instance.electrician.user_id))
-        is_admin = user and user.role == 'ADMIN'
+        is_participant = self._is_participant_or_admin(instance)
+        is_confirmed = instance.status in ('ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED')
 
-        if instance.status == 'PENDING' and not (is_owner or is_admin):
+        # Strip exact contact/address/coords until booking is confirmed AND viewer is participant/admin
+        if not (is_confirmed and is_participant):
             ret['addressStreet'] = '[Protected: Confirmed Bookings Only]'
+            ret['addressZip'] = ''
+            ret['addressLat'] = None
+            ret['addressLng'] = None
             ret['customerPhone'] = '[Protected]'
-            if ret.get('customer'):
-                ret['customer']['phone'] = '[Protected]'
+            ret['electricianPhone'] = '[Protected]'
+            if instance.customer:
+                ret['customer'] = PublicUserSerializer(instance.customer).data
+            if instance.electrician:
+                ret['electrician'] = PublicElectricianProfileSerializer(instance.electrician).data
 
-        if hasattr(instance, 'invoice') and instance.invoice:
-            from invoices.serializers import InvoiceSerializer
-            ret['invoice'] = InvoiceSerializer(instance.invoice).data
+        if is_participant:
+            if hasattr(instance, 'invoice') and instance.invoice:
+                from invoices.serializers import InvoiceSerializer
+                ret['invoice'] = InvoiceSerializer(instance.invoice).data
+            else:
+                ret['invoice'] = None
+
+            from invoices.serializers import PaymentSerializer
+            ret['payments'] = PaymentSerializer(instance.payments.all(), many=True).data
         else:
             ret['invoice'] = None
-
-        from invoices.serializers import PaymentSerializer
-        ret['payments'] = PaymentSerializer(instance.payments.all(), many=True).data
+            ret['payments'] = []
+            ret['lastMessage'] = None
 
         if hasattr(instance, 'review') and instance.review:
             from reviews.serializers import ReviewSerializer

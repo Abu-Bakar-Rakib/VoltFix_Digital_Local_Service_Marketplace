@@ -138,6 +138,7 @@ export const BookingDetailPage: React.FC = () => {
     booking.electrician?.longitude
   );
   const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
+  const pendingCashPayment = booking.payments?.find((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method));
   const isBookingPaid = Boolean(latestCompletedPayment || booking.invoice?.status === 'PAID');
 
   const counterpartName = isCustomer
@@ -513,7 +514,7 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {!latestCompletedPayment && booking.invoice?.status !== 'PAID' && (
+                {!latestCompletedPayment && !pendingCashPayment && booking.invoice?.status !== 'PAID' && (
                   <button
                     onClick={() => setInvoiceModalOpen(true)}
                     className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
@@ -521,6 +522,39 @@ export const BookingDetailPage: React.FC = () => {
                     <FileText className="w-4 h-4" />
                     {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
                   </button>
+                )}
+
+                {pendingCashPayment && !latestCompletedPayment && (
+                  <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-2.5">
+                      <div className="flex items-start gap-2">
+                        <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="text-xs flex-1 space-y-1">
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {isBn ? 'নগদ পেমেন্ট নিশ্চিতকরণের অপেক্ষায়:' : 'Pending Cash Payment:'} ৳{Math.round(pendingCashPayment.amount).toLocaleString('en-US')}
+                          </p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            {isBn
+                              ? 'গ্রাহক নগদ পেমেন্ট জমা দিয়েছেন। নগদ অর্থ গ্রহণ করে নিশ্চিত করলে ইনভয়েস পরিশোধিত হিসেবে গণ্য হবে।'
+                              : 'Customer submitted cash payment. Confirm receipt of cash to complete payment and record commission.'}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={acknowledgingPayment}
+                        onClick={() => handleAcknowledgePayment(pendingCashPayment.id)}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {acknowledgingPayment
+                            ? (isBn ? 'নিশ্চিত করা হচ্ছে...' : 'Confirming...')
+                            : (isBn ? 'নগদ পেমেন্ট প্রাপ্তি নিশ্চিত করুন' : 'Acknowledge Cash Payment Received')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {latestCompletedPayment && (() => {
@@ -672,9 +706,12 @@ export const BookingDetailPage: React.FC = () => {
                 {(() => {
                   const isPaid = booking.invoice?.status === 'PAID';
                   const hasInvoice = Boolean(booking.invoice);
-                  const canPay = isPaid || (booking.status === 'COMPLETED' && hasInvoice);
-                  const lockedTooltip =
-                    booking.status !== 'COMPLETED'
+                  const canPay = isPaid || (booking.status === 'COMPLETED' && hasInvoice && !pendingCashPayment);
+                  const lockedTooltip = pendingCashPayment
+                    ? isBn
+                      ? 'স্পেশালিস্ট নগদ অর্থ প্রাপ্তি নিশ্চিত করার অপেক্ষায়'
+                      : 'Cash payment submitted — awaiting specialist acknowledgement'
+                    : booking.status !== 'COMPLETED'
                       ? isBn
                         ? 'কাজ সম্পন্ন হলে এবং প্রোভাইডার ইনভয়েস দিলে পেমেন্ট করা যাবে'
                         : 'Payment unlocks after specialist completes the job and issues an invoice'
@@ -698,11 +735,13 @@ export const BookingDetailPage: React.FC = () => {
                         <span>
                           {isPaid
                             ? t('viewPaidReceipt')
-                            : booking.invoice
-                              ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
-                              : isBn
-                                ? 'প্রোভাইডারের ইনভয়েসের অপেক্ষায়'
-                                : 'Waiting for Provider Invoice'}
+                            : pendingCashPayment
+                              ? (isBn ? 'ক্যাশ নিশ্চিতকরণের অপেক্ষায়' : 'Cash Pending Confirmation')
+                              : booking.invoice
+                                ? `Pay Invoice (৳${booking.invoice.totalAmount.toFixed(2)})`
+                                : isBn
+                                  ? 'প্রোভাইডারের ইনভয়েসের অপেক্ষায়'
+                                  : 'Waiting for Provider Invoice'}
                         </span>
                       </button>
                       {!canPay && (
@@ -719,6 +758,19 @@ export const BookingDetailPage: React.FC = () => {
                     </div>
                   );
                 })()}
+
+                {pendingCashPayment && !latestCompletedPayment && (
+                  <div className="p-3 rounded-xl border text-xs flex items-start gap-2 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">
+                        {isBn
+                          ? `ক্যাশ পেমেন্ট (৳${Math.round(pendingCashPayment.amount).toLocaleString('en-US')}) জমা হয়েছে — স্পেশালিস্টের নিশ্চিতকরণের অপেক্ষায়`
+                          : `Cash payment (৳${Math.round(pendingCashPayment.amount).toLocaleString('en-US')}) submitted — awaiting specialist acknowledgement`}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {latestCompletedPayment && (
                   <div

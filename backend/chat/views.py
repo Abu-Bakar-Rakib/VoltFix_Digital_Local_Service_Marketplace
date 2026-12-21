@@ -1,8 +1,10 @@
 from django.utils import timezone
 from django.db.models import Q, Count
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from accounts.throttles import AiAnonMinuteThrottle, AiAnonDailyThrottle, AiUserThrottle
 from voltfix.response import api_success, api_error
+from voltfix.uploads import UploadValidationError, validate_and_save_upload
 from .models import Message
 from .serializers import MessageSerializer
 from bookings.models import Booking, BookingStatus
@@ -76,10 +78,12 @@ def messages_view(request, bookingId):
     attachment_type = None
     if 'attachment' in request.FILES:
         file = request.FILES['attachment']
-        from django.core.files.storage import default_storage
-        file_path = default_storage.save(f"chat/{file.name}", file)
-        attachment_url = f"/uploads/{file_path}"
-        attachment_type = file.content_type
+        try:
+            _, attachment_type, attachment_url = validate_and_save_upload(
+                file, subdir='chat', allow_pdf=False
+            )
+        except UploadValidationError as exc:
+            return api_error(str(exc), code=exc.code, status_code=400)
 
     msg = Message.objects.create(
         booking=booking,
@@ -94,6 +98,21 @@ def messages_view(request, bookingId):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def mark_as_read(request, bookingId):
+    booking = Booking.objects.filter(id=bookingId).first()
+    if not booking:
+        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    profile = getattr(request.user, 'electricianProfile', None)
+    is_customer = booking.customer_id == request.user.id
+    is_electrician = bool(profile and booking.electrician_id == profile.id)
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_electrician or is_admin):
+        return api_error(
+            'You do not have permission to mark messages as read for this booking.',
+            code='FORBIDDEN',
+            status_code=403,
+        )
+
     Message.objects.filter(booking_id=bookingId).exclude(sender=request.user).update(isRead=True, readAt=timezone.now())
     return api_success(message='Messages marked as read.')
 
@@ -276,6 +295,7 @@ def _is_prompt_injection(message: str) -> bool:
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([AiAnonMinuteThrottle, AiAnonDailyThrottle, AiUserThrottle])
 def ai_assistant_view(request):
     message = (request.data.get('message') or '').strip()
     if not message:

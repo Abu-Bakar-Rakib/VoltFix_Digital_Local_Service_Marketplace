@@ -1,3 +1,4 @@
+import os
 from django.core.management.base import BaseCommand
 from datetime import datetime, timedelta
 from django.utils import timezone
@@ -13,24 +14,31 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.stdout.write(self.style.NOTICE('🌱 Starting VoltFix Database Seeding in Django...'))
 
-        # 1. Create Admin
-        admin, created = User.objects.get_or_create(
-            email='admin@voltfix.com',
-            defaults={
-                'name': 'System Administrator',
-                'phone': '+8801700000001',
-                'role': User.Role.ADMIN,
-                'isVerified': True,
-                'is_staff': True,
-                'is_superuser': True,
-                'avatarUrl': '',
-            }
-        )
-        admin.set_password('Admin@12345')
-        admin.is_staff = True
-        admin.is_superuser = True
-        admin.save()
-        self.stdout.write(self.style.SUCCESS(f'✅ Admin verified: {admin.email}'))
+        # 1. Create Admin only if missing and SEED_ADMIN_PASSWORD is supplied; never overwrite existing admin password
+        seed_admin_email = os.environ.get('SEED_ADMIN_EMAIL', 'admin@voltfix.com').strip().lower() or 'admin@voltfix.com'
+        seed_admin_password = os.environ.get('SEED_ADMIN_PASSWORD', '').strip()
+        existing_admin = User.objects.filter(email=seed_admin_email).first()
+        if existing_admin:
+            self.stdout.write(
+                self.style.WARNING(
+                    f'ℹ️ Admin already exists ({seed_admin_email}); skipping creation and keeping existing password.'
+                )
+            )
+        elif not seed_admin_password:
+            self.stdout.write(
+                self.style.WARNING(
+                    '⚠️ SEED_ADMIN_PASSWORD is not set; skipping admin user creation. Set SEED_ADMIN_PASSWORD or use managesuperuser/createsuperuser.'
+                )
+            )
+        else:
+            User.objects.create_superuser(
+                email=seed_admin_email,
+                password=seed_admin_password,
+                name='System Administrator',
+                phone='+8801700000001',
+                avatarUrl='',
+            )
+            self.stdout.write(self.style.SUCCESS(f'✅ Admin created: {seed_admin_email}'))
 
         # 2. Create Categories
         category_data = [
@@ -296,7 +304,7 @@ class Command(BaseCommand):
 
         electrician_profiles = []
         for s in electrician_seeds:
-            user, _ = User.objects.get_or_create(
+            user, created = User.objects.get_or_create(
                 email=s['email'],
                 defaults={
                     'name': s['name'],
@@ -306,8 +314,9 @@ class Command(BaseCommand):
                     'isVerified': True
                 }
             )
-            user.set_password('Electrician@123')
-            user.save()
+            if created:
+                user.set_password(os.environ.get('SEED_DEMO_PASSWORD', 'Electrician@123'))
+                user.save()
 
             profile, _ = ElectricianProfile.objects.update_or_create(
                 user=user,
@@ -387,7 +396,7 @@ class Command(BaseCommand):
 
         customers = []
         for c in customer_seeds:
-            cust, _ = User.objects.get_or_create(
+            cust, created = User.objects.get_or_create(
                 email=c['email'],
                 defaults={
                     'name': c['name'],
@@ -397,8 +406,9 @@ class Command(BaseCommand):
                     'avatarUrl': ''
                 }
             )
-            cust.set_password('Customer@123')
-            cust.save()
+            if created:
+                cust.set_password(os.environ.get('SEED_DEMO_PASSWORD', 'Customer@123'))
+                cust.save()
 
             Address.objects.get_or_create(
                 user=cust,

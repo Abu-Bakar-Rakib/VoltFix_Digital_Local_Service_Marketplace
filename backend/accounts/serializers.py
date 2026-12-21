@@ -1,6 +1,12 @@
 from rest_framework import serializers
 from .models import User, Address, Notification, AuditLog
 
+class PublicUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'name', 'avatarUrl', 'role', 'isVerified']
+
+
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User

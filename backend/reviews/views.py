@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
+from voltfix.uploads import UploadValidationError, validate_and_save_upload
 from .models import Review, Dispute, Report, DisputeStatus, ReportStatus
 from .serializers import ReviewSerializer, DisputeSerializer
 from bookings.models import Booking
@@ -214,14 +215,19 @@ def create_dispute(request):
     evidence_urls = []
     uploaded_files = request.FILES.getlist('evidence') or request.FILES.getlist('photos')
     if uploaded_files:
-        from django.core.files.storage import default_storage
         for file in uploaded_files[:5]:
-            saved_path = default_storage.save(f'disputes/{file.name}', file)
-            evidence_urls.append(f'/uploads/{saved_path}')
+            try:
+                _, _, public_url = validate_and_save_upload(file, subdir='disputes', allow_pdf=True)
+                evidence_urls.append(public_url)
+            except UploadValidationError as exc:
+                return api_error(str(exc), code=exc.code, status_code=400)
 
     extra_photos = request.data.get('evidencePhotos')
     if isinstance(extra_photos, list):
-        evidence_urls.extend([str(u) for u in extra_photos if u])
+        for u in extra_photos:
+            cleaned_u = str(u or '').strip()
+            if cleaned_u.startswith('/uploads/disputes/'):
+                evidence_urls.append(cleaned_u)
 
     if not evidence_urls:
         return api_error(

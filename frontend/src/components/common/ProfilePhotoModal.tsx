@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Link as LinkIcon, Trash2, X } from 'lucide-react';
+import { Camera, Trash2, X } from 'lucide-react';
 import { authService } from '../../services/auth.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -24,8 +24,6 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
   const { language } = useLanguage();
   const isBn = language === 'bn';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [showUrlInput, setShowUrlInput] = useState(false);
-  const [urlInput, setUrlInput] = useState('');
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,23 +49,6 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
     } finally {
       setUpdating(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleUrlSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!urlInput.trim()) return;
-    setUpdating(true);
-    setError(null);
-    try {
-      await authService.updateMyAvatar({ avatarUrl: urlInput.trim() });
-      await syncAfterChange();
-      setUrlInput('');
-      setShowUrlInput(false);
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Failed to update photo URL.');
-    } finally {
-      setUpdating(false);
     }
   };
 
@@ -131,23 +112,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
           />
         </div>
 
-        {showUrlInput && (
-          <form onSubmit={handleUrlSubmit} className="flex gap-2">
-            <input
-              type="url"
-              required
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="https://example.com/photo.jpg"
-              className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-900 dark:text-white"
-            />
-            <button type="submit" disabled={updating} className="btn-primary !py-1.5 !px-3 text-xs">
-              {isBn ? 'সেভ' : 'Save'}
-            </button>
-          </form>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
           <button
             type="button"
             disabled={updating}
@@ -156,15 +121,6 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
           >
             <Camera className="w-3.5 h-3.5" />
             <span>{isBn ? 'নতুন ছবি' : 'Add New'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={updating}
-            onClick={() => setShowUrlInput((prev) => !prev)}
-            className="btn-secondary !py-2 !px-2 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <LinkIcon className="w-3.5 h-3.5" />
-            <span>{isBn ? 'লিংক' : 'URL'}</span>
           </button>
           <button
             type="button"

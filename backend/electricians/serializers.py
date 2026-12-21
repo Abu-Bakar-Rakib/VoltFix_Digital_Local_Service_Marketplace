@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from accounts.serializers import UserSerializer
+from accounts.serializers import PublicUserSerializer, UserSerializer
 from .models import Category, ElectricianProfile, VerificationDocument, Service, AvailabilitySlot, TimeOff, Favorite
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -43,6 +43,67 @@ class TimeOffSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['id', 'electricianProfile', 'createdAt', 'updatedAt']
 
+def _sanitize_area_only(address_text, city):
+    city_str = (city or 'Dhaka').strip()
+    raw_addr = (address_text or '').strip()
+    parts = [p.strip() for p in raw_addr.split(',') if p.strip()]
+    safe_parts = [
+        p for p in parts
+        if not any(k in p.lower() for k in ('house', 'road', 'rd ', 'block', 'flat', 'floor', 'lane'))
+    ]
+    if safe_parts:
+        return ', '.join(safe_parts[-2:])
+    return city_str
+
+
+class PublicElectricianProfileSerializer(serializers.ModelSerializer):
+    """Sanitized public view for /search and public profile: excludes NID docs, email, phone, exact lat/lng, rejectionReason."""
+    user = PublicUserSerializer(read_only=True)
+    services = ServiceSerializer(many=True, read_only=True)
+    availabilitySlots = AvailabilitySlotSerializer(many=True, read_only=True)
+    timeOffs = TimeOffSerializer(many=True, read_only=True)
+    distanceKm = serializers.FloatField(required=False, read_only=True)
+    userId = serializers.UUIDField(source='user_id', read_only=True)
+
+    class Meta:
+        model = ElectricianProfile
+        fields = [
+            'id', 'userId', 'user', 'bio', 'experienceYears', 'skills',
+            'serviceRadiusKm', 'addressText', 'city',
+            'isOnline', 'verificationStatus', 'hourlyRate',
+            'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
+            'services', 'availabilitySlots', 'timeOffs', 'distanceKm',
+            'createdAt', 'updatedAt'
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['addressText'] = _sanitize_area_only(instance.addressText, instance.city)
+        return data
+
+
+class BookingElectricianProfileSerializer(serializers.ModelSerializer):
+    """Participant view for confirmed bookings: includes contact/area without exposing KYC verification documents."""
+    user = UserSerializer(read_only=True)
+    services = ServiceSerializer(many=True, read_only=True)
+    userId = serializers.UUIDField(source='user_id', read_only=True)
+
+    class Meta:
+        model = ElectricianProfile
+        fields = [
+            'id', 'userId', 'user', 'bio', 'experienceYears', 'skills',
+            'serviceRadiusKm', 'latitude', 'longitude', 'addressText', 'city',
+            'isOnline', 'verificationStatus', 'hourlyRate',
+            'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
+            'services', 'createdAt', 'updatedAt'
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['addressText'] = _sanitize_area_only(instance.addressText, instance.city)
+        return data
+
+
 class ElectricianProfileSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     services = ServiceSerializer(many=True, read_only=True)
@@ -67,16 +128,5 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        city = (instance.city or 'Dhaka').strip()
-        raw_addr = (instance.addressText or '').strip()
-        # Public profiles/cards must show area/city only, never House/Road/Block details
-        parts = [p.strip() for p in raw_addr.split(',') if p.strip()]
-        safe_parts = [
-            p for p in parts
-            if not any(k in p.lower() for k in ('house', 'road', 'rd ', 'block', 'flat', 'floor', 'lane'))
-        ]
-        if safe_parts:
-            data['addressText'] = ', '.join(safe_parts[-2:])
-        else:
-            data['addressText'] = city
+        data['addressText'] = _sanitize_area_only(instance.addressText, instance.city)
         return data

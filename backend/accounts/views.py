@@ -1,11 +1,42 @@
-from django.utils import timezone
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+import logging
+from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
+from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
-from .models import User, Notification, AuditLog
+from voltfix.uploads import UploadValidationError, validate_and_save_upload
+from .models import User, Notification, AuditLog, RevokedToken
 from .serializers import UserSerializer, NotificationSerializer, AuditLogSerializer
-from .authentication import generate_tokens
+from .authentication import generate_tokens, blacklist_refresh_token
+from .throttles import LoginRateThrottle
+
+logger = logging.getLogger(__name__)
+
+
+def _set_refresh_cookie(response, refresh_token, request=None):
+    is_secure = (not settings.DEBUG) or bool(request and request.is_secure())
+    response.set_cookie(
+        'refreshToken',
+        refresh_token,
+        httponly=True,
+        secure=is_secure,
+        samesite='Lax',
+        path='/',
+        max_age=7 * 24 * 3600,
+    )
+
+
+def _is_own_uploaded_avatar(user, avatar_url):
+    cleaned = str(avatar_url or '').strip()
+    if not cleaned:
+        return False
+    # Block arbitrary external URLs; allow only user's existing uploaded /uploads/avatars/ asset
+    return cleaned.startswith('/uploads/avatars/') and cleaned == (user.avatarUrl or '')
+
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -13,24 +44,37 @@ def register_view(request):
     data = request.data
     email = data.get('email', '').strip().lower()
     name = data.get('name', '').strip()
-    password = data.get('password', '')
-    role = data.get('role', User.Role.CUSTOMER).upper()
+    password = str(data.get('password') or '')
+    requested_role = str(data.get('role') or User.Role.CUSTOMER).strip().upper()
     phone = data.get('phone', '')
+
+    if requested_role not in (User.Role.CUSTOMER, User.Role.ELECTRICIAN):
+        return api_error(
+            'Public registration is only permitted for customer or service specialist accounts.',
+            code='FORBIDDEN_ROLE',
+            status_code=403,
+        )
 
     if not email or not password or not name:
         return api_error('Name, email, and password are required', code='VALIDATION_ERROR', status_code=400)
 
+    try:
+        validate_password(password)
+    except DjangoValidationError as exc:
+        return api_error(' '.join(exc.messages), code='WEAK_PASSWORD', status_code=400)
+
     if User.objects.filter(email=email).exists():
         return api_error('User with this email already exists', code='EMAIL_EXISTS', status_code=409)
 
-    target_role = role if role in User.Role.values else User.Role.CUSTOMER
     user = User.objects.create_user(
         email=email,
         password=password,
         name=name,
         phone=phone,
-        role=target_role,
-        isVerified=(target_role != User.Role.ELECTRICIAN)
+        role=requested_role,
+        isVerified=(requested_role != User.Role.ELECTRICIAN),
+        is_staff=False,
+        is_superuser=False,
     )
 
     # Auto-create ElectricianProfile when registering as an electrician
@@ -45,10 +89,13 @@ def register_view(request):
             return api_error('NID number is required for service providers.', code='VALIDATION_ERROR', status_code=400)
 
         if avatar_file:
-            from django.core.files.storage import default_storage
-            file_path = default_storage.save(f"avatars/{user.id}_{avatar_file.name}", avatar_file)
-            user.avatarUrl = f"/uploads/{file_path}"
-            user.save(update_fields=['avatarUrl'])
+            try:
+                _, _, public_url = validate_and_save_upload(avatar_file, subdir='avatars', allow_pdf=False)
+                user.avatarUrl = public_url
+                user.save(update_fields=['avatarUrl'])
+            except UploadValidationError as exc:
+                user.delete()
+                return api_error(str(exc), code=exc.code, status_code=400)
 
         raw_skills = data.get('skills', [])
         if isinstance(raw_skills, str):
@@ -132,16 +179,16 @@ def register_view(request):
         data={
             'user': UserSerializer(user).data,
             'accessToken': access_token,
-            'verificationToken': 'sample-dev-token'
         },
         message='Registration successful.',
         status_code=201
     )
-    res.set_cookie('refreshToken', refresh_token, httponly=True, samesite='Lax', max_age=7*24*3600)
+    _set_refresh_cookie(res, refresh_token, request)
     return res
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def login_view(request):
     data = request.data
     email = data.get('email', '').strip().lower()
@@ -155,7 +202,7 @@ def login_view(request):
         return api_error('Invalid email or password', code='INVALID_CREDENTIALS', status_code=401)
 
     if not user.isActive:
-        return api_error('Account is deactivated. Please contact support.', code='ACCOUNT_DEACTIVATED', status_code=403)
+        return api_error('Invalid email or password', code='INVALID_CREDENTIALS', status_code=401)
 
     if user.role == User.Role.ELECTRICIAN:
         profile = getattr(user, 'electricianProfile', None)
@@ -181,12 +228,14 @@ def login_view(request):
         },
         message='Login successful.'
     )
-    res.set_cookie('refreshToken', refresh_token, httponly=True, samesite='Lax', max_age=7*24*3600)
+    _set_refresh_cookie(res, refresh_token, request)
     return res
 
-@api_view(['POST', 'GET'])
+@api_view(['POST'])
 @permission_classes([AllowAny])
 def logout_view(request):
+    raw_refresh = request.COOKIES.get('refreshToken') or request.data.get('refreshToken')
+    blacklist_refresh_token(raw_refresh)
     res = api_success(data=None, message='Logged out successfully.')
     res.delete_cookie('refreshToken', path='/', samesite='Lax')
     res.delete_cookie('refreshToken', path='/')
@@ -197,21 +246,31 @@ def logout_view(request):
 @permission_classes([AllowAny])
 def forgot_password_view(request):
     from django.core.signing import TimestampSigner
-    from django.conf import settings
     email = str(request.data.get('email') or '').strip().lower()
     if not email:
         return api_error('Email is required.', code='VALIDATION_ERROR', status_code=400)
 
     user = User.objects.filter(email=email).first()
-    reset_token = None
     if user:
         signer = TimestampSigner()
         reset_token = signer.sign(str(user.id))
+        reset_url = f"{getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')}/reset-password?token={reset_token}"
+        try:
+            send_mail(
+                subject='VoltFix Password Reset Request',
+                message=f'Use this link to reset your VoltFix password (expires in 15 minutes): {reset_url}',
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@voltfix.local'),
+                recipient_list=[user.email],
+                fail_silently=True,
+            )
+        except Exception:
+            logger.exception('Failed to dispatch password reset email for user_id=%s', user.id)
+        if settings.DEBUG:
+            logger.info('Password reset generated for user_id=%s token=%s', user.id, reset_token)
 
-    payload = {'resetToken': reset_token} if settings.DEBUG and reset_token else None
     return api_success(
-        data=payload,
-        message='If an account exists with that email, a password reset link has been generated.'
+        data=None,
+        message='If an account exists with that email, a password reset link has been sent.'
     )
 
 @api_view(['POST'])
@@ -220,8 +279,8 @@ def reset_password_view(request):
     from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
     token = str(request.data.get('token') or '').strip()
     new_password = str(request.data.get('newPassword') or '')
-    if not token or len(new_password) < 6:
-        return api_error('Valid token and password (min 6 characters) are required.', code='VALIDATION_ERROR', status_code=400)
+    if not token or not new_password:
+        return api_error('Valid token and new password are required.', code='VALIDATION_ERROR', status_code=400)
 
     signer = TimestampSigner()
     try:
@@ -235,6 +294,11 @@ def reset_password_view(request):
     if not user:
         return api_error('User not found.', code='NOT_FOUND', status_code=404)
 
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return api_error(' '.join(exc.messages), code='WEAK_PASSWORD', status_code=400)
+
     user.set_password(new_password)
     user.save(update_fields=['password'])
     return api_success(message='Password has been reset successfully. You can now sign in.')
@@ -243,7 +307,6 @@ def reset_password_view(request):
 @permission_classes([AllowAny])
 def refresh_token_view(request):
     import jwt
-    from django.conf import settings
 
     token = request.COOKIES.get('refreshToken') or request.data.get('refreshToken')
     if not token:
@@ -251,17 +314,26 @@ def refresh_token_view(request):
 
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=['HS256'])
-        user_id = payload.get('userId')
-        user = User.objects.filter(id=user_id, isActive=True).first()
-        if not user:
-            return api_error('User not found or inactive', code='USER_NOT_FOUND', status_code=401)
-
-        access_token, refresh_token = generate_tokens(user)
-        res = api_success(data={'accessToken': access_token}, message='Token refreshed successfully.')
-        res.set_cookie('refreshToken', refresh_token, httponly=True, samesite='Lax', max_age=7*24*3600)
-        return res
-    except Exception as e:
+    except Exception:
         return api_error('Invalid or expired refresh token', code='INVALID_REFRESH_TOKEN', status_code=401)
+
+    if payload.get('token_type') != 'refresh':
+        return api_error('Invalid token type: refresh token required', code='INVALID_REFRESH_TOKEN', status_code=401)
+
+    jti = payload.get('jti')
+    if not jti or RevokedToken.objects.filter(jti=str(jti)).exists():
+        return api_error('Refresh token has been revoked or reused', code='TOKEN_REVOKED', status_code=401)
+
+    user_id = payload.get('userId')
+    user = User.objects.filter(id=user_id, isActive=True).first()
+    if not user:
+        return api_error('User not found or inactive', code='USER_NOT_FOUND', status_code=401)
+
+    blacklist_refresh_token(token)
+    access_token, refresh_token = generate_tokens(user)
+    res = api_success(data={'accessToken': access_token}, message='Token refreshed successfully.')
+    _set_refresh_cookie(res, refresh_token, request)
+    return res
 
 @api_view(['GET', 'PATCH', 'PUT'])
 @permission_classes([IsAuthenticated])
@@ -302,15 +374,22 @@ def my_avatar_view(request):
 
     if 'avatar' in request.FILES:
         file = request.FILES['avatar']
-        file_path = default_storage.save(f"avatars/{request.user.id}_{file.name}", file)
-        request.user.avatarUrl = f"/uploads/{file_path}"
+        try:
+            _, _, public_url = validate_and_save_upload(file, subdir='avatars', allow_pdf=False)
+            request.user.avatarUrl = public_url
+        except UploadValidationError as exc:
+            return api_error(str(exc), code=exc.code, status_code=400)
     elif request.data.get('avatarUrl'):
         avatar_url = str(request.data.get('avatarUrl')).strip()
-        if not (avatar_url.startswith('http://') or avatar_url.startswith('https://') or avatar_url.startswith('/')):
-            return api_error('Invalid avatar URL.', code='VALIDATION_ERROR', status_code=400)
+        if not _is_own_uploaded_avatar(request.user, avatar_url):
+            return api_error(
+                'External avatar URLs are not allowed. Please upload a JPG, PNG, or WebP image file.',
+                code='INVALID_AVATAR_URL',
+                status_code=400,
+            )
         request.user.avatarUrl = avatar_url
     else:
-        return api_error('Please provide an image file or URL.', code='VALIDATION_ERROR', status_code=400)
+        return api_error('Please provide an image file.', code='VALIDATION_ERROR', status_code=400)
 
     request.user.save(update_fields=['avatarUrl'])
     return api_success(data=UserSerializer(request.user).data, message='Profile picture updated successfully.')
@@ -673,17 +752,23 @@ def admin_update_avatar(request):
         return api_error('Forbidden', code='FORBIDDEN', status_code=403)
 
     if 'avatar' in request.FILES:
-        from django.core.files.storage import default_storage
         file = request.FILES['avatar']
-        file_path = default_storage.save(f"avatars/{request.user.id}_{file.name}", file)
-        request.user.avatarUrl = f"/uploads/{file_path}"
+        try:
+            _, _, public_url = validate_and_save_upload(file, subdir='avatars', allow_pdf=False)
+            request.user.avatarUrl = public_url
+        except UploadValidationError as exc:
+            return api_error(str(exc), code=exc.code, status_code=400)
     elif request.data.get('avatarUrl'):
         avatar_url = str(request.data.get('avatarUrl')).strip()
-        if not (avatar_url.startswith('http://') or avatar_url.startswith('https://') or avatar_url.startswith('/')):
-            return api_error('Invalid avatar URL.', code='VALIDATION_ERROR', status_code=400)
+        if not _is_own_uploaded_avatar(request.user, avatar_url):
+            return api_error(
+                'External avatar URLs are not allowed. Please upload a JPG, PNG, or WebP image file.',
+                code='INVALID_AVATAR_URL',
+                status_code=400,
+            )
         request.user.avatarUrl = avatar_url
     else:
-        return api_error('Please provide an avatar file or URL.', code='VALIDATION_ERROR', status_code=400)
+        return api_error('Please provide an avatar image file.', code='VALIDATION_ERROR', status_code=400)
 
     request.user.save(update_fields=['avatarUrl'])
     return api_success(data=UserSerializer(request.user).data, message='Avatar updated successfully.')

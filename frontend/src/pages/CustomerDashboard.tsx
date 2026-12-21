@@ -502,7 +502,8 @@ export const CustomerDashboard: React.FC = () => {
                       );
                     })()}
                     {activeJob.invoice?.status !== 'PAID' && (() => {
-                      const canPay = activeJob.status === 'COMPLETED';
+                      const hasPendingCash = Boolean(activeJob.payments?.some((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method)));
+                      const canPay = activeJob.status === 'COMPLETED' && !hasPendingCash;
                       return (
                         <button
                           type="button"
@@ -514,16 +515,20 @@ export const CustomerDashboard: React.FC = () => {
                               : 'px-3 py-2 sm:py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 opacity-60 cursor-not-allowed'
                           }
                           title={
-                            canPay
-                              ? 'Pay via bKash, Card, or Cash'
-                              : isBn
-                                ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                                : 'Available after specialist marks the job Completed'
+                            hasPendingCash
+                              ? (isBn ? 'স্পেশালিস্টের নগদ নিশ্চিতকরণের অপেক্ষায়' : 'Cash payment pending specialist confirmation')
+                              : canPay
+                                ? 'Pay via SSLCommerz or Cash'
+                                : isBn
+                                  ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
+                                  : 'Available after specialist marks the job Completed'
                           }
                         >
                           <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
                           <span>
-                            {t('payAmount', { amount: Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US') })}
+                            {hasPendingCash
+                              ? (isBn ? 'ক্যাশ অপেক্ষমাণ' : 'Cash Pending')
+                              : t('payAmount', { amount: Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US') })}
                           </span>
                         </button>
                       );
@@ -771,7 +776,8 @@ export const CustomerDashboard: React.FC = () => {
                               );
                             })()}
                             {b.invoice?.status !== 'PAID' && (() => {
-                              const canPay = b.status === 'COMPLETED';
+                              const hasPendingCash = Boolean(b.payments?.some((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method)));
+                              const canPay = b.status === 'COMPLETED' && !hasPendingCash;
                               return (
                                 <button
                                   type="button"
@@ -783,15 +789,21 @@ export const CustomerDashboard: React.FC = () => {
                                       : 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed'
                                   }
                                   title={
-                                    canPay
-                                      ? 'Pay via bKash, Card, or Cash'
-                                      : isBn
-                                        ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                                        : 'Available after specialist marks the job Completed'
+                                    hasPendingCash
+                                      ? (isBn ? 'স্পেশালিস্টের নগদ নিশ্চিতকরণের অপেক্ষায়' : 'Cash payment pending specialist confirmation')
+                                      : canPay
+                                        ? 'Pay via SSLCommerz or Cash'
+                                        : isBn
+                                          ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
+                                          : 'Available after specialist marks the job Completed'
                                   }
                                 >
                                   <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
-                                  <span>{t('payAmount', { amount: Math.round(getBookingTotalWithFee(b)).toLocaleString('en-US') })}</span>
+                                  <span>
+                                    {hasPendingCash
+                                      ? (isBn ? 'ক্যাশ অপেক্ষমাণ' : 'Cash Pending')
+                                      : t('payAmount', { amount: Math.round(getBookingTotalWithFee(b)).toLocaleString('en-US') })}
+                                  </span>
                                 </button>
                               );
                             })()}

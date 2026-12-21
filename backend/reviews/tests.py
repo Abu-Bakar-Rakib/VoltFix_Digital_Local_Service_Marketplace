@@ -111,3 +111,68 @@ class ReviewAndDisputeTests(TestCase):
         }, format='json')
         self.assertEqual(valid_review.status_code, 201)
         self.assertEqual(valid_review.json()['data']['rating'], 4)
+
+    def test_dispute_upload_rejects_svg_and_spoofed_executables(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(user=self.customer)
+        spoofed_png = SimpleUploadedFile('exploit.png', b'<svg onload=alert(1)>', content_type='image/png')
+        bad_res = client.post(
+            '/api/reviews/disputes',
+            {'bookingId': str(self.booking.id), 'reason': 'Spoofed upload', 'description': 'Attempted spoofed SVG', 'evidence': spoofed_png},
+            format='multipart',
+        )
+        self.assertEqual(bad_res.status_code, 400)
+        self.assertIn(bad_res.json()['error']['code'], ('UNSAFE_FILE_TYPE', 'INVALID_FILE_TYPE'))
+
+        html_file = SimpleUploadedFile('page.html', b'<html><script>alert(1)</script></html>', content_type='text/html')
+        bad_html = client.post(
+            '/api/reviews/disputes',
+            {'bookingId': str(self.booking.id), 'reason': 'HTML upload', 'description': 'Attempted HTML upload', 'evidence': html_file},
+            format='multipart',
+        )
+        self.assertEqual(bad_html.status_code, 400)
+        self.assertIn(bad_html.json()['error']['code'], ('UNSAFE_FILE_TYPE', 'INVALID_FILE_TYPE'))
+
+        exe_file = SimpleUploadedFile('payload.exe', b'MZ\x90\x00\x03\x00\x00\x00', content_type='application/octet-stream')
+        bad_exe = client.post(
+            '/api/reviews/disputes',
+            {'bookingId': str(self.booking.id), 'reason': 'EXE upload', 'description': 'Attempted PE executable', 'evidence': exe_file},
+            format='multipart',
+        )
+        self.assertEqual(bad_exe.status_code, 400)
+        self.assertIn(bad_exe.json()['error']['code'], ('UNSAFE_FILE_TYPE', 'INVALID_FILE_TYPE'))
+
+        oversize_png = SimpleUploadedFile('huge.jpg', b'\xff\xd8\xff' + b'0' * (5 * 1024 * 1024 + 100), content_type='image/jpeg')
+        bad_big = client.post(
+            '/api/reviews/disputes',
+            {'bookingId': str(self.booking.id), 'reason': 'Big upload', 'description': 'Attempted >5MB file', 'evidence': oversize_png},
+            format='multipart',
+        )
+        self.assertEqual(bad_big.status_code, 400)
+        self.assertEqual(bad_big.json()['error']['code'], 'FILE_TOO_LARGE')
+
+        pdf_file = SimpleUploadedFile('receipt.pdf', b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF', content_type='application/pdf')
+        ok_res = client.post(
+            '/api/reviews/disputes',
+            {'bookingId': str(self.booking.id), 'reason': 'Valid evidence', 'description': 'PDF receipt proof', 'evidence': pdf_file},
+            format='multipart',
+        )
+        self.assertEqual(ok_res.status_code, 201)
+        evidence_url = ok_res.json()['data']['evidencePhotos'][0]
+        self.assertTrue(evidence_url.startswith('/uploads/disputes/'))
+        serve_res = None
+        try:
+            serve_res = client.get(evidence_url)
+            self.assertEqual(serve_res.status_code, 200)
+            self.assertEqual(serve_res['X-Content-Type-Options'], 'nosniff')
+            self.assertIn('Content-Disposition', serve_res)
+        finally:
+            if serve_res is not None and hasattr(serve_res, 'close'):
+                serve_res.close()
+            from django.core.files.storage import default_storage
+            rel = evidence_url[len('/uploads/'):]
+            if default_storage.exists(rel):
+                default_storage.delete(rel)

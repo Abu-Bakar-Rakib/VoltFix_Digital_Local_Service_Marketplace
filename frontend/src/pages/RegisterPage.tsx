@@ -91,8 +91,8 @@ export const RegisterPage: React.FC = () => {
       showError(isBn ? 'ফোন নম্বর আবশ্যক।' : 'Phone number is required.');
       return;
     }
-    if (password.length < 6) {
-      showError(isBn ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' : 'Password must be at least 6 characters.');
+    if (password.length < 8) {
+      showError(isBn ? 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'Password must be at least 8 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -402,7 +402,7 @@ export const RegisterPage: React.FC = () => {
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                     {isBn ? 'পাসওয়ার্ড ' : 'Password '}
                     <span className="font-normal text-slate-500 dark:text-slate-400">
-                      {isBn ? '(কমপক্ষে ৬ অক্ষর)' : '(min 6 characters)'}
+                      {isBn ? '(কমপক্ষে ৮ অক্ষর)' : '(min 8 characters)'}
                     </span>
                   </label>
                   <div className="relative">
@@ -414,7 +414,7 @@ export const RegisterPage: React.FC = () => {
                       readOnly
                       onFocus={(e) => { e.currentTarget.readOnly = false; }}
                       required
-                      minLength={6}
+                      minLength={8}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
@@ -442,7 +442,7 @@ export const RegisterPage: React.FC = () => {
                       name="register-confirm-password"
                       autoComplete="new-password"
                       required
-                      minLength={6}
+                      minLength={8}
                       placeholder={isBn ? 'পুনরায় পাসওয়ার্ড লিখুন' : 'Re-enter password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}

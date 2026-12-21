@@ -22,7 +22,6 @@ import {
   Clock,
   History,
   Camera,
-  Link as LinkIcon,
   ExternalLink,
   ShieldCheck,
   Check,
@@ -43,9 +42,7 @@ export const AdminDashboard: React.FC = () => {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
-  const [showUrlModal, setShowUrlModal] = useState(false);
   const [showAvatarPreview, setShowAvatarPreview] = useState(false);
-  const [avatarUrlInput, setAvatarUrlInput] = useState('');
 
   const [activeTab, setActiveTab] = useState<'overview' | 'commissions' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
   const [analytics, setAnalytics] = useState<any>(null);
@@ -215,27 +212,6 @@ export const AdminDashboard: React.FC = () => {
     } finally {
       setUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleAvatarUrlSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!avatarUrlInput.trim()) return;
-    setUploadingAvatar(true);
-    setAvatarSuccess(null);
-    setAvatarError(null);
-    try {
-      await adminService.updateAvatar({ avatarUrl: avatarUrlInput.trim() });
-      await refreshUser();
-      setShowUrlModal(false);
-      setAvatarUrlInput('');
-      setAvatarSuccess('Console avatar updated successfully.');
-      setTimeout(() => setAvatarSuccess(null), 4000);
-    } catch (err: any) {
-      setAvatarError(err.response?.data?.error?.message || 'Failed to update photo URL.');
-      setTimeout(() => setAvatarError(null), 5000);
-    } finally {
-      setUploadingAvatar(false);
     }
   };
 
@@ -424,14 +400,6 @@ export const AdminDashboard: React.FC = () => {
                 {isBn ? 'টুলস ও সেটিংস' : 'Tools & Portal'}
               </p>
               <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setShowUrlModal(true)}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all flex items-center gap-2.5 cursor-pointer"
-                >
-                  <LinkIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{isBn ? 'ছবির লিংক পরিবর্তন' : 'Change Photo URL'}</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -1313,57 +1281,6 @@ export const AdminDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Modal to paste image URL */}
-        {showUrlModal && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <LinkIcon className="w-4 h-4 text-amber-500" />
-                  Paste Avatar URL
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowUrlModal(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <form onSubmit={handleAvatarUrlSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Direct Image URL
-                  </label>
-                  <input
-                    type="url"
-                    value={avatarUrlInput}
-                    onChange={(e) => setAvatarUrlInput(e.target.value)}
-                    placeholder="https://example.com/photo.jpg"
-                    required
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowUrlModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={uploadingAvatar}
-                    className="btn-primary"
-                  >
-                    {uploadingAvatar ? 'Saving...' : 'Set Avatar'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
         {/* Modal to preview admin avatar */}
         {showAvatarPreview && (
           <div
@@ -1400,28 +1317,17 @@ export const AdminDashboard: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="pt-1">
                 <button
                   type="button"
                   onClick={() => {
                     setShowAvatarPreview(false);
                     fileInputRef.current?.click();
                   }}
-                  className="btn-secondary !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="btn-secondary w-full !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>{isBn ? 'নতুন ছবি আপলোড' : 'Upload Photo'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAvatarPreview(false);
-                    setShowUrlModal(true);
-                  }}
-                  className="btn-secondary !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <LinkIcon className="w-3.5 h-3.5" />
-                  <span>{isBn ? 'ছবির লিংক দিন' : 'Photo URL'}</span>
                 </button>
               </div>
             </div>

@@ -3,10 +3,12 @@ import re
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
+from voltfix.uploads import UploadValidationError, validate_and_save_upload
 from .models import Category, ElectricianProfile, Service, AvailabilitySlot, TimeOff, VerificationDocument, VerificationStatus, Favorite
 from .serializers import (
     CategorySerializer,
     ElectricianProfileSerializer,
+    PublicElectricianProfileSerializer,
     ServiceSerializer,
     AvailabilitySlotSerializer,
     TimeOffSerializer,
@@ -29,7 +31,12 @@ def get_profile_by_id(request, id):
     if not profile:
         return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
 
-    data = ElectricianProfileSerializer(profile).data
+    viewer = getattr(request, 'user', None)
+    is_owner = bool(viewer and viewer.is_authenticated and profile.user_id == viewer.id)
+    is_admin = bool(viewer and viewer.is_authenticated and getattr(viewer, 'role', '') == 'ADMIN')
+    serializer_cls = ElectricianProfileSerializer if (is_owner or is_admin) else PublicElectricianProfileSerializer
+    data = serializer_cls(profile).data
+
     # Attach reviews if reviews app exists
     from reviews.models import Review
     from reviews.serializers import ReviewSerializer
@@ -156,10 +163,24 @@ def upload_document_view(request):
         return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
 
     data = request.data
+    doc_url = ''
+    doc_file = request.FILES.get('document') or request.FILES.get('file')
+    if doc_file:
+        try:
+            _, _, doc_url = validate_and_save_upload(doc_file, subdir='documents', allow_pdf=True)
+        except UploadValidationError as exc:
+            return api_error(str(exc), code=exc.code, status_code=400)
+    elif data.get('documentUrl'):
+        raw_url = str(data.get('documentUrl')).strip()
+        if raw_url.startswith('/uploads/'):
+            doc_url = raw_url
+        else:
+            return api_error('Invalid document URL. Please upload a JPG, PNG, WebP, or PDF file.', code='INVALID_FILE', status_code=400)
+
     doc = VerificationDocument.objects.create(
         electricianProfile=profile,
         documentType=data.get('documentType', 'TRADE_LICENSE'),
-        documentUrl=data.get('documentUrl', ''),
+        documentUrl=doc_url,
         documentNumber=data.get('documentNumber', ''),
         verificationStatus=VerificationStatus.PENDING
     )
@@ -259,7 +280,7 @@ def search_view(request):
     end = start + limit
     paginated = items[start:end]
 
-    serialized = ElectricianProfileSerializer(paginated, many=True).data
+    serialized = PublicElectricianProfileSerializer(paginated, many=True).data
 
     return api_success(
         data=serialized,
@@ -277,7 +298,7 @@ def search_view(request):
 def favorites_list_view(request):
     favs = Favorite.objects.filter(user=request.user).select_related('electricianProfile__user').prefetch_related('electricianProfile__services__category')
     profiles = [f.electricianProfile for f in favs]
-    return api_success(data=ElectricianProfileSerializer(profiles, many=True).data)
+    return api_success(data=PublicElectricianProfileSerializer(profiles, many=True).data)
 
 @api_view(['POST', 'DELETE'])
 @permission_classes([IsAuthenticated])

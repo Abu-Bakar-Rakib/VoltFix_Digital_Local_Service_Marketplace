@@ -241,12 +241,19 @@ def open_requests_list(request):
     return api_success(data=BookingSerializer(qs, many=True, context={'request': request}).data)
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def booking_detail_view(request, id):
     expire_stale_pending_bookings([id])
     booking = Booking.objects.filter(id=id).select_related('customer', 'electrician__user', 'service').prefetch_related('photos', 'quotes__electrician__user', 'statusHistory').first()
     if not booking:
         return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    profile = getattr(request.user, 'electricianProfile', None)
+    is_customer = booking.customer_id == request.user.id
+    is_electrician = bool(profile and booking.electrician_id == profile.id)
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_electrician or is_admin):
+        return api_error('You do not have permission to view this booking.', code='FORBIDDEN', status_code=403)
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data)
 
