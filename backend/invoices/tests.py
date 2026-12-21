@@ -449,8 +449,180 @@ class PaymentBusinessLogicTests(TestCase):
 
         settle_res = self.client.post(f'/api/admin/commissions/{rec_id}/settle')
         self.assertEqual(settle_res.status_code, 200)
-        self.assertEqual(settle_res.json()['data']['status'], CommissionStatus.DEDUCTED)
+        self.assertEqual(settle_res.json()['data']['status'], CommissionStatus.SETTLED)
+        self.assertIsNotNone(settle_res.json()['data']['settledAt'])
 
         comm_res_after = self.client.get('/api/admin/commissions').json()['data']
         self.assertEqual(comm_res_after['summary']['commissionDueCash'], 0.0)
         self.assertEqual(comm_res_after['summary']['totalCommissionEarned'], 20.0)
+        self.assertEqual(comm_res_after['summary']['settledCommission'], 20.0)
+
+    def test_provider_cash_due_partial_fifo_and_full_sandbox_settlement(self):
+        admin_user = User.objects.create_user(
+            email='admin_fifo@test.com',
+            password='password123',
+            name='Admin FIFO',
+            role='ADMIN',
+        )
+        # Job 1 (older): 1200 COD -> 120 due
+        self._issue_invoice(labor=1200.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+        self.assertEqual(
+            self.client.post('/api/payments/', {'bookingId': str(self.booking.id), 'amount': 1200.0, 'method': 'COD'}).status_code,
+            201,
+        )
+
+        # Job 2 (newer): 200 COD -> 20 due
+        booking2 = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Outlet check',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 9, Dhanmondi',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=booking2,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=20.0,
+            totalAmount=200.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self.assertEqual(
+            self.client.post('/api/payments/', {'bookingId': str(booking2.id), 'amount': 200.0, 'method': 'COD'}).status_code,
+            201,
+        )
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['commissionDue'], 140.0)
+        self.assertEqual(len(earn['cashLedgerEntries']), 2)
+
+        # Partial settlement of 130 allocates 120 to older job (SETTLED) + 10 to newer job (DUE with 10 remaining)
+        part_res = self.client.post('/api/payments/commission-due/settle', {'amount': 130}, format='json')
+        self.assertEqual(part_res.status_code, 200)
+        self.assertEqual(part_res.json()['data']['remainingTotalDue'], 10.0)
+
+        l_old = CommissionLedger.objects.get(booking=self.booking)
+        l_new = CommissionLedger.objects.get(booking=booking2)
+        self.assertEqual(l_old.status, CommissionStatus.SETTLED)
+        self.assertEqual(l_new.status, CommissionStatus.DUE)
+        self.assertEqual(l_new.settledAmount, 10.0)
+
+        self.client.force_authenticate(user=admin_user)
+        adm = self.client.get('/api/admin/commissions').json()['data']['summary']
+        self.assertEqual(adm['totalCommissionEarned'], 130.0)
+        self.assertEqual(adm['commissionDueCash'], 10.0)
+
+        # Settle remaining due
+        self.client.force_authenticate(user=self.electrician_user)
+        full_res = self.client.post('/api/payments/commission-due/settle', {}, format='json')
+        self.assertEqual(full_res.status_code, 200)
+        self.assertEqual(full_res.json()['data']['remainingTotalDue'], 0.0)
+
+    def test_cash_due_reversal_clears_provider_due_and_admin_totals(self):
+        from invoices.views import reverse_booking_commission
+        admin_user = User.objects.create_user(
+            email='admin_rev_cash@test.com',
+            password='password123',
+            name='Admin Rev Cash',
+            role='ADMIN',
+        )
+        self._issue_invoice(labor=1200.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+        self.assertEqual(
+            self.client.post('/api/payments/', {'bookingId': str(self.booking.id), 'amount': 1200.0, 'method': 'CASH'}).status_code,
+            201,
+        )
+        reverse_booking_commission(self.booking)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['commissionDue'], 0.0)
+        self.assertEqual(earn['totalNet'], 0.0)
+
+        self.client.force_authenticate(user=admin_user)
+        adm = self.client.get('/api/admin/commissions').json()['data']['summary']
+        self.assertEqual(adm['totalCommissionEarned'], 0.0)
+        self.assertEqual(adm['commissionDueCash'], 0.0)
+        self.assertEqual(adm['commissionReversed'], 120.0)
+
+    def test_migrate_commission_model_preserves_legacy_paid_and_fixes_unpaid_idempotently(self):
+        from django.core.management import call_command
+        # Booking 1: UNPAID legacy 1.1x invoice (1200 + 120 = 1320) -> must recalculate to 1200
+        self.booking.status = BookingStatus.COMPLETED
+        self.booking.estimatedPrice = 1200.0
+        self.booking.save()
+        unpaid_inv = Invoice.objects.create(
+            booking=self.booking,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=120.0,
+            totalAmount=1320.0,
+            status=InvoiceStatus.ISSUED,
+        )
+
+        # Booking 2: PAID legacy 1.1x COD invoice (1200 + 120 = 1320) -> must keep 1320/120/1200 + isLegacy=True
+        paid_bk = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Legacy paid job',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 10, Dhanmondi',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        paid_inv = Invoice.objects.create(
+            booking=paid_bk,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=120.0,
+            totalAmount=1320.0,
+            status=InvoiceStatus.PAID,
+        )
+        paid_pay = Payment.objects.create(
+            booking=paid_bk,
+            invoice=paid_inv,
+            customer=self.customer,
+            amount=1320.0,
+            method=PaymentMethod.COD,
+            status=PaymentStatus.COMPLETED,
+        )
+
+        call_command('migrate_commission_model')
+        unpaid_inv.refresh_from_db()
+        paid_inv.refresh_from_db()
+        paid_pay.refresh_from_db()
+        ledger = CommissionLedger.objects.get(payment=paid_pay)
+
+        self.assertEqual(unpaid_inv.totalAmount, 1200.0)
+        self.assertEqual(unpaid_inv.platformFee, 120.0)
+        self.assertEqual(paid_inv.totalAmount, 1320.0)
+        self.assertEqual(paid_pay.amount, 1320.0)
+        self.assertTrue(ledger.isLegacy)
+        self.assertEqual(ledger.grossAmount, 1320.0)
+        self.assertEqual(ledger.commissionAmount, 120.0)
+        self.assertEqual(ledger.netPayout, 1200.0)
+        self.assertEqual(ledger.status, CommissionStatus.DUE)
+
+        # Second run changes nothing
+        call_command('migrate_commission_model')
+        ledger.refresh_from_db()
+        self.assertEqual(ledger.commissionAmount, 120.0)

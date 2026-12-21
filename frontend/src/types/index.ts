@@ -123,6 +123,7 @@ export interface Invoice {
   platformFee: number;
   commissionRate?: number;
   netPayout?: number;
+  isLegacy?: boolean;
   totalAmount: number;
   items?: InvoiceItem[];
   notes?: string;

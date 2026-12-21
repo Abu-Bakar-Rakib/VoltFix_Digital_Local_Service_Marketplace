@@ -283,7 +283,7 @@ export const PreviousActivityPage: React.FC = () => {
                     {b.invoice?.totalAmount != null && (
                       <div className="text-right pr-1">
                         <span className="text-sm font-semibold text-slate-950 dark:text-white tabular-nums">
-                          ৳{b.invoice.totalAmount.toFixed(0)}
+                          ৳{Math.round(Number(b.invoice.totalAmount)).toLocaleString('en-US')}
                         </span>
                       </div>
                     )}

@@ -9,13 +9,14 @@ class InvoiceSerializer(serializers.ModelSerializer):
     electrician = ElectricianProfileSerializer(read_only=True)
     netPayout = serializers.SerializerMethodField()
     commissionRate = serializers.SerializerMethodField()
+    isLegacy = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = [
             'id', 'invoiceNumber', 'booking_id', 'electrician_id', 'electrician',
             'customer_id', 'customer', 'laborCost', 'partsCost', 'tax',
-            'platformFee', 'totalAmount', 'netPayout', 'commissionRate', 'items', 'notes', 'status',
+            'platformFee', 'totalAmount', 'netPayout', 'commissionRate', 'isLegacy', 'items', 'notes', 'status',
             'approvedAt', 'createdAt', 'updatedAt'
         ]
         read_only_fields = ['id', 'invoiceNumber', 'createdAt', 'updatedAt']
@@ -27,6 +28,13 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
     def get_commissionRate(self, instance):
         return getattr(settings, 'PLATFORM_COMMISSION_RATE', 0.10)
+
+    def get_isLegacy(self, instance):
+        subtotal = round(
+            float(instance.laborCost or 0.0) + float(instance.partsCost or 0.0) + float(instance.tax or 0.0),
+            2,
+        )
+        return subtotal > 0 and float(instance.totalAmount or 0.0) > subtotal + 0.5
 
 class PaymentSerializer(serializers.ModelSerializer):
     customer = UserSerializer(read_only=True)
@@ -41,11 +49,18 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
     bookingId = serializers.UUIDField(source='booking_id', read_only=True)
     providerName = serializers.CharField(source='electrician.user.name', read_only=True)
     customerName = serializers.CharField(source='customer.name', read_only=True)
+    remainingDue = serializers.SerializerMethodField()
 
     class Meta:
         model = CommissionLedger
         fields = [
             'id', 'bookingId', 'bookingNumber', 'providerName', 'customerName',
-            'grossAmount', 'commissionRate', 'commissionAmount', 'netPayout',
-            'paymentMethod', 'status', 'createdAt', 'updatedAt'
+            'grossAmount', 'commissionRate', 'commissionAmount', 'settledAmount', 'remainingDue',
+            'netPayout', 'paymentMethod', 'isLegacy', 'status', 'settledAt', 'settlementMethod',
+            'settlementRef', 'createdAt', 'updatedAt'
         ]
+
+    def get_remainingDue(self, instance):
+        if instance.status != 'DUE':
+            return 0.0
+        return round(max(0.0, float(instance.commissionAmount or 0.0) - float(instance.settledAmount or 0.0)), 2)

@@ -525,42 +525,67 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <span>This invoice has been successfully paid in full.</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
-              <div className="flex justify-between text-slate-700 dark:text-slate-300">
-                <span>Labor & Service Cost</span>
-                <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.laborCost.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-slate-700 dark:text-slate-300">
-                <span>Parts & Materials</span>
-                <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.partsCost.toFixed(2)}</span>
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white">
-                <span>{isElectrician ? (language === 'bn' ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:') : (language === 'bn' ? 'মোট পরিশোধিত:' : 'Total Amount:')}</span>
-                <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
-              </div>
-              {!isElectrician && (
-                <div className="text-[11px] text-slate-400 dark:text-slate-500 text-right">
-                  {language === 'bn' ? 'প্ল্যাটফর্ম সার্ভিস চার্জ অন্তর্ভুক্ত' : 'Includes platform service charge'}
-                </div>
-              )}
-              {isElectrician && (() => {
-                const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10);
-                const commission = invoice.platformFee > 0 ? Math.round(invoice.platformFee) : split.commissionAmount;
-                const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
-                return (
-                  <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
-                    <div className="flex justify-between text-rose-600 dark:text-rose-400">
-                      <span>{language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
-                      <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
+            {(() => {
+              const subtotal = invoice.laborCost + invoice.partsCost + (invoice.tax || 0);
+              const isLegacy = Boolean(invoice.isLegacy || (subtotal > 0 && invoice.totalAmount > subtotal + 0.5));
+              const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10);
+              const commission = invoice.platformFee > 0 ? Math.round(invoice.platformFee) : split.commissionAmount;
+              const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
+
+              return (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                  {isLegacy && (
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                        {language === 'bn' ? 'পূর্ববর্তী ফি মডেল' : 'Legacy fee model'}
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {language === 'bn' ? 'পূর্বের ফি-অন-টপ ইনভয়েস' : 'Original paid amount preserved'}
+                      </span>
                     </div>
-                    <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-400">
-                      <span>{language === 'bn' ? 'আপনার নিট আয়:' : 'Your net earning:'}</span>
-                      <span>৳{netPayout.toLocaleString('en-US')}</span>
-                    </div>
+                  )}
+                  <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                    <span>Labor & Service Cost</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.laborCost.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
                   </div>
-                );
-              })()}
-            </div>
+                  <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                    <span>Parts & Materials</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.partsCost.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  {isLegacy && !isElectrician && (
+                    <div className="flex justify-between text-slate-500 dark:text-slate-400">
+                      <span>{language === 'bn' ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি' : 'Legacy platform fee'}</span>
+                      <span>৳{commission.toLocaleString('en-US')}</span>
+                    </div>
+                  )}
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white">
+                    <span>{isElectrician ? (language === 'bn' ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:') : (language === 'bn' ? 'মোট পরিশোধিত:' : 'Total Amount:')}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  {!isElectrician && !isLegacy && (
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 text-right">
+                      {language === 'bn' ? 'প্ল্যাটফর্ম সার্ভিস চার্জ অন্তর্ভুক্ত' : 'Includes platform service charge'}
+                    </div>
+                  )}
+                  {isElectrician && (
+                    <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex justify-between text-rose-600 dark:text-rose-400">
+                        <span>
+                          {isLegacy
+                            ? (language === 'bn' ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
+                            : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                        </span>
+                        <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
+                      </div>
+                      <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-400">
+                        <span>{language === 'bn' ? 'আপনার নিট আয়:' : 'Your net earning:'}</span>
+                        <span>৳{netPayout.toLocaleString('en-US')}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex items-center gap-2.5">
               <button

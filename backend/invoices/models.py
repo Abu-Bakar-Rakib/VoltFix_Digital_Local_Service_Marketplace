@@ -90,6 +90,7 @@ class Payment(models.Model):
 class CommissionStatus(models.TextChoices):
     DEDUCTED = 'DEDUCTED', 'Deducted'
     DUE = 'DUE', 'Due'
+    SETTLED = 'SETTLED', 'Settled'
     REVERSED = 'REVERSED', 'Reversed'
 
 
@@ -103,9 +104,14 @@ class CommissionLedger(models.Model):
     grossAmount = models.FloatField()
     commissionRate = models.FloatField(default=0.10)
     commissionAmount = models.FloatField()
+    settledAmount = models.FloatField(default=0.0)
     netPayout = models.FloatField()
     paymentMethod = models.CharField(max_length=30, default='ONLINE')
+    isLegacy = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=CommissionStatus.choices, default=CommissionStatus.DEDUCTED, db_index=True)
+    settledAt = models.DateTimeField(blank=True, null=True)
+    settlementMethod = models.CharField(max_length=30, blank=True, null=True)
+    settlementRef = models.CharField(max_length=120, blank=True, null=True)
     createdAt = models.DateTimeField(auto_now_add=True)
     updatedAt = models.DateTimeField(auto_now=True)
 

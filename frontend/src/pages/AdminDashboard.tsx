@@ -1055,14 +1055,19 @@ export const AdminDashboard: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isBn ? 'মোট অর্জিত কমিশন' : 'Total Commission Earned'}
+                      {isBn ? 'মোট অর্জিত কমিশন (আদায় + পরিশোধিত)' : 'Total Commission Earned'}
                     </p>
                     <p className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
                       ৳{Number(commissionsData?.summary?.totalCommissionEarned ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Excludes reversed commissions (৳{Number(commissionsData?.summary?.commissionReversed ?? 0).toLocaleString('en-US')})
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Deducted ৳{Math.round(Number(commissionsData?.summary?.deductedCommission ?? 0)).toLocaleString('en-US')} + Settled ৳{Math.round(Number(commissionsData?.summary?.settledCommission ?? 0)).toLocaleString('en-US')}
                     </p>
+                    {(commissionsData?.summary?.legacyEarnedCount ?? 0) > 0 && (
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Includes ৳{Math.round(Number(commissionsData?.summary?.legacyCommissionEarned ?? 0)).toLocaleString('en-US')} from {commissionsData.summary.legacyEarnedCount} Legacy fee-model jobs
+                      </p>
+                    )}
                   </div>
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1072,18 +1077,18 @@ export const AdminDashboard: React.FC = () => {
                       ৳{Number(commissionsData?.summary?.commissionThisMonth ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Current calendar month (Asia/Dhaka)
+                      Collected this month (Asia/Dhaka)
                     </p>
                   </div>
                   <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'border-rose-500/40' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isBn ? 'বকেয়া কমিশন (নগদ)' : 'Commission Due (Cash)'}
+                      {isBn ? 'বকেয়া কমিশন (নগদ অপরিশোধিত)' : 'Commission Due Outstanding (Cash)'}
                     </p>
                     <p className={`text-2xl font-bold font-mono mt-1 tabular-nums ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}`}>
                       ৳{Number(commissionsData?.summary?.commissionDueCash ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Owed by providers who collected cash
+                      Sum of unpaid Due rows · Reversed: ৳{Number(commissionsData?.summary?.commissionReversed ?? 0).toLocaleString('en-US')}
                     </p>
                   </div>
                 </div>
@@ -1094,7 +1099,10 @@ export const AdminDashboard: React.FC = () => {
                       {isBn ? 'কাজ অনুযায়ী কমিশন রেকর্ড' : 'Per-Job Commission Records'}
                     </h3>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {(commissionsData?.records || []).length} records
+                      {(() => {
+                        const n = (commissionsData?.records || []).length;
+                        return `${n} ${isBn ? 'টি রেকর্ড' : n === 1 ? 'record' : 'records'}`;
+                      })()}
                     </span>
                   </div>
                   {(!commissionsData?.records || commissionsData.records.length === 0) ? (
@@ -1109,9 +1117,10 @@ export const AdminDashboard: React.FC = () => {
                             <th className="py-2.5 px-3 font-semibold">Job ID</th>
                             <th className="py-2.5 px-3 font-semibold">Provider</th>
                             <th className="py-2.5 px-3 font-semibold">Customer</th>
-                            <th className="py-2.5 px-3 font-semibold text-right">Gross Quote</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Quote / Gross</th>
                             <th className="py-2.5 px-3 font-semibold text-center">Rate</th>
                             <th className="py-2.5 px-3 font-semibold text-right">Commission</th>
+                            <th className="py-2.5 px-3 font-semibold">Method</th>
                             <th className="py-2.5 px-3 font-semibold">Date/Time</th>
                             <th className="py-2.5 px-3 font-semibold">Status</th>
                             <th className="py-2.5 px-3 font-semibold text-right">Action</th>
@@ -1120,15 +1129,29 @@ export const AdminDashboard: React.FC = () => {
                         <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                           {commissionsData.records.map((rec: any) => {
                             const statusCls =
-                              rec.status === 'DEDUCTED'
+                              rec.status === 'DEDUCTED' || rec.status === 'SETTLED'
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                                 : rec.status === 'DUE'
                                   ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
                                   : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
+                            const methodUpper = String(rec.paymentMethod || '').toUpperCase();
+                            const methodChannel = methodUpper === 'COD' || methodUpper === 'CASH' ? 'Cash' : 'Online';
+                            const statusText = rec.status === 'DEDUCTED'
+                              ? 'Deducted'
+                              : rec.status === 'SETTLED'
+                                ? 'Settled'
+                                : rec.status === 'DUE'
+                                  ? 'Due'
+                                  : 'Reversed';
                             return (
                               <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                                <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white">
+                                <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                                   #{rec.bookingNumber || String(rec.bookingId).slice(0, 8)}
+                                  {rec.isLegacy && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-sans font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                      Legacy fee model
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-2.5 px-3 text-slate-700 dark:text-slate-200">{rec.providerName}</td>
                                 <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{rec.customerName}</td>
@@ -1139,14 +1162,34 @@ export const AdminDashboard: React.FC = () => {
                                   {Math.round(Number(rec.commissionRate || 0.1) * 100)}%
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-amber-600 dark:text-amber-400">
-                                  ৳{Math.round(Number(rec.commissionAmount || 0)).toLocaleString('en-US')}
+                                  {rec.status === 'REVERSED' ? (
+                                    <span className="line-through text-slate-400">৳{Math.round(Number(rec.commissionAmount || 0)).toLocaleString('en-US')}</span>
+                                  ) : (
+                                    <span>
+                                      {rec.status === 'DEDUCTED' || rec.status === 'SETTLED' ? '+' : ''}৳{Math.round(Number(rec.commissionAmount || 0)).toLocaleString('en-US')}
+                                    </span>
+                                  )}
+                                  {rec.status === 'DUE' && Number(rec.settledAmount || 0) > 0 && (
+                                    <span className="block text-[10px] font-normal text-slate-400">
+                                      Due ৳{Math.round(Number(rec.remainingDue ?? 0)).toLocaleString('en-US')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  <span className="font-medium">{methodChannel}</span>
+                                  <span className="text-[10px] text-slate-400 ml-1">({methodUpper || '—'})</span>
                                 </td>
                                 <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                   {formatNotificationDate(rec.createdAt, language)}
+                                  {rec.status === 'SETTLED' && rec.settledAt && (
+                                    <span className="block text-[10px] text-emerald-600 dark:text-emerald-400">
+                                      Settled: {formatNotificationDate(rec.settledAt, language)}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-2.5 px-3">
                                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCls}`}>
-                                    {rec.status}
+                                    {statusText}
                                   </span>
                                 </td>
                                 <td className="py-2.5 px-3 text-right">
@@ -1168,7 +1211,7 @@ export const AdminDashboard: React.FC = () => {
                                       {settlingCommissionId === rec.id ? 'Settling...' : 'Mark Settled'}
                                     </button>
                                   ) : (
-                                    <span className="text-[10px] text-slate-400">{rec.paymentMethod || '—'}</span>
+                                    <span className="text-[10px] text-slate-400">{rec.settlementRef || methodUpper || '—'}</span>
                                   )}
                                 </td>
                               </tr>

@@ -447,37 +447,55 @@ class Command(BaseCommand):
                 }
             )
 
-            # Invoice
+            # Booking 1 Invoice (Commission model: Customer pays 500, 10% commission 50 deducted, provider net 450)
             inv1, _ = Invoice.objects.get_or_create(
                 booking=b1,
                 defaults={
                     'invoiceNumber': 'INV-2026-001',
                     'electrician': approved[0],
                     'customer': customers[0],
-                    'laborCost': 45.0,
-                    'partsCost': 35.0,
-                    'tax': 4.0,
-                    'platformFee': 8.0,
-                    'totalAmount': 92.0,
+                    'laborCost': 350.0,
+                    'partsCost': 150.0,
+                    'tax': 0.0,
+                    'platformFee': 50.0,
+                    'totalAmount': 500.0,
                     'status': InvoiceStatus.PAID,
                     'items': [
-                        {'description': 'Emergency Diagnostic Fee', 'cost': 45.0},
-                        {'description': 'Siemens Dual Pole RCBO 32A Breaker', 'cost': 35.0}
+                        {'description': 'Emergency Diagnostic & Wiring Labor', 'cost': 350.0},
+                        {'description': 'Siemens Dual Pole RCBO 32A Breaker', 'cost': 150.0}
                     ]
                 }
             )
 
             # Payment
-            Payment.objects.get_or_create(
+            pay1, _ = Payment.objects.get_or_create(
                 booking=b1,
                 defaults={
                     'invoice': inv1,
                     'customer': customers[0],
-                    'amount': 92.0,
-                    'currency': 'USD',
+                    'amount': 500.0,
+                    'currency': 'BDT',
                     'method': PaymentMethod.ONLINE_SANDBOX,
                     'status': PaymentStatus.COMPLETED,
                     'transactionId': 'TXN-2026-0001'
+                }
+            )
+
+            from invoices.models import CommissionLedger, CommissionStatus
+            CommissionLedger.objects.get_or_create(
+                payment=pay1,
+                defaults={
+                    'booking': b1,
+                    'invoice': inv1,
+                    'electrician': approved[0],
+                    'customer': customers[0],
+                    'grossAmount': float(inv1.totalAmount),
+                    'commissionRate': 0.10,
+                    'commissionAmount': float(inv1.platformFee),
+                    'netPayout': round(max(0.0, float(inv1.totalAmount) - float(inv1.platformFee)), 2),
+                    'paymentMethod': 'ONLINE_SANDBOX',
+                    'isLegacy': False,
+                    'status': CommissionStatus.DEDUCTED,
                 }
             )
 

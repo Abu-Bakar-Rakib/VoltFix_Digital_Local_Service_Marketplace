@@ -54,4 +54,13 @@ export const invoiceService = {
     const res = await api.get<ApiResponse<any>>('/payments/earnings');
     return res.data.data;
   },
+
+  async settleCommissionDue(payload: {
+    ledgerId?: string;
+    amount?: number;
+    method?: 'SSLCOMMERZ_SANDBOX' | 'BKASH_SANDBOX' | 'CARD_SANDBOX';
+  }): Promise<any> {
+    const res = await api.post<ApiResponse<any>>('/payments/commission-due/settle', payload);
+    return res.data.data;
+  },
 };

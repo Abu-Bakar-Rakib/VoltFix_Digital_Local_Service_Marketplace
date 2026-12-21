@@ -525,6 +525,11 @@ export const BookingDetailPage: React.FC = () => {
 
                 {latestCompletedPayment && (() => {
                   const split = computeCommissionBreakdown(latestCompletedPayment.amount);
+                  const isLegacy = Boolean(
+                    booking.invoice?.isLegacy ||
+                    latestCompletedPayment.metadata?.legacyFeeModel ||
+                    (booking.invoice && booking.invoice.totalAmount > booking.invoice.laborCost + booking.invoice.partsCost + (booking.invoice.tax || 0) + 0.5)
+                  );
                   const commissionAmt = Number(latestCompletedPayment.metadata?.commissionAmount ?? booking.invoice?.platformFee ?? split.commissionAmount);
                   const netAmt = Number(latestCompletedPayment.metadata?.payoutAmount ?? booking.invoice?.netPayout ?? Math.max(0, Math.round(latestCompletedPayment.amount) - Math.round(commissionAmt)));
                   const isCashMethod = ['CASH', 'COD'].includes(latestCompletedPayment.method);
@@ -532,17 +537,24 @@ export const BookingDetailPage: React.FC = () => {
                     <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
                       {latestCompletedPayment.acknowledgedAt ? (
                         <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs space-y-1.5">
-                          <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>
-                              {latestCompletedPayment.metadata?.autoSettledToProvider
-                                ? isBn
-                                  ? 'পেমেন্ট গৃহীত ও কমিশন কর্তন হয়েছে'
-                                  : 'Customer Payment & Commission Settled'
-                                : isBn
-                                  ? 'পেমেন্ট গৃহীত হয়েছে'
-                                  : 'Payment Acknowledged'}
-                            </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>
+                                {latestCompletedPayment.metadata?.autoSettledToProvider
+                                  ? isBn
+                                    ? 'পেমেন্ট গৃহীত ও কমিশন কর্তন হয়েছে'
+                                    : 'Customer Payment & Commission Settled'
+                                  : isBn
+                                    ? 'পেমেন্ট গৃহীত হয়েছে'
+                                    : 'Payment Acknowledged'}
+                              </span>
+                            </div>
+                            {isLegacy && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                {isBn ? 'পূর্ববর্তী ফি মডেল' : 'Legacy fee model'}
+                              </span>
+                            )}
                           </div>
                           <div className="space-y-0.5 text-[11px] pt-1 border-t border-emerald-200/70 dark:border-emerald-500/20">
                             <div className="flex justify-between text-slate-700 dark:text-slate-200">
@@ -550,7 +562,11 @@ export const BookingDetailPage: React.FC = () => {
                               <span className="font-semibold">৳{Math.round(latestCompletedPayment.amount).toLocaleString('en-US')}</span>
                             </div>
                             <div className="flex justify-between text-rose-600 dark:text-rose-400">
-                              <span>{isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
+                              <span>
+                                {isLegacy
+                                  ? (isBn ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
+                                  : (isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                              </span>
                               <span className="font-semibold">
                                 −৳{Math.round(commissionAmt).toLocaleString('en-US')}
                                 {isCashMethod ? (isBn ? ' (বকেয়া)' : ' (Due to admin)') : ''}

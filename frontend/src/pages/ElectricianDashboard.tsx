@@ -103,6 +103,12 @@ export const ElectricianDashboard: React.FC = () => {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submittingQuote, setSubmittingQuote] = useState(false);
 
+  // Cash commission due settlement state (Sandbox)
+  const [partialSettleInput, setPartialSettleInput] = useState<string>('');
+  const [settlingDueKey, setSettlingDueKey] = useState<string | null>(null);
+  const [dueSettleNotice, setDueSettleNotice] = useState<string | null>(null);
+  const [dueSettleError, setDueSettleError] = useState<string | null>(null);
+
   // Reject booking modal state
   const [rejectingBooking, setRejectingBooking] = useState<Booking | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -448,7 +454,10 @@ export const ElectricianDashboard: React.FC = () => {
                     ৳{earnings ? Number(earnings.totalNet ?? earnings.availableBalance ?? earnings.totalEarnings ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                   </span>
                   <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    • {earnings ? (earnings.completedPayouts ?? earnings.completedJobs ?? 0) : 0} {isBn ? 'টি পেআউট' : 'payouts'}
+                    {(() => {
+                      const cnt = earnings ? (earnings.completedPayouts ?? earnings.completedJobs ?? 0) : 0;
+                      return `• ${cnt} ${isBn ? 'টি পেআউট' : cnt === 1 ? 'payout' : 'payouts'}`;
+                    })()}
                   </span>
                 </div>
               </div>
@@ -1226,7 +1235,7 @@ export const ElectricianDashboard: React.FC = () => {
                               {b.invoice?.totalAmount != null && (
                                 <div className="text-right pr-1">
                                   <span className="text-sm font-semibold text-slate-950 dark:text-white tabular-nums">
-                                    ৳{b.invoice.totalAmount.toFixed(0)}
+                                    ৳{Math.round(Number(b.invoice.totalAmount)).toLocaleString('en-US')}
                                   </span>
                                 </div>
                               )}
@@ -1259,12 +1268,28 @@ export const ElectricianDashboard: React.FC = () => {
             })()}
             {/* TAB 4: EARNINGS & INVOICES */}
             {activeTab === 'earnings' && (() => {
-              const jobRows = bookings.filter((b) => b.status === 'COMPLETED' || Boolean(b.invoice));
+              const ledgerEntries: any[] = Array.isArray(earnings?.ledgerEntries) ? earnings.ledgerEntries : [];
+              const ledgerByBookingId = new Map<string, any>(
+                ledgerEntries.map((le) => [String(le.bookingId), le])
+              );
+              const cashLedgerEntries: any[] = Array.isArray(earnings?.cashLedgerEntries) ? earnings.cashLedgerEntries : [];
+
+              const jobRows = [...bookings]
+                .filter((b) => b.status === 'COMPLETED' || Boolean(b.invoice) || ledgerByBookingId.has(String(b.id)))
+                .sort((a, b) => {
+                  const ta = new Date(a.invoice?.createdAt || a.updatedAt || a.scheduledAt).getTime() || 0;
+                  const tb = new Date(b.invoice?.createdAt || b.updatedAt || b.scheduledAt).getTime() || 0;
+                  return tb - ta;
+                });
+
               const paidRows = jobRows.filter((b) => b.invoice?.status === 'PAID');
               const awaitingPayRows = jobRows.filter((b) => b.invoice && b.invoice.status !== 'PAID');
               const awaitingInvoiceRows = jobRows.filter((b) => b.status === 'COMPLETED' && !b.invoice);
 
               const rowNet = (b: Booking) => {
+                const ledger = ledgerByBookingId.get(String(b.id));
+                if (ledger?.status === 'REVERSED' || b.status === 'CANCELLED') return 0;
+                if (ledger) return Number(ledger.netPayout ?? 0);
                 const gross = Number(b.invoice?.totalAmount ?? getBookingAgreedAmount(b));
                 if (b.invoice?.netPayout !== undefined) return Number(b.invoice.netPayout);
                 return computeCommissionBreakdown(gross).netPayout;
@@ -1272,11 +1297,42 @@ export const ElectricianDashboard: React.FC = () => {
 
               const computedPaidNet = paidRows.reduce((acc, b) => acc + rowNet(b), 0);
               const paidTotal = Number(earnings?.totalNet ?? earnings?.totalEarnings ?? computedPaidNet);
+              const activePaidCount = paidRows.filter((b) => {
+                const ledger = ledgerByBookingId.get(String(b.id));
+                return ledger?.status !== 'REVERSED' && b.status !== 'CANCELLED';
+              }).length;
               const commissionDueCash = Number(earnings?.commissionDue ?? 0);
+              const dueOnlyRows = cashLedgerEntries.filter((e) => e.status === 'DUE');
               const awaitingPayNet = awaitingPayRows.reduce((acc, b) => acc + rowNet(b), 0);
               const awaitingPayGross = awaitingPayRows.reduce((acc, b) => acc + Number(b.invoice?.totalAmount ?? getBookingAgreedAmount(b)), 0);
               const awaitingInvoiceGross = awaitingInvoiceRows.reduce((acc, b) => acc + getBookingAgreedAmount(b), 0);
               const awaitingInvoiceNet = awaitingInvoiceRows.reduce((acc, b) => acc + computeCommissionBreakdown(getBookingAgreedAmount(b)).netPayout, 0);
+
+              const handleSettleDue = async (payload: { ledgerId?: string; amount?: number }, key: string) => {
+                setDueSettleError(null);
+                setDueSettleNotice(null);
+                setSettlingDueKey(key);
+                try {
+                  const res = await invoiceService.settleCommissionDue({
+                    ...payload,
+                    method: 'SSLCOMMERZ_SANDBOX',
+                  });
+                  setPartialSettleInput('');
+                  setDueSettleNotice(
+                    isBn
+                      ? `স্যান্ডবক্সের মাধ্যমে ৳${Math.round(Number(res.settledAmount || 0)).toLocaleString('en-US')} বকেয়া কমিশন পরিশোধ হয়েছে (রেফ: ${res.settlementRef})।`
+                      : `Settled ৳${Math.round(Number(res.settledAmount || 0)).toLocaleString('en-US')} via Sandbox (Ref: ${res.settlementRef}). Remaining due: ৳${Math.round(Number(res.remainingTotalDue || 0)).toLocaleString('en-US')}.`
+                  );
+                  await fetchData(true);
+                } catch (err: any) {
+                  setDueSettleError(
+                    err?.response?.data?.error?.message ||
+                    (isBn ? 'কমিশন পরিশোধ করা যায়নি।' : 'Could not complete sandbox settlement.')
+                  );
+                } finally {
+                  setSettlingDueKey(null);
+                }
+              };
 
               return (
                 <div className="space-y-4">
@@ -1289,7 +1345,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{paidTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {paidRows.length} {isBn ? 'টি পরিশোধিত কাজ (১০% কমিশন বাদে)' : 'paid jobs (after 10% commission)'}
+                        {activePaidCount} {isBn ? 'টি পরিশোধিত কাজ (কমিশন বাদে)' : `${activePaidCount === 1 ? 'paid job' : 'paid jobs'} (after commission)`}
                       </p>
                     </div>
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-amber-500/30">
@@ -1300,7 +1356,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{awaitingPayNet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {awaitingPayRows.length} {isBn ? 'টি কাজ' : 'jobs'} • {isBn ? 'মোট' : 'gross'} ৳{Math.round(awaitingPayGross).toLocaleString('en-US')}
+                        {awaitingPayRows.length} {isBn ? 'টি কাজ' : awaitingPayRows.length === 1 ? 'job' : 'jobs'} • {isBn ? 'মোট' : 'gross'} ৳{Math.round(awaitingPayGross).toLocaleString('en-US')}
                       </p>
                     </div>
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-300 dark:border-slate-700">
@@ -1311,7 +1367,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{awaitingInvoiceNet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {awaitingInvoiceRows.length} {isBn ? 'টি কাজ' : 'jobs'} • {isBn ? 'মোট' : 'gross'} ৳{Math.round(awaitingInvoiceGross).toLocaleString('en-US')}
+                        {awaitingInvoiceRows.length} {isBn ? 'টি কাজ' : awaitingInvoiceRows.length === 1 ? 'job' : 'jobs'} • {isBn ? 'মোট' : 'gross'} ৳{Math.round(awaitingInvoiceGross).toLocaleString('en-US')}
                       </p>
                     </div>
                     <div className={`p-4 rounded-2xl bg-white dark:bg-[#0D1322] border ${commissionDueCash > 0 ? 'border-rose-500/40' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
@@ -1323,11 +1379,211 @@ export const ElectricianDashboard: React.FC = () => {
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {commissionDueCash > 0
-                          ? (isBn ? 'অ্যাডমিনের কাছে পরিশোধযোগ্য' : 'Commission owed to admin')
+                          ? (isBn
+                            ? `${dueOnlyRows.length}টি নগদ কাজে ভোল্টফিক্সের বকেয়া`
+                            : `${dueOnlyRows.length} cash ${dueOnlyRows.length === 1 ? 'job' : 'jobs'} owed to VoltFix`)
                           : (isBn ? 'কোনো বকেয়া কমিশন নেই' : 'All cash commissions settled')}
                       </p>
                     </div>
                   </div>
+
+                  {/* Cash Commission Due Breakdown & Sandbox Settlement */}
+                  {(cashLedgerEntries.length > 0 || commissionDueCash > 0) && (
+                    <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-rose-500/25 overflow-hidden">
+                      <div className="px-4 py-3.5 border-b border-slate-200 dark:border-white/[0.08] bg-rose-50/50 dark:bg-rose-500/[0.05] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                              {isBn ? 'নগদ কাজের বকেয়া কমিশন বিবরণ ও পরিশোধ' : 'Commission Due Breakdown (Cash Jobs)'}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              {isBn ? 'স্যান্ডবক্স সেটেলমেন্ট' : 'Sandbox Settlement Available'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300">
+                            {isBn
+                              ? 'আপনি গ্রাহকদের কাছ থেকে সরাসরি নগদ টাকা গ্রহণ করেছেন। এই কাজগুলোর প্ল্যাটফর্ম কমিশন ভোল্টফিক্সকে পরিশোধযোগ্য।'
+                              : 'You collected cash directly from customers. Platform commission on these jobs is due to VoltFix.'}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {isBn
+                              ? `মোট বকেয়া = ৳${commissionDueCash.toLocaleString('en-US')} (${dueOnlyRows.length}টি অপরিশোধিত নগদ কাজের যোগফল)। নিচে স্যান্ডবক্স দিয়ে পুরো বা আংশিক পরিশোধ করুন।`
+                              : `Total due = ৳${commissionDueCash.toLocaleString('en-US')} (sum of ${dueOnlyRows.length} unpaid Due ${dueOnlyRows.length === 1 ? 'row' : 'rows'}). Settle in full or partially (oldest due first) via Sandbox, or Admin can mark settled.`}
+                          </p>
+                        </div>
+
+                        {commissionDueCash > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={1}
+                                max={commissionDueCash}
+                                step="1"
+                                value={partialSettleInput}
+                                onChange={(e) => {
+                                  setPartialSettleInput(e.target.value);
+                                  if (dueSettleError) setDueSettleError(null);
+                                }}
+                                placeholder={isBn ? 'আংশিক ৳ পরিমাণ' : 'Partial amount (৳)'}
+                                className="w-36 h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={settlingDueKey !== null || !partialSettleInput}
+                                onClick={() => {
+                                  const amt = Number(partialSettleInput);
+                                  if (!amt || amt <= 0 || amt > commissionDueCash) {
+                                    setDueSettleError(
+                                      isBn
+                                        ? `১ থেকে ৳${commissionDueCash.toLocaleString('en-US')} এর মধ্যে পরিমাণ লিখুন।`
+                                        : `Enter a valid amount between ৳1 and ৳${commissionDueCash.toLocaleString('en-US')}.`
+                                    );
+                                    return;
+                                  }
+                                  handleSettleDue({ amount: amt }, 'CUSTOM');
+                                }}
+                                className="btn-secondary !h-9 !px-3 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                {settlingDueKey === 'CUSTOM'
+                                  ? (isBn ? 'প্রক্রিয়াধীন...' : 'Processing...')
+                                  : (isBn ? 'আংশিক পরিশোধ (স্যান্ডবক্স)' : 'Pay Partial (Sandbox)')}
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={settlingDueKey !== null}
+                              onClick={() => handleSettleDue({}, 'ALL')}
+                              className="btn-primary !h-9 !px-3.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {settlingDueKey === 'ALL'
+                                ? (isBn ? 'পরিশোধ হচ্ছে...' : 'Settling...')
+                                : (isBn
+                                  ? `সম্পূর্ণ বকেয়া পরিশোধ ৳${commissionDueCash.toLocaleString('en-US')} (স্যান্ডবক্স)`
+                                  : `Settle Full Due ৳${commissionDueCash.toLocaleString('en-US')} (Sandbox)`)}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {dueSettleNotice && (
+                        <div className="mx-4 mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                          {dueSettleNotice}
+                        </div>
+                      )}
+                      {dueSettleError && (
+                        <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                          {dueSettleError}
+                        </div>
+                      )}
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
+                            <tr>
+                              <th className="py-2.5 px-3 font-semibold">{isBn ? 'কাজ #' : 'Job ID'}</th>
+                              <th className="py-2.5 px-3 font-semibold">{isBn ? 'তারিখ' : 'Date'}</th>
+                              <th className="py-2.5 px-3 font-semibold">{isBn ? 'গ্রাহক' : 'Customer'}</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'গৃহীত নগদ' : 'Gross Cash'}</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">{isBn ? 'হার' : 'Rate'}</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'কমিশন বকেয়া' : 'Commission Due'}</th>
+                              <th className="py-2.5 px-3 font-semibold">{isBn ? 'অবস্থা' : 'Status'}</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'কার্যক্রম' : 'Action'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                            {cashLedgerEntries.map((row) => {
+                              const gross = Math.round(Number(row.grossAmount || 0));
+                              const comm = Math.round(Number(row.commissionAmount || 0));
+                              const settledAmt = Math.round(Number(row.settledAmount || 0));
+                              const remDue = row.status === 'DUE' ? Math.max(0, Math.round(Number(row.remainingDue ?? (comm - settledAmt)))) : 0;
+                              const statusBadge =
+                                row.status === 'SETTLED'
+                                  ? (isBn ? 'পরিশোধিত (Settled)' : 'Settled')
+                                  : row.status === 'REVERSED'
+                                    ? (isBn ? 'বাতিল / রিভার্সড' : 'Reversed')
+                                    : (isBn ? 'বকেয়া (Due)' : 'Due');
+                              const statusCls =
+                                row.status === 'SETTLED'
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                  : row.status === 'REVERSED'
+                                    ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                                    : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
+
+                              return (
+                                <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                                  <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                                    #{row.bookingNumber}
+                                    {row.isLegacy && (
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-sans font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                        {isBn ? 'পূর্ববর্তী ফি মডেল' : 'Legacy fee model'}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                    {formatNotificationDate(row.createdAt, language)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-700 dark:text-slate-200">
+                                    {row.customerName}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-white">
+                                    ৳{gross.toLocaleString('en-US')}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center text-slate-500">
+                                    {Math.round(Number(row.commissionRate || 0.1) * 100)}%
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                                    {row.status === 'DUE' ? (
+                                      <span className="font-bold text-rose-600 dark:text-rose-400">
+                                        ৳{remDue.toLocaleString('en-US')}
+                                        {settledAmt > 0 && (
+                                          <span className="block text-[10px] font-normal text-slate-400">
+                                            (Paid ৳{settledAmt.toLocaleString('en-US')} of ৳{comm.toLocaleString('en-US')})
+                                          </span>
+                                        )}
+                                      </span>
+                                    ) : row.status === 'SETTLED' ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        ৳{comm.toLocaleString('en-US')} paid
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400 line-through">৳{comm.toLocaleString('en-US')}</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${statusCls}`}>
+                                      {statusBadge}
+                                    </span>
+                                    {row.status === 'SETTLED' && row.settledAt && (
+                                      <span className="block text-[10px] text-slate-400 mt-0.5">
+                                        {formatNotificationDate(row.settledAt, language)}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    {row.status === 'DUE' ? (
+                                      <button
+                                        type="button"
+                                        disabled={settlingDueKey !== null}
+                                        onClick={() => handleSettleDue({ ledgerId: row.id }, row.id)}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-[10px] font-bold hover:opacity-90 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                      >
+                                        {settlingDueKey === row.id
+                                          ? (isBn ? 'পরিশোধ হচ্ছে...' : 'Settling...')
+                                          : (isBn ? `পরিশোধ ৳${remDue.toLocaleString('en-US')} (স্যান্ডবক্স)` : `Settle ৳${remDue.toLocaleString('en-US')} (Sandbox)`)}
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400">{row.settlementMethod || '—'}</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
@@ -1335,7 +1591,7 @@ export const ElectricianDashboard: React.FC = () => {
                         {isBn ? 'কাজ অনুযায়ী আয় ও কমিশন লেনদেন' : 'Per-Job Earnings & Commission History'}
                       </h3>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {jobRows.length} {isBn ? 'টি কাজ' : 'jobs'}
+                        {jobRows.length} {isBn ? 'টি কাজ' : jobRows.length === 1 ? 'job' : 'jobs'}
                       </span>
                     </div>
                     {jobRows.length === 0 ? (
@@ -1345,17 +1601,36 @@ export const ElectricianDashboard: React.FC = () => {
                     ) : (
                       <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                         {jobRows.map((b) => {
-                          const grossAmt = Math.round(Number(b.invoice?.totalAmount ?? getBookingAgreedAmount(b)));
+                          const ledger = ledgerByBookingId.get(String(b.id));
+                          const isReversed = ledger?.status === 'REVERSED' || (b.status === 'CANCELLED' && b.payments?.some((p) => p.status === 'REFUNDED'));
+                          const isLegacy = Boolean(
+                            b.invoice?.isLegacy ||
+                            ledger?.isLegacy ||
+                            (b.invoice && b.invoice.totalAmount > b.invoice.laborCost + b.invoice.partsCost + b.invoice.tax + 0.5)
+                          );
+                          const grossAmt = Math.round(Number(ledger?.grossAmount ?? b.invoice?.totalAmount ?? getBookingAgreedAmount(b)));
                           const split = computeCommissionBreakdown(grossAmt, b.invoice?.commissionRate ?? 0.10);
-                          const commissionAmt = b.invoice && b.invoice.platformFee > 0 ? Math.round(b.invoice.platformFee) : split.commissionAmount;
-                          const netAmt = b.invoice?.netPayout !== undefined ? Math.round(b.invoice.netPayout) : Math.max(0, grossAmt - commissionAmt);
+                          const commissionAmt = Math.round(
+                            ledger?.commissionAmount ??
+                            (b.invoice && b.invoice.platformFee > 0 ? b.invoice.platformFee : split.commissionAmount)
+                          );
+                          const netAmt = isReversed
+                            ? 0
+                            : Math.round(
+                              ledger?.netPayout ??
+                              (b.invoice?.netPayout !== undefined ? b.invoice.netPayout : Math.max(0, grossAmt - commissionAmt))
+                            );
                           const isPaid = b.invoice?.status === 'PAID';
-                          const statusBadge = isPaid
-                            ? `Paid out ৳${netAmt.toLocaleString('en-US')}`
-                            : b.invoice
-                              ? `Awaiting Payment ৳${grossAmt.toLocaleString('en-US')} (gross)`
-                              : `Awaiting Invoice · Gross ৳${grossAmt.toLocaleString('en-US')}`;
-                          const dateStamp = b.invoice?.createdAt || b.updatedAt || b.scheduledAt;
+                          const statusBadge = isReversed
+                            ? (isBn ? 'রিভার্সড / ফেরত — নিট ৳০' : 'Reversed / Refunded · Net ৳0')
+                            : isPaid
+                              ? ledger?.status === 'DUE'
+                                ? (isBn ? `নগদ সংগৃহীত · কমিশন বকেয়া ৳${Math.round(ledger.remainingDue ?? commissionAmt).toLocaleString('en-US')}` : `Cash collected · Commission due ৳${Math.round(ledger.remainingDue ?? commissionAmt).toLocaleString('en-US')}`)
+                                : (isBn ? `পরিশোধিত ৳${netAmt.toLocaleString('en-US')}` : `Paid out ৳${netAmt.toLocaleString('en-US')}`)
+                              : b.invoice
+                                ? (isBn ? `পেমেন্ট অপেক্ষমাণ ৳${grossAmt.toLocaleString('en-US')} (মোট)` : `Awaiting Payment ৳${grossAmt.toLocaleString('en-US')} (gross)`)
+                                : (isBn ? `ইনভয়েস বাকি · মোট ৳${grossAmt.toLocaleString('en-US')}` : `Awaiting Invoice · Gross ৳${grossAmt.toLocaleString('en-US')}`);
+                          const dateStamp = ledger?.createdAt || b.invoice?.createdAt || b.updatedAt || b.scheduledAt;
 
                           return (
                             <div key={b.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
@@ -1364,37 +1639,52 @@ export const ElectricianDashboard: React.FC = () => {
                                   <p className="font-bold text-slate-900 dark:text-white">
                                     #{b.bookingNumber} · {b.customer?.name || 'Customer'}
                                   </p>
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isPaid
-                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isReversed
+                                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                    : isPaid
+                                      ? ledger?.status === 'DUE'
+                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                                     }`}>
                                     {statusBadge}
                                   </span>
+                                  {isLegacy && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                      {isBn ? 'পূর্ববর্তী ফি মডেল' : 'Legacy fee model'}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-slate-500 dark:text-slate-400">
                                   {formatNotificationDate(dateStamp, language)} · {isBn ? 'কাজের সময়:' : 'Job:'} {formatBdDateTime(b.scheduledAt)}
                                 </p>
-                                {isPaid ? (
+                                {isReversed ? (
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5 text-rose-600 dark:text-rose-400">
+                                    <span>{isBn ? 'কমিশন ও নিট আয় ফেরত/বাতিল করা হয়েছে' : 'Commission & provider net reversed after refund/cancellation'}</span>
+                                  </div>
+                                ) : isPaid ? (
                                   <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5">
                                     <span className="text-slate-700 dark:text-slate-200 font-medium">
-                                      Customer payment ৳{grossAmt.toLocaleString('en-US')}
+                                      {isBn ? 'গ্রাহকের পেমেন্ট' : 'Customer payment'} ৳{grossAmt.toLocaleString('en-US')}
                                     </span>
                                     <span className="text-slate-400">→</span>
                                     <span className="text-rose-600 dark:text-rose-400 font-medium">
-                                      Platform commission −৳{commissionAmt.toLocaleString('en-US')}
+                                      {isLegacy
+                                        ? (isBn ? 'পূর্ববর্তী ফি' : 'Legacy platform fee')
+                                        : (isBn ? 'প্ল্যাটফর্ম কমিশন' : 'Platform commission')} −৳{commissionAmt.toLocaleString('en-US')}
                                     </span>
                                     <span className="text-slate-400">→</span>
                                     <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                      Net earning ৳{netAmt.toLocaleString('en-US')}
+                                      {isBn ? 'নিট আয়' : 'Net earning'} ৳{netAmt.toLocaleString('en-US')}
                                     </span>
                                   </div>
                                 ) : (
                                   <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5 text-slate-600 dark:text-slate-300">
-                                    <span>Customer total ৳{grossAmt.toLocaleString('en-US')}</span>
+                                    <span>{isBn ? 'গ্রাহকের মোট বিল' : 'Customer total'} ৳{grossAmt.toLocaleString('en-US')}</span>
                                     <span>·</span>
-                                    <span className="text-rose-600 dark:text-rose-400">Commission (10%) −৳{commissionAmt.toLocaleString('en-US')}</span>
+                                    <span className="text-rose-600 dark:text-rose-400">{isBn ? 'কমিশন (১০%)' : 'Commission (10%)'} −৳{commissionAmt.toLocaleString('en-US')}</span>
                                     <span>·</span>
-                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Net payable ৳{netAmt.toLocaleString('en-US')}</span>
+                                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">{isBn ? 'নিট প্রাপ্য' : 'Net payable'} ৳{netAmt.toLocaleString('en-US')}</span>
                                   </div>
                                 )}
                               </div>

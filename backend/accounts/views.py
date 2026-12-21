@@ -448,8 +448,12 @@ def admin_analytics_view(request):
         if inv.booking_id not in paid_payment_booking_ids
     )
     total_revenue = round(max(paid_payments_sum + extra_invoice_sum, paid_invoices_sum), 2)
-    ledger_sum = CommissionLedger.objects.exclude(status=CommissionStatus.REVERSED).values_list('commissionAmount', flat=True)
-    platform_earnings = round(sum(float(x) for x in ledger_sum), 2) if ledger_sum else round(float(round(total_revenue * comm_rate)), 2)
+    earned_rows = CommissionLedger.objects.filter(status__in=[CommissionStatus.DEDUCTED, CommissionStatus.SETTLED]).values_list('commissionAmount', flat=True)
+    partial_due_rows = CommissionLedger.objects.filter(status=CommissionStatus.DUE).values_list('settledAmount', flat=True)
+    if CommissionLedger.objects.exists():
+        platform_earnings = round(sum(float(x) for x in earned_rows) + sum(float(x or 0.0) for x in partial_due_rows), 2)
+    else:
+        platform_earnings = round(float(round(total_revenue * comm_rate)), 2)
 
     paid_count = len(filtered_payments) + sum(
         1 for inv in filtered_invoices if inv.booking_id not in paid_payment_booking_ids

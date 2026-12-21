@@ -42,6 +42,19 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
     method_upper = str(raw_method or 'ONLINE').upper().strip()
     is_cash = method_upper in ('COD', 'CASH')
     entry_status = CommissionStatus.DUE if is_cash else CommissionStatus.DEDUCTED
+    existing = CommissionLedger.objects.filter(payment=payment).first()
+    if existing and existing.status == CommissionStatus.SETTLED:
+        entry_status = CommissionStatus.SETTLED
+    is_legacy = False
+    if invoice:
+        subtotal = round(float(invoice.laborCost or 0.0) + float(invoice.partsCost or 0.0) + float(invoice.tax or 0.0), 2)
+        is_legacy = subtotal > 0 and float(invoice.totalAmount or 0.0) > subtotal + 0.5
+        if is_legacy:
+            gross = round(float(invoice.totalAmount or payment.amount or 0.0), 2)
+            commission = round(float(invoice.platformFee if invoice.platformFee is not None else max(0.0, gross - subtotal)), 2)
+            net_payout = round(max(0.0, gross - commission), 2)
+
+    settled_amt = commission if entry_status == CommissionStatus.SETTLED else (float(existing.settledAmount) if existing else 0.0)
     entry, _ = CommissionLedger.objects.update_or_create(
         payment=payment,
         defaults={
@@ -52,8 +65,10 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
             'grossAmount': gross,
             'commissionRate': rate,
             'commissionAmount': commission,
+            'settledAmount': settled_amt,
             'netPayout': net_payout,
             'paymentMethod': method_upper,
+            'isLegacy': is_legacy,
             'status': entry_status,
         },
     )
@@ -420,13 +435,22 @@ def get_earnings(request):
     if all_entries.exists():
         total_gross = round(float(active_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
         total_commission = round(float(active_entries.aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+        deducted_commission = round(float(active_entries.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+        settled_commission = round(
+            float(active_entries.filter(status=CommissionStatus.SETTLED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0)
+            + float(active_entries.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('settledAmount'))['sum'] or 0.0),
+            2,
+        )
         total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        due_rows = list(active_entries.filter(status=CommissionStatus.DUE))
         commission_due = round(
-            float(active_entries.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+            sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows),
             2,
         )
         total_payouts_count = active_entries.count()
     else:
+        deducted_commission = 0.0
+        settled_commission = 0.0
         paid_invoices = Invoice.objects.filter(
             Q(electrician=profile) | Q(booking__electrician=profile),
             status=InvoiceStatus.PAID,
@@ -444,6 +468,7 @@ def get_earnings(request):
             2,
         )
         _, total_commission, total_net, _ = calculate_commission_split(total_gross)
+        deducted_commission = total_commission
         commission_due = round(
             float(
                 sum(
@@ -455,19 +480,134 @@ def get_earnings(request):
         )
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
 
+    cash_ledger_qs = all_entries.filter(
+        Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED])
+        | Q(paymentMethod__in=['COD', 'CASH'])
+    ).select_related('booking', 'customer').order_by('-createdAt')
+    all_ledger_qs = all_entries.select_related('booking', 'customer').order_by('-createdAt')
+
     return api_success(data={
         'totalNet': total_net,
         'totalEarnings': total_net,
         'totalGross': total_gross,
         'platformFee': total_commission,
         'totalCommission': total_commission,
+        'deductedCommission': deducted_commission,
+        'settledCommission': settled_commission,
         'commissionDue': commission_due,
         'commissionRate': get_commission_rate(),
         'availableBalance': total_net,
         'completedPayouts': total_payouts_count,
         'completedJobs': total_payouts_count,
         'totalPayouts': total_payouts_count,
+        'cashLedgerEntries': CommissionLedgerSerializer(cash_ledger_qs, many=True).data,
+        'ledgerEntries': CommissionLedgerSerializer(all_ledger_qs, many=True).data,
     })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def settle_provider_commission(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Only service providers can settle provider cash commission', code='FORBIDDEN', status_code=403)
+
+    ledger_id = request.data.get('ledgerId')
+    raw_amount = request.data.get('amount')
+    method = str(request.data.get('method') or 'SSLCOMMERZ_SANDBOX').upper().strip()
+    if method not in ('SSLCOMMERZ_SANDBOX', 'BKASH_SANDBOX', 'CARD_SANDBOX', 'ADMIN_MANUAL'):
+        method = 'SSLCOMMERZ_SANDBOX'
+
+    due_qs = CommissionLedger.objects.select_for_update().select_related('booking').filter(
+        electrician=profile,
+        status=CommissionStatus.DUE,
+    ).order_by('createdAt')
+
+    if ledger_id:
+        due_qs = due_qs.filter(id=ledger_id)
+
+    due_entries = list(due_qs)
+    if not due_entries:
+        return api_error('No outstanding cash commission due found.', code='NO_DUE_BALANCE', status_code=400)
+
+    total_available_due = round(
+        sum(max(0.0, float(e.commissionAmount or 0.0) - float(e.settledAmount or 0.0)) for e in due_entries),
+        2,
+    )
+    if total_available_due <= 0:
+        return api_error('No remaining commission due balance.', code='NO_DUE_BALANCE', status_code=400)
+
+    if raw_amount is not None and str(raw_amount).strip() != '':
+        try:
+            target_amount = round(float(raw_amount), 2)
+        except (TypeError, ValueError):
+            return api_error('Enter a valid settlement amount.', code='INVALID_AMOUNT', status_code=400)
+        if target_amount <= 0:
+            return api_error('Settlement amount must be greater than ৳0.', code='INVALID_AMOUNT', status_code=400)
+        if target_amount > total_available_due + 0.01:
+            return api_error(
+                f'Settlement amount (৳{target_amount:.2f}) exceeds total due balance (৳{total_available_due:.2f}).',
+                code='EXCEEDS_DUE_BALANCE',
+                status_code=400,
+            )
+    else:
+        target_amount = total_available_due
+
+    now = timezone.now()
+    ref_code = f"SBX-COMM-{uuid.uuid4().hex[:8].upper()}"
+    remaining_to_apply = target_amount
+    touched_entries = []
+
+    for entry in due_entries:
+        if remaining_to_apply <= 0.009:
+            break
+        row_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        if row_rem <= 0:
+            continue
+        applied = round(min(row_rem, remaining_to_apply), 2)
+        entry.settledAmount = round(float(entry.settledAmount or 0.0) + applied, 2)
+        entry.settlementMethod = method
+        entry.settlementRef = ref_code
+        new_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        if new_rem <= 0.01:
+            entry.settledAmount = float(entry.commissionAmount)
+            entry.status = CommissionStatus.SETTLED
+            entry.settledAt = now
+        entry.save(update_fields=['settledAmount', 'settlementMethod', 'settlementRef', 'status', 'settledAt', 'updatedAt'])
+        touched_entries.append(entry)
+        remaining_to_apply = round(remaining_to_apply - applied, 2)
+
+    remaining_total = round(
+        sum(
+            max(0.0, float(e.commissionAmount or 0.0) - float(e.settledAmount or 0.0))
+            for e in CommissionLedger.objects.filter(electrician=profile, status=CommissionStatus.DUE)
+        ),
+        2,
+    )
+
+    try:
+        from accounts.models import Notification
+        Notification.objects.create(
+            user=request.user,
+            title='Cash Commission Settled (Sandbox)',
+            message=f'Settled ৳{target_amount:,.0f} via {method.replace("_", " ")} (Ref: {ref_code}). Remaining cash due: ৳{remaining_total:,.0f}.',
+            type='PAYMENT',
+            entityType='CommissionLedger',
+            entityId=str(touched_entries[0].id) if touched_entries else None,
+        )
+    except Exception:
+        pass
+
+    return api_success(
+        data={
+            'settledAmount': target_amount,
+            'remainingTotalDue': remaining_total,
+            'settlementRef': ref_code,
+            'settledEntries': CommissionLedgerSerializer(touched_entries, many=True).data,
+        },
+        message=f'Settled ৳{target_amount:,.0f} commission due via Sandbox.',
+    )
 
 
 @api_view(['POST'])
@@ -916,38 +1056,65 @@ def admin_commissions_view(request):
     if getattr(request.user, 'role', '') != 'ADMIN':
         return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
 
+    from datetime import timedelta, timezone as dt_timezone
     from django.db.models import Sum
-    entries = CommissionLedger.objects.select_related('booking', 'electrician__user', 'customer').all()
+    entries = CommissionLedger.objects.select_related('booking', 'electrician__user', 'customer').order_by('-createdAt')
     active = entries.exclude(status=CommissionStatus.REVERSED)
 
-    now = timezone.now()
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    bd_tz = dt_timezone(timedelta(hours=6))
+    now_bd = timezone.now().astimezone(bd_tz)
+    month_start = now_bd.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
-    total_commission = round(float(active.aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
-    deducted_commission = round(float(active.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
-    due_commission = round(float(active.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
-    this_month_commission = round(
-        float(active.filter(createdAt__gte=month_start).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+    deducted_commission = round(
+        float(active.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
         2,
     )
+    settled_full = float(active.filter(status=CommissionStatus.SETTLED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0)
+    settled_partial = float(active.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('settledAmount'))['sum'] or 0.0)
+    settled_commission = round(settled_full + settled_partial, 2)
+    total_commission = round(deducted_commission + settled_commission, 2)
+
+    due_rows = list(active.filter(status=CommissionStatus.DUE))
+    due_commission = round(
+        sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows),
+        2,
+    )
+
+    this_month_deducted = float(
+        active.filter(status=CommissionStatus.DEDUCTED, createdAt__gte=month_start).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0
+    )
+    this_month_settled = 0.0
+    for r in active.filter(status__in=[CommissionStatus.SETTLED, CommissionStatus.DUE]):
+        ts = r.settledAt or r.createdAt
+        if ts and ts >= month_start:
+            this_month_settled += float(r.commissionAmount if r.status == CommissionStatus.SETTLED else (r.settledAmount or 0.0))
+    this_month_commission = round(this_month_deducted + this_month_settled, 2)
+
     reversed_commission = round(
         float(entries.filter(status=CommissionStatus.REVERSED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
         2,
     )
+    legacy_entries = [r for r in active if r.isLegacy and r.status in (CommissionStatus.DEDUCTED, CommissionStatus.SETTLED)]
+    legacy_commission_earned = round(sum(float(r.commissionAmount or 0.0) for r in legacy_entries), 2)
     serialized_entries = CommissionLedgerSerializer(entries, many=True).data
 
     return api_success(data={
         'commissionRate': get_commission_rate(),
         'totalCommission': total_commission,
         'deductedCommission': deducted_commission,
+        'settledCommission': settled_commission,
         'dueCommission': due_commission,
         'thisMonthCommission': this_month_commission,
         'reversedCommission': reversed_commission,
         'summary': {
             'totalCommissionEarned': total_commission,
+            'deductedCommission': deducted_commission,
+            'settledCommission': settled_commission,
             'commissionThisMonth': this_month_commission,
             'commissionDueCash': due_commission,
             'commissionReversed': reversed_commission,
+            'legacyCommissionEarned': legacy_commission_earned,
+            'legacyEarnedCount': len(legacy_entries),
             'totalCount': len(serialized_entries),
         },
         'entries': serialized_entries,
@@ -962,12 +1129,29 @@ def admin_settle_commission_view(request, id):
     if getattr(request.user, 'role', '') != 'ADMIN':
         return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
 
-    entry = CommissionLedger.objects.select_for_update().filter(id=id).first()
+    entry = CommissionLedger.objects.select_for_update().select_related('booking', 'electrician__user').filter(id=id).first()
     if not entry:
         return api_error('Commission entry not found', code='NOT_FOUND', status_code=404)
 
     if entry.status == CommissionStatus.DUE:
-        entry.status = CommissionStatus.DEDUCTED
-        entry.save(update_fields=['status', 'updatedAt'])
+        now = timezone.now()
+        entry.settledAmount = float(entry.commissionAmount or 0.0)
+        entry.status = CommissionStatus.SETTLED
+        entry.settledAt = now
+        entry.settlementMethod = 'ADMIN_MANUAL'
+        entry.settlementRef = f'ADM-{entry.booking.bookingNumber}'
+        entry.save(update_fields=['settledAmount', 'status', 'settledAt', 'settlementMethod', 'settlementRef', 'updatedAt'])
+        try:
+            from accounts.models import Notification
+            Notification.objects.create(
+                user=entry.electrician.user,
+                title=f'Commission Settled for #{entry.booking.bookingNumber}',
+                message=f'Admin marked ৳{entry.commissionAmount:,.0f} cash commission on #{entry.booking.bookingNumber} as settled.',
+                type='PAYMENT',
+                entityType='CommissionLedger',
+                entityId=str(entry.id),
+            )
+        except Exception:
+            pass
 
     return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission settled.')
