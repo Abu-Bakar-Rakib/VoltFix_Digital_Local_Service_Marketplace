@@ -19,6 +19,7 @@ interface AuthRequiredModalProps {
   service?: Service;
   redirectUrl?: string;
   onLoginSuccess?: () => void;
+  actionType?: 'book' | 'save';
 }
 
 export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
@@ -28,6 +29,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
   service,
   redirectUrl,
   onLoginSuccess,
+  actionType = 'book',
 }) => {
   const navigate = useNavigate();
 
@@ -69,10 +71,12 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
           </div>
           <div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-              Sign In Required to Book
+              {actionType === 'save' ? 'Sign In Required to Save' : 'Sign In Required to Book'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Please sign in or register before scheduling your service specialist
+              {actionType === 'save'
+                ? 'Please sign in or register to save this specialist to your favorites'
+                : 'Please sign in or register before scheduling your service specialist'}
             </p>
           </div>
         </div>

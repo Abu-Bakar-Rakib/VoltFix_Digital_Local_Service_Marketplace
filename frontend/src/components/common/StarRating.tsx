@@ -57,12 +57,18 @@ export const StarRating: React.FC<StarRatingProps> = ({
       </div>
 
       {showText && (
-        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-1">
-          {rating.toFixed(1)}
-          {typeof reviewCount === 'number' && (
-            <span className="text-slate-500 dark:text-slate-400 font-normal ml-0.5">({reviewCount})</span>
-          )}
-        </span>
+        reviewCount === 0 ? (
+          <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] ml-1">
+            New
+          </span>
+        ) : (
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-1">
+            {rating.toFixed(1)}
+            {typeof reviewCount === 'number' && (
+              <span className="text-slate-500 dark:text-slate-400 font-normal ml-0.5">({reviewCount})</span>
+            )}
+          </span>
+        )
       )}
     </div>
   );

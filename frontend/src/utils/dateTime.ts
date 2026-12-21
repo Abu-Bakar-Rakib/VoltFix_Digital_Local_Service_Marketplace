@@ -75,6 +75,37 @@ export const getBdDateInputValue = (offsetDays = 0): string => {
   return `${y}-${m}-${d}`;
 };
 
+export const getBdDisplayDateValue = (offsetDays = 0): string => {
+  const iso = getBdDateInputValue(offsetDays);
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+};
+
+/** Validates a dd/mm/yyyy string as a real calendar date >= today (Asia/Dhaka). */
+export const validateDdMmYyyy = (raw: string): { valid: boolean; iso?: string; error?: string } => {
+  const trimmed = (raw || '').trim();
+  const match = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) {
+    return { valid: false, error: 'Use dd/mm/yyyy format (e.g. 25/12/2026).' };
+  }
+  const day = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const year = parseInt(match[3], 10);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return { valid: false, error: 'Please enter a valid calendar date.' };
+  }
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (iso < getBdDateInputValue(0)) {
+    return { valid: false, error: 'Date cannot be in the past.' };
+  }
+  return { valid: true, iso };
+};
+
 /** Parse a date input string + time string as Asia/Dhaka (GMT+6) and return UTC ISO string. */
 export const toBdIsoString = (dateStr: string, timeStr = '10:00'): string => {
   try {

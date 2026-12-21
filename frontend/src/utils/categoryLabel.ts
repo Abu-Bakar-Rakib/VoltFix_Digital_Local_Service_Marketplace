@@ -17,6 +17,8 @@ const CATEGORY_BN_BY_SLUG: Record<string, string> = {
   'panel-breaker-upgrades': 'প্যানেল ও ব্রেকার আপগ্রেড',
   'pest-control': 'পেস্ট কন্ট্রোল সেবা',
   'plumbing-sanitary': 'প্লাম্বিং ও স্যানিটারি',
+  'residential-wiring': 'আবাসিক ওয়্যারিং',
+  'solar-inverter-setup': 'সোলার ও ইনভার্টার সেটআপ',
 };
 
 const CATEGORY_BN_BY_NAME: Record<string, string> = {
@@ -35,6 +37,8 @@ const CATEGORY_BN_BY_NAME: Record<string, string> = {
   'Panel & Breaker Upgrades': 'প্যানেল ও ব্রেকার আপগ্রেড',
   'Pest Control Services': 'পেস্ট কন্ট্রোল সেবা',
   'Plumbing & Sanitary': 'প্লাম্বিং ও স্যানিটারি',
+  'Residential Wiring': 'আবাসিক ওয়্যারিং',
+  'Solar & Inverter Setup': 'সোলার ও ইনভার্টার সেটআপ',
 };
 
 /**

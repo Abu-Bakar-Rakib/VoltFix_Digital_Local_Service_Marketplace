@@ -40,13 +40,13 @@ const SCENARIOS: DispatchScenario[] = [
     proEn: 'Tariqul Islam',
     proBn: 'তারিকুল ইসলাম',
     initials: 'TI',
-    rating: '4.9',
+    rating: '5.0 (1)',
     tradeEn: 'Electrical & Panels',
     tradeBn: 'ইলেকট্রিক্যাল ও প্যানেল',
-    etaEn: '12 min',
-    etaBn: '১২ মিনিট',
-    rateEn: '৳350 / hr',
-    rateBn: '৳৩৫০ / ঘণ্টা',
+    etaEn: 'Sample',
+    etaBn: 'নমুনা',
+    rateEn: '৳450 / hr',
+    rateBn: '৳৪৫০ / ঘণ্টা',
     proCoords: [23.7925, 90.4078],
     customerCoords: [23.7808, 90.4161],
   },
@@ -272,7 +272,7 @@ export const HeroDispatchIllustration: React.FC = () => {
           <div className="px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-white/[0.06] flex items-center justify-center gap-2 text-xs bg-slate-50/60 dark:bg-white/[0.02]">
             <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>{isBn ? 'লাইভ ডিসপ্যাচ · ঢাকা' : 'Live dispatch · Dhaka'}</span>
+              <span>{isBn ? 'নমুনা ডিসপ্যাচ · ঢাকা' : 'Sample dispatch · Dhaka'}</span>
             </div>
           </div>
 
@@ -327,7 +327,7 @@ export const HeroDispatchIllustration: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    {isBn ? 'রিয়েল-টাইম ডিসপ্যাচ' : 'Real-time dispatch'}
+                    {isBn ? 'নমুনা প্রিভিউ' : 'Sample dispatch preview'}
                   </p>
                   <h3 className="text-base sm:text-lg font-semibold text-slate-950 dark:text-white mt-0.5 leading-snug">
                     {isBn
@@ -343,11 +343,10 @@ export const HeroDispatchIllustration: React.FC = () => {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveIdx(idx)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        idx === activeIdx
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${idx === activeIdx
                           ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
                           : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                        }`}
                     >
                       {isBn ? item.areaBn : item.areaEn}
                     </button>
@@ -382,7 +381,7 @@ export const HeroDispatchIllustration: React.FC = () => {
                         {isBn ? active.etaBn : active.etaEn}
                       </span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                        {isBn ? 'পথে আছেন' : 'En route'}
+                        {isBn ? 'নমুনা' : 'Sample'}
                       </span>
                     </div>
                   </div>
@@ -392,7 +391,7 @@ export const HeroDispatchIllustration: React.FC = () => {
                     <span className="inline-flex items-center gap-1.5 truncate">
                       <MapPin className="w-3.5 h-3.5 stroke-[1.5] text-slate-400 shrink-0" />
                       <span className="truncate">
-                        {isBn ? `${active.areaBn} · ${active.streetBn}` : `${active.areaEn} · ${active.streetEn}`}
+                        {isBn ? `${active.areaBn}, ঢাকা` : `${active.areaEn}, Dhaka`}
                       </span>
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0 ml-2">

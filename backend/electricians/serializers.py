@@ -64,3 +64,19 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'userId', 'verificationStatus', 'ratingAverage', 'reviewCount', 'createdAt', 'updatedAt']
 
     userId = serializers.UUIDField(source='user_id', read_only=True)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        city = (instance.city or 'Dhaka').strip()
+        raw_addr = (instance.addressText or '').strip()
+        # Public profiles/cards must show area/city only, never House/Road/Block details
+        parts = [p.strip() for p in raw_addr.split(',') if p.strip()]
+        safe_parts = [
+            p for p in parts
+            if not any(k in p.lower() for k in ('house', 'road', 'rd ', 'block', 'flat', 'floor', 'lane'))
+        ]
+        if safe_parts:
+            data['addressText'] = ', '.join(safe_parts[-2:])
+        else:
+            data['addressText'] = city
+        return data

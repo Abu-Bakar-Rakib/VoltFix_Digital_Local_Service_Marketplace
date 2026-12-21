@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { bookingService } from '../services/booking.service';
 import { electricianService } from '../services/electrician.service';
-import { Booking, ElectricianProfile } from '../types';
+import { Booking, ElectricianProfile, Category } from '../types';
+import { getLocalizedCategoryName } from '../utils/categoryLabel';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -11,7 +12,7 @@ import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { LocationPickerMap } from '../components/maps/LocationPickerMap';
 import { useChat } from '../contexts/ChatContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { formatBdDateTime, getBdDateInputValue, toBdIsoString } from '../utils/dateTime';
+import { formatBdDateTime, toBdIsoString, validateDdMmYyyy } from '../utils/dateTime';
 import {
   formatAutoDiscardCountdown,
   getBookingActivityDate,
@@ -83,6 +84,11 @@ export const CustomerDashboard: React.FC = () => {
   const [openLng, setOpenLng] = useState<number>(90.4078);
   const [showOpenMapPicker, setShowOpenMapPicker] = useState(false);
   const [openDate, setOpenDate] = useState('');
+  const [openDateError, setOpenDateError] = useState<string | null>(null);
+  const [openCategoryId, setOpenCategoryId] = useState('');
+  const [openBudget, setOpenBudget] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [openFormError, setOpenFormError] = useState<string | null>(null);
   const [isEmergency, setIsEmergency] = useState(false);
   const [submittingOpen, setSubmittingOpen] = useState(false);
   const [openSuccess, setOpenSuccess] = useState(false);
@@ -110,6 +116,7 @@ export const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     fetchBookings();
     fetchFavorites();
+    electricianService.getCategories().then(setCategories).catch(() => {});
     const interval = setInterval(() => fetchBookings(true), 10000);
     const onFocus = () => fetchBookings(true);
     window.addEventListener('focus', onFocus);
@@ -153,15 +160,29 @@ export const CustomerDashboard: React.FC = () => {
 
   const handlePostOpenRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!openProblem || openProblem.length < 10 || !openDate) return;
+    const check = validateDdMmYyyy(openDate);
+    if (!check.valid) {
+      setOpenDateError(check.error || 'Use dd/mm/yyyy format.');
+      return;
+    }
+    setOpenDateError(null);
+    if (!openCategoryId) {
+      setOpenFormError(isBn ? 'অনুগ্রহ করে একটি ক্যাটাগরি নির্বাচন করুন।' : 'Please select a service category.');
+      return;
+    }
+    setOpenFormError(null);
+    if (!openProblem || openProblem.length < 10) return;
 
     setSubmittingOpen(true);
     try {
       const scheduledAt = toBdIsoString(openDate, '10:00');
+      const parsedBudget = openBudget.trim() ? Number(openBudget) : undefined;
       await bookingService.createOpenRequest({
         problemDescription: openProblem,
         scheduledAt,
         isEmergency,
+        categoryId: openCategoryId,
+        estimatedPrice: parsedBudget && parsedBudget > 0 ? parsedBudget : undefined,
         addressStreet: openStreet,
         addressCity: openCity,
         addressLat: openLat,
@@ -172,6 +193,7 @@ export const CustomerDashboard: React.FC = () => {
       setOpenSuccess(true);
       setOpenProblem('');
       setOpenDate('');
+      setOpenBudget('');
       fetchBookings();
       setTimeout(() => {
         setOpenSuccess(false);
@@ -1074,11 +1096,58 @@ export const CustomerDashboard: React.FC = () => {
                       </label>
                       <input
                         id="open-preferred-date"
-                        type="date"
+                        type="text"
                         required
-                        min={getBdDateInputValue(0)}
+                        maxLength={10}
+                        placeholder="dd/mm/yyyy"
                         value={openDate}
-                        onChange={(e) => setOpenDate(e.target.value)}
+                        onChange={(e) => {
+                          setOpenDate(e.target.value);
+                          if (openDateError) setOpenDateError(null);
+                        }}
+                        className="input-base w-full"
+                      />
+                      {openDateError && (
+                        <p className="text-[11px] text-rose-500 mt-1">{openDateError}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        {isBn ? 'সেবার ক্যাটাগরি *' : 'Service Category *'}
+                      </label>
+                      <select
+                        required
+                        value={openCategoryId}
+                        onChange={(e) => {
+                          setOpenCategoryId(e.target.value);
+                          if (openFormError) setOpenFormError(null);
+                        }}
+                        className="input-base w-full"
+                      >
+                        <option value="">{isBn ? 'ক্যাটাগরি নির্বাচন করুন' : 'Select a category'}</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {getLocalizedCategoryName(cat, language)}
+                          </option>
+                        ))}
+                      </select>
+                      {openFormError && (
+                        <p className="text-[11px] text-rose-500 mt-1">{openFormError}</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        {isBn ? 'আনুমানিক বাজেট (BDT, ঐচ্ছিক)' : 'Estimated Budget (BDT, optional)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={100}
+                        placeholder="e.g. 500"
+                        value={openBudget}
+                        onChange={(e) => setOpenBudget(e.target.value)}
                         className="input-base w-full"
                       />
                     </div>

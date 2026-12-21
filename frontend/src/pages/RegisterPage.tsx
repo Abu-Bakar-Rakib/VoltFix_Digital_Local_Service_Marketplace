@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { electricianService } from '../services/electrician.service';
+import { Category } from '../types';
+import { getLocalizedCategoryName } from '../utils/categoryLabel';
 import {
   handleBoundedNumberChange,
   MAX_EXPERIENCE_YEARS,
@@ -45,7 +48,9 @@ export const RegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [experienceYears, setExperienceYears] = useState(3);
   const [city, setCity] = useState('Dhaka');
-  const [hourlyRate, setHourlyRate] = useState(400);
+  const [hourlyRate, setHourlyRate] = useState('400');
+  const [categoryId, setCategoryId] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
   const [skills, setSkills] = useState('');
   const [nidNumber, setNidNumber] = useState('');
   const [tradeLicenseNumber, setTradeLicenseNumber] = useState('');
@@ -55,6 +60,17 @@ export const RegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    electricianService.getCategories().then(setCategories).catch(() => {});
+  }, []);
+
+  const showError = (msg: string) => {
+    setError(msg);
+    setLoading(false);
+    setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+  };
 
   const loginHref = `/login${searchParams.get('redirect') ? `?redirect=${encodeURIComponent(searchParams.get('redirect')!)}` : ''}`;
 
@@ -62,27 +78,45 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    if (!name.trim()) {
+      showError(isBn ? 'পূর্ণ নাম আবশ্যক।' : 'Full name is required.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      showError(isBn ? 'সঠিক ইমেইল ঠিকানা দিন।' : 'Please enter a valid email address.');
+      return;
+    }
+    if (!phone.trim()) {
+      showError(isBn ? 'ফোন নম্বর আবশ্যক।' : 'Phone number is required.');
+      return;
+    }
+    if (password.length < 6) {
+      showError(isBn ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' : 'Password must be at least 6 characters.');
+      return;
+    }
     if (password !== confirmPassword) {
-      setError(isBn ? 'পাসওয়ার্ড দুটি মেলেনি।' : 'Passwords do not match.');
-      setLoading(false);
+      showError(isBn ? 'পাসওয়ার্ড দুটি মেলেনি। অনুগ্রহ করে আবার লিখুন।' : 'Passwords do not match. Please re-enter your password.');
       return;
     }
 
     try {
       if (role === 'ELECTRICIAN') {
+        if (!categoryId) {
+          showError(isBn ? 'অনুগ্রহ করে একটি প্রধান সেবা ক্যাটাগরি নির্বাচন করুন।' : 'Please select a primary trade category.');
+          return;
+        }
         if (!skills.trim()) {
-          setError(isBn ? 'অনুগ্রহ করে অন্তত একটি দক্ষতা লিখুন।' : 'Please enter at least one trade skill.');
-          setLoading(false);
+          showError(isBn ? 'অনুগ্রহ করে অন্তত একটি দক্ষতা লিখুন।' : 'Please enter at least one trade skill.');
+          return;
+        }
+        const parsedRate = Number(hourlyRate);
+        if (!hourlyRate.trim() || Number.isNaN(parsedRate) || parsedRate < 100) {
+          showError(isBn ? 'ঘণ্টা প্রতি রেট কমপক্ষে ৳১০০ হতে হবে।' : 'Hourly rate must be at least ৳100/hr.');
           return;
         }
         if (!nidNumber.trim()) {
-          setError(isBn ? 'সার্ভিস স্পেশালিস্টের জন্য এনআইডি নম্বর বাধ্যতামূলক।' : 'NID number is mandatory for service providers.');
-          setLoading(false);
-          return;
-        }
-        if (!avatarFile) {
-          setError(isBn ? 'সার্ভিস স্পেশালিস্টের জন্য একটি প্রোফাইল ছবি বাধ্যতামূলক।' : 'A profile picture is mandatory for service providers.');
-          setLoading(false);
+          showError(isBn ? 'সার্ভিস স্পেশালিস্টের জন্য এনআইডি নম্বর বাধ্যতামূলক।' : 'NID number is mandatory for service providers.');
           return;
         }
 
@@ -92,15 +126,18 @@ export const RegisterPage: React.FC = () => {
         formData.append('password', password);
         formData.append('phone', phone);
         formData.append('role', role);
+        formData.append('categoryId', categoryId);
         formData.append('experienceYears', String(Number(experienceYears)));
         formData.append('city', city);
-        formData.append('hourlyRate', String(Number(hourlyRate)));
+        formData.append('hourlyRate', String(parsedRate));
         formData.append('skills', JSON.stringify(skills.split(',').map((s) => s.trim()).filter(Boolean)));
         formData.append('nidNumber', nidNumber.trim());
         if (tradeLicenseNumber.trim()) {
           formData.append('tradeLicenseNumber', tradeLicenseNumber.trim());
         }
-        formData.append('avatar', avatarFile);
+        if (avatarFile) {
+          formData.append('avatar', avatarFile);
+        }
 
         await registerUser(formData);
       } else {
@@ -272,14 +309,30 @@ export const RegisterPage: React.FC = () => {
                 </button>
               </div>
 
+              {role === 'ELECTRICIAN' && (
+                <div className="mb-5 p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-xs space-y-1.5">
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    {isBn ? 'স্পেশালিস্টদের জন্য কার্যপ্রণালী' : 'How it works for specialists'}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {isBn
+                      ? 'আবেদন → অ্যাডমিন এনআইডি যাচাই → অনুমোদন → সার্চে প্রোফাইল প্রকাশ → কাজের অনুরোধ ও কোট পাঠানো → গ্রাহকের সাথে চ্যাট → কাজ সম্পন্ন ও রিভিউ।'
+                      : 'Apply → Admin verifies NID/identity → Approval → Profile appears in search → Receive requests → Send quotes → Chat with customer → Complete job → Get reviews.'}
+                  </p>
+                  <p className="font-semibold text-amber-700 dark:text-amber-300">
+                    {isBn ? 'আপনি নিজেই আপনার ঘণ্টাভিত্তিক রেট নির্ধারণ করবেন।' : 'You set your own hourly rate.'}
+                  </p>
+                </div>
+              )}
+
               {error && (
-                <div className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                <div ref={errorRef} className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
+              <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                     {isBn ? 'পূর্ণ নাম' : 'Full name'}
@@ -402,7 +455,7 @@ export const RegisterPage: React.FC = () => {
                     {/* Required Profile Picture */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                        {isBn ? 'প্রোফাইল ছবি' : 'Profile picture'} <span className="text-rose-500">*</span>
+                        {isBn ? 'প্রোফাইল ছবি (ঐচ্ছিক)' : 'Profile picture (optional)'}
                       </label>
                       <label className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#090D16] hover:border-amber-500 transition-colors cursor-pointer">
                         {avatarPreview ? (
@@ -425,13 +478,12 @@ export const RegisterPage: React.FC = () => {
                                 : 'Upload a clear profile photo'}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {isBn ? 'JPG, PNG — অ্যাডমিন যাচাইকরণের জন্য প্রয়োজন' : 'JPG or PNG — required for admin verification'}
+                            {isBn ? 'JPG বা PNG (ঐচ্ছিক — না দিলে নামের আদ্যক্ষর দেখানো হবে)' : 'JPG or PNG (optional — initials avatar used if skipped)'}
                           </p>
                         </div>
                         <input
                           type="file"
                           accept="image/*"
-                          required={role === 'ELECTRICIAN'}
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0] || null;
@@ -498,10 +550,10 @@ export const RegisterPage: React.FC = () => {
                         </label>
                         <input
                           type="number"
-                          min={10}
+                          min={100}
                           max={MAX_HOURLY_RATE}
                           value={hourlyRate}
-                          onChange={(e) => setHourlyRate(handleBoundedNumberChange(e, { min: 10, max: MAX_HOURLY_RATE }))}
+                          onChange={(e) => setHourlyRate(e.target.value)}
                           className="w-full h-11 px-3 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                         />
                       </div>
@@ -516,6 +568,24 @@ export const RegisterPage: React.FC = () => {
                           className="w-full h-11 px-3 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                         />
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                        {isBn ? 'প্রধান সেবা ক্যাটাগরি *' : 'Primary trade category *'}
+                      </label>
+                      <select
+                        value={categoryId}
+                        onChange={(e) => setCategoryId(e.target.value)}
+                        className="w-full h-11 px-3 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                      >
+                        <option value="">{isBn ? 'ক্যাটাগরি নির্বাচন করুন' : 'Select a category'}</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {getLocalizedCategoryName(cat, language)}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div>

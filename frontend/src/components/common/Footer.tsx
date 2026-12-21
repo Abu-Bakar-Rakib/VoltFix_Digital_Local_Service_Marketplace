@@ -188,8 +188,22 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Hairline Meta Bar */}
-        <div className="py-5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#7a8296] tabular-nums">
+        <div className="py-5 pb-20 sm:pb-6 sm:pr-16 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-[#7a8296] tabular-nums">
           <p>{isBn ? '© ২০২৬ ভোল্টফিক্স' : '© 2026 VoltFix'}</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link to="/about" className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors">
+              {isBn ? 'আমাদের সম্পর্কে' : 'About'}
+            </Link>
+            <Link to="/terms" className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors">
+              {isBn ? 'শর্তাবলি' : 'Terms'}
+            </Link>
+            <Link to="/privacy" className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors">
+              {isBn ? 'গোপনীয়তা' : 'Privacy'}
+            </Link>
+            <Link to="/help" className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors">
+              {isBn ? 'সহায়তা' : 'Help'}
+            </Link>
+          </div>
           <p>{isBn ? 'ঢাকা, বাংলাদেশ' : 'Dhaka, Bangladesh'}</p>
         </div>
       </div>

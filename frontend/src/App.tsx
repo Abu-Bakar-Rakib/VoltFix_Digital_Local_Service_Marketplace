@@ -26,6 +26,7 @@ import { ChatDrawer } from './components/chat/ChatDrawer';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { InfoPage } from './pages/InfoPage';
 
 // Lazy load secondary routes for code splitting
 const SearchPage = lazy(() => import('./pages/SearchPage').then(m => ({ default: m.SearchPage })));
@@ -92,6 +93,10 @@ export const App: React.FC = () => {
                           <Route path="/register" element={<RegisterPage />} />
                           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                           <Route path="/reset-password" element={<ResetPasswordPage />} />
+                          <Route path="/about" element={<InfoPage topic="about" />} />
+                          <Route path="/terms" element={<InfoPage topic="terms" />} />
+                          <Route path="/privacy" element={<InfoPage topic="privacy" />} />
+                          <Route path="/help" element={<InfoPage topic="help" />} />
 
                           {/* Customer Protected Route */}
                           <Route element={<ProtectedRoute allowedRoles={['CUSTOMER']} />}>

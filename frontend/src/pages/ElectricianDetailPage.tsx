@@ -32,6 +32,7 @@ export const ElectricianDetailPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [bookingModalOpen, setBookingModalOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalAction, setAuthModalAction] = useState<'book' | 'save'>('book');
   const [selectedService, setSelectedService] = useState<Service | undefined>(undefined);
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [togglingFav, setTogglingFav] = useState<boolean>(false);
@@ -65,6 +66,7 @@ export const ElectricianDetailPage: React.FC = () => {
 
   const handleToggleFavorite = async () => {
     if (!user) {
+      setAuthModalAction('save');
       setAuthModalOpen(true);
       return;
     }
@@ -123,6 +125,7 @@ export const ElectricianDetailPage: React.FC = () => {
     setSelectedService(service);
     // If user is already logged in, they don't need to do it again!
     if (!user) {
+      setAuthModalAction('book');
       setAuthModalOpen(true);
       return;
     }
@@ -419,6 +422,7 @@ export const ElectricianDetailPage: React.FC = () => {
       <AuthRequiredModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
+        actionType={authModalAction}
         electrician={electrician}
         service={selectedService}
         redirectUrl={`/electricians/${electrician.id}?openBooking=true${selectedService ? `&serviceId=${selectedService.id}` : ''}`}

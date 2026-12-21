@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ElectricianProfile, Service } from '../../types';
 import { bookingService } from '../../services/booking.service';
-import { getBdDateInputValue, toBdIsoString } from '../../utils/dateTime';
+import { getBdDateInputValue, getBdDisplayDateValue, toBdIsoString, validateDdMmYyyy } from '../../utils/dateTime';
 import { LocationPickerMap } from '../maps/LocationPickerMap';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -32,7 +32,12 @@ const bookingFormSchema = z.object({
   addressStreet: z.string().min(3, 'Street address is required'),
   addressCity: z.string().min(2, 'City is required'),
   customerPhone: z.string().min(8, 'Contact phone number is required'),
-  scheduledDate: z.string().min(1, 'Date is required'),
+  scheduledDate: z
+    .string()
+    .min(1, 'Date is required')
+    .refine((val) => validateDdMmYyyy(val).valid, {
+      message: 'Enter a valid future date in dd/mm/yyyy format',
+    }),
   scheduledTime: z.string().min(1, 'Time is required'),
   addressLat: z.number().default(23.8103),
   addressLng: z.number().default(90.4125),
@@ -88,11 +93,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       addressStreet: '',
       addressCity: '',
       customerPhone: user?.phone || '',
-      scheduledDate: (() => {
-        const d = new Date();
-        d.setHours(d.getHours() + 1);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      })(),
+      scheduledDate: getBdDisplayDateValue(0),
       scheduledTime: (() => {
         const d = new Date();
         d.setHours(d.getHours() + 1);
@@ -475,11 +476,15 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                       Date
                     </label>
                     <input
-                      type="date"
-                      min={getBdDateInputValue(0)}
+                      type="text"
+                      placeholder="dd/mm/yyyy"
+                      maxLength={10}
                       {...register('scheduledDate')}
                       className="input-base w-full"
                     />
+                    {errors.scheduledDate && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.scheduledDate.message}</p>
+                    )}
                   </div>
 
                   <div>
@@ -521,7 +526,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Schedule:</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {scheduledDate ? scheduledDate.split('-').reverse().join('/') : ''} at {scheduledTime}
+                      {scheduledDate} at {scheduledTime}
                     </span>
                   </div>
 
@@ -540,9 +545,16 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   </div>
 
                   <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-white/[0.06]">
-                    <span className="font-bold text-slate-900 dark:text-white">Base Rate:</span>
-                    <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                    <span className="text-slate-500 dark:text-slate-400">Base Rate:</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
                       ৳{basePrice} {isEmergency ? '(Urgent Dispatch)' : ''}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-white/[0.06]">
+                    <span className="font-bold text-slate-900 dark:text-white">Total Payable:</span>
+                    <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                      ৳{basePrice}
                     </span>
                   </div>
                 </div>

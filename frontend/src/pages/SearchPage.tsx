@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
-import { ElectricianProfile } from '../types';
+import { ElectricianProfile, Category } from '../types';
+import { getLocalizedCategoryName } from '../utils/categoryLabel';
 import { ElectricianMap } from '../components/maps/ElectricianMap';
 import { ManualLocationButton } from '../components/maps/ManualLocationPicker';
 import { StarRating } from '../components/common/StarRating';
@@ -52,10 +53,15 @@ export const SearchPage: React.FC = () => {
   const [sort, setSort] = useState(searchParams.get('sort') || 'distance_asc');
 
   // Data state
+  const [allCategories, setAllCategories] = useState<Category[]>([]);
   const [electricians, setElectricians] = useState<ElectricianProfile[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'split' | 'map' | 'list'>('split');
+
+  useEffect(() => {
+    electricianService.getCategories().then(setAllCategories).catch(() => {});
+  }, []);
 
   // Booking modal state
   const { user } = useAuth();
@@ -429,19 +435,17 @@ export const SearchPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Clean Trade Filter Strip */}
+          {/* Clean Trade Filter Strip (All 17 Categories + All Services) */}
           <div className="flex items-center gap-1 overflow-x-auto pt-1 scrollbar-none">
             {[
-              { id: '', label: language === 'bn' ? 'সকল সেবা' : 'All Services' },
-              { id: 'electrical-services', label: language === 'bn' ? 'ইলেকট্রিক্যাল' : 'Electrical' },
-              { id: 'plumbing-sanitary', label: language === 'bn' ? 'প্লাম্বিং' : 'Plumbing' },
-              { id: 'ac-refrigeration', label: language === 'bn' ? 'এসি ও ফ্রিজ' : 'AC & Fridge' },
-              { id: 'appliance-repair', label: language === 'bn' ? 'অ্যাপ্লায়েন্স' : 'Appliances' },
-              { id: 'carpentry-woodwork', label: language === 'bn' ? 'কাঠমিস্ত্রি' : 'Carpentry' },
-              { id: 'painting-wall-care', label: language === 'bn' ? 'পেইন্টিং' : 'Painting' },
-              { id: 'house-cleaning', label: language === 'bn' ? 'ডিপ ক্লিনিং' : 'Cleaning' },
+              { id: '', slug: '', label: language === 'bn' ? 'সকল সেবা' : 'All Services' },
+              ...allCategories.map((c) => ({
+                id: c.id,
+                slug: c.slug,
+                label: getLocalizedCategoryName(c, language),
+              })),
             ].map((item) => {
-              const isMatch = item.id === '' ? !categoryId : categoryId === item.id;
+              const isMatch = item.id === '' ? !categoryId : categoryId === item.id || categoryId === item.slug;
               return (
                 <button
                   key={item.id || 'all'}
@@ -474,8 +478,15 @@ export const SearchPage: React.FC = () => {
             <div className="lg:col-span-5 xl:col-span-4 flex flex-col order-2 lg:order-1">
               <div className="flex items-center justify-between mb-4">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t('foundElectricians', { count: total, radius })}
+                  {t(total === 1 ? 'foundElectricianSingle' : 'foundElectricians', { count: total, radius })}
                 </p>
+                {!loading && total > 0 && (
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {language === 'bn'
+                      ? `দেখানো হচ্ছে ${electricians.length} / ${total}`
+                      : `Showing ${electricians.length} of ${total} specialists`}
+                  </span>
+                )}
               </div>
 
               {loading ? (

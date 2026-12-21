@@ -77,7 +77,7 @@ const MapController: React.FC<{ center: [number, number] }> = ({ center }) => {
   const map = useMap();
   const [lat, lng] = center;
   useEffect(() => {
-    map.flyTo([lat, lng], map.getZoom(), { duration: 0.6 });
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 13), { duration: 0.6 });
   }, [lat, lng, map]);
   return null;
 };

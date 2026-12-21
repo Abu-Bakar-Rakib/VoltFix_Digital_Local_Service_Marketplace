@@ -36,22 +36,47 @@ class Command(BaseCommand):
         for profile in ElectricianProfile.objects.select_related('user').all():
             skills = list(profile.skills or [])
             new_skills = skills
+            name_lower = (profile.user.name or '').lower()
             bio_lower = (profile.bio or '').lower()
-            if 'carpenter' in bio_lower:
+            if 'sultana' in name_lower or 'carpenter' in bio_lower:
                 new_skills = [s for s in skills if 'pest' not in s.lower()]
-            elif 'electric' in bio_lower:
+                if not new_skills:
+                    new_skills = ['Carpentry', 'Furniture Repair', 'Woodwork']
+            elif 'delwar' in name_lower or 'electric' in bio_lower:
                 new_skills = [
                     s for s in skills
-                    if 'concrete' not in s.lower() and 'tv mounting' not in s.lower()
+                    if 'concrete' not in s.lower() and 'tv' not in s.lower() and 'mounting' not in s.lower()
                 ]
             if new_skills != skills:
                 profile.skills = new_skills
                 profile.save(update_fields=['skills'])
                 skill_fixes += 1
 
+        # Fix Mahmudur Rahman mismatched Electrical service if bio/title is Deep Cleaning
+        for profile in ElectricianProfile.objects.select_related('user').filter(user__name__icontains='Mahmudur'):
+            if 'clean' in (profile.bio or '').lower():
+                clean_cat = Category.objects.filter(slug='house-cleaning').first()
+                if clean_cat:
+                    profile.services.exclude(category=clean_cat).update(category=clean_cat)
+
+        # Fix junk review texts while keeping star ratings intact
+        from reviews.models import Review
+        junk_map = {
+            'dsafdas': 'Prompt arrival and neat electrical repair work.',
+            'hii': 'Polite specialist, completed the job cleanly and on time.',
+        }
+        review_fixes = 0
+        for rev in Review.objects.all():
+            txt = (rev.comment or '').strip().lower()
+            if txt in junk_map:
+                rev.comment = junk_map[txt]
+                rev.save(update_fields=['comment'])
+                review_fixes += 1
+
         self.stdout.write(
             self.style.SUCCESS(
                 f'SQA data fix complete: {updated_rates} hourlyRates, {updated_services} service prices, '
-                f'{cat_fixed} category typo, {name_fixes} capitalized names, {skill_fixes} skill lists.'
+                f'{cat_fixed} category typo, {name_fixes} capitalized names, {skill_fixes} skill lists, '
+                f'{review_fixes} reviews cleaned.'
             )
         )

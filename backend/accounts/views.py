@@ -43,14 +43,12 @@ def register_view(request):
         if not nid_number:
             user.delete()
             return api_error('NID number is required for service providers.', code='VALIDATION_ERROR', status_code=400)
-        if not avatar_file:
-            user.delete()
-            return api_error('A profile picture is required for service providers.', code='VALIDATION_ERROR', status_code=400)
 
-        from django.core.files.storage import default_storage
-        file_path = default_storage.save(f"avatars/{user.id}_{avatar_file.name}", avatar_file)
-        user.avatarUrl = f"/uploads/{file_path}"
-        user.save(update_fields=['avatarUrl'])
+        if avatar_file:
+            from django.core.files.storage import default_storage
+            file_path = default_storage.save(f"avatars/{user.id}_{avatar_file.name}", avatar_file)
+            user.avatarUrl = f"/uploads/{file_path}"
+            user.save(update_fields=['avatarUrl'])
 
         raw_skills = data.get('skills', [])
         if isinstance(raw_skills, str):
@@ -64,14 +62,44 @@ def register_view(request):
         else:
             skills_list = []
 
+        try:
+            hourly_rate = float(data.get('hourlyRate', 350.0))
+        except (TypeError, ValueError):
+            hourly_rate = 350.0
+        if hourly_rate < 100:
+            user.delete()
+            return api_error('Hourly rate must be at least ৳100.', code='VALIDATION_ERROR', status_code=400)
+
         profile = ElectricianProfile.objects.create(
             user=user,
             experienceYears=int(data.get('experienceYears', 0)),
             city=data.get('city', 'Dhaka'),
-            hourlyRate=float(data.get('hourlyRate', 30.0)),
+            hourlyRate=hourly_rate,
             skills=skills_list,
             verificationStatus='PENDING',
         )
+
+        cat_ref = str(data.get('categoryId') or '').strip()
+        if cat_ref:
+            from electricians.models import Category, Service
+            import uuid as _uuid
+            cat_obj = None
+            try:
+                _uuid.UUID(cat_ref)
+                cat_obj = Category.objects.filter(id=cat_ref).first()
+            except ValueError:
+                cat_obj = Category.objects.filter(slug=cat_ref).first()
+            if cat_obj:
+                Service.objects.create(
+                    electricianProfile=profile,
+                    category=cat_obj,
+                    title=cat_obj.name,
+                    description=f'{cat_obj.name} specialist service',
+                    priceType='HOURLY',
+                    basePrice=hourly_rate,
+                    estimatedDurationMinutes=60,
+                    isActive=True,
+                )
         VerificationDocument.objects.create(
             electricianProfile=profile,
             documentType=DocumentType.GOVERNMENT_ID,
