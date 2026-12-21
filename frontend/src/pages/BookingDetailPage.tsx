@@ -467,8 +467,12 @@ export const BookingDetailPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
+                      disabled={Boolean(booking.electrician?.isSuspended)}
                       onClick={() => handleUpdateStatus('ACCEPTED', 'Accepted by pro')}
-                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      title={booking.electrician?.isSuspended ? 'Account suspended — settle commission due before accepting jobs' : undefined}
+                      className={booking.electrician?.isSuspended
+                        ? 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-not-allowed opacity-60'
+                        : 'w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer'}
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{t('acceptBooking')}</span>
@@ -599,11 +603,12 @@ export const BookingDetailPage: React.FC = () => {
                               <span>
                                 {isLegacy
                                   ? (isBn ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
-                                  : (isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                                  : isCashMethod
+                                    ? (isBn ? 'কমিশন বাকি / ডিউ (১০%):' : 'Commission Due (10% cash):')
+                                    : (isBn ? 'কমিশন (১০% অনলাইন):' : 'Commission (10% online):')}
                               </span>
                               <span className="font-semibold">
                                 −৳{Math.round(commissionAmt).toLocaleString('en-US')}
-                                {isCashMethod ? (isBn ? ' (বকেয়া)' : ' (Due to admin)') : ''}
                               </span>
                             </div>
                             <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-300 pt-0.5">
@@ -625,8 +630,9 @@ export const BookingDetailPage: React.FC = () => {
                               </p>
                               <div className="text-[11px] space-y-0.5">
                                 <p className="text-rose-600 dark:text-rose-400">
-                                  {isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'} −৳{Math.round(commissionAmt).toLocaleString('en-US')}
-                                  {isCashMethod ? (isBn ? ' (নগদ পেমেন্ট — অ্যাডমিন বকেয়া)' : ' (Cash — Commission due)') : ''}
+                                  {isCashMethod
+                                    ? (isBn ? 'কমিশন বাকি / ডিউ (১০%):' : 'Commission Due (10% cash):')
+                                    : (isBn ? 'কমিশন (১০% অনলাইন):' : 'Commission (10% online):')} −৳{Math.round(commissionAmt).toLocaleString('en-US')}
                                 </p>
                                 <p className="font-bold text-emerald-700 dark:text-emerald-400">
                                   {isBn ? 'আপনার নিট আয়:' : 'Your net earning:'} ৳{Math.round(netAmt).toLocaleString('en-US')}

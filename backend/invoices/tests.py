@@ -647,3 +647,323 @@ class PaymentBusinessLogicTests(TestCase):
         call_command('migrate_commission_model')
         ledger.refresh_from_db()
         self.assertEqual(ledger.commissionAmount, 120.0)
+
+    def test_wallet_online_1200_and_cash_1200_reconciliation(self):
+        admin_user = User.objects.create_user(
+            email='admin_wallet@test.com',
+            password='Password@123!',
+            name='Admin Wallet',
+            role='ADMIN',
+        )
+        self.electrician_profile.verificationStatus = 'APPROVED'
+        self.electrician_profile.save()
+
+        # 1. Online 1200 sandbox paid -> onlineCommission +120, due unchanged (0), totalNet +1080, availableBalance +1080
+        self._issue_invoice(labor=1200.0, parts=0.0)
+        with self.settings(DEBUG=True):
+            self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn1 = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn1['availableBalance'], 1080.0)
+        self.assertEqual(earn1['totalNet'], 1080.0)
+        self.assertEqual(earn1['onlineCommission'], 120.0)
+        self.assertEqual(earn1['commissionDue'], 0.0)
+        self.assertFalse(earn1['isSuspended'])
+        self.assertEqual(len(earn1['ledgerEntries']), 1)
+        self.assertEqual(earn1['ledgerEntries'][0]['paymentMethod'], 'SSLCOMMERZ')
+        self.assertEqual(earn1['ledgerEntries'][0]['status'], CommissionStatus.DEDUCTED)
+        self.assertEqual(earn1['ledgerEntries'][0]['grossAmount'], 1200.0)
+        self.assertEqual(earn1['ledgerEntries'][0]['commissionAmount'], 120.0)
+        self.assertEqual(earn1['ledgerEntries'][0]['netPayout'], 1080.0)
+
+        self.client.force_authenticate(user=admin_user)
+        adm1_full = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(adm1_full['onlineCommission'], 120.0)
+        self.assertEqual(adm1_full['summary']['commissionDueCash'], 0.0)
+        self.assertEqual(adm1_full['summary']['totalCommissionEarned'], 120.0)
+
+        # 2. Cash 1200 -> Commission Due +120, onlineCommission unchanged (120), availableBalance unchanged (1080), totalNet +1080 (2160)
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Cash job 1200',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 12, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_cash,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=120.0,
+            totalAmount=1200.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=1200.0, booking=b_cash)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn2 = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn2['availableBalance'], 1080.0)
+        self.assertEqual(earn2['totalNet'], 2160.0)
+        self.assertEqual(earn2['onlineCommission'], 120.0)
+        self.assertEqual(earn2['commissionDue'], 120.0)
+        self.assertEqual(earn2['ledgerEntries'][0]['bookingNumber'], b_cash.bookingNumber)
+        self.assertEqual(earn2['ledgerEntries'][0]['status'], CommissionStatus.DUE)
+
+        # 3. Settle Cash due 120 -> commissionDue 0, onlineCommission unchanged (120), admin cash-due outstanding decreases to 0
+        with self.settings(DEBUG=True):
+            settle_res = self.client.post('/api/payments/commission-due/settle', {}, format='json')
+            self.assertEqual(settle_res.status_code, 200)
+        earn3 = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn3['commissionDue'], 0.0)
+        self.assertEqual(earn3['onlineCommission'], 120.0)
+        self.assertEqual(earn3['settledCommission'], 120.0)
+        self.assertEqual(earn3['availableBalance'], 1080.0)
+
+        self.client.force_authenticate(user=admin_user)
+        adm3 = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(adm3['onlineCommission'], 120.0)
+        self.assertEqual(adm3['cashSettledCommission'], 120.0)
+        self.assertEqual(adm3['summary']['totalCommissionEarned'], 240.0)
+        self.assertEqual(adm3['summary']['commissionDueCash'], 0.0)
+        settled_row = [r for r in adm3['records'] if r['bookingId'] == str(b_cash.id)][0]
+        self.assertEqual(settled_row['status'], CommissionStatus.SETTLED)
+
+        # 4. Large Online job (৳6,000 -> ৳600 online commission >= ৳500) NEVER suspends account
+        b_big_online = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Large online job 6000',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 14, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_big_online,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=6000.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=600.0,
+            totalAmount=6000.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        with self.settings(DEBUG=True):
+            self._pay_via_sandbox_sslcommerz(channel='Visa', booking=b_big_online)
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.client.force_authenticate(user=self.electrician_user)
+        earn4 = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn4['onlineCommission'], 720.0)
+        self.assertEqual(earn4['commissionDue'], 0.0)
+        self.assertEqual(earn4['totalNet'], 7560.0)
+
+    @override_settings(DEBUG=True, COMMISSION_DUE_SUSPEND_LIMIT=500.0, COMMISSION_DUE_WARN_LIMIT=400.0)
+    def test_commission_due_auto_suspension_at_500_and_partial_reactivation(self):
+        from bookings.models import BookingType
+        from accounts.models import AuditLog
+
+        self.electrician_profile.verificationStatus = 'APPROVED'
+        self.electrician_profile.latitude = 23.8103
+        self.electrician_profile.longitude = 90.4125
+        self.electrician_profile.isOnline = True
+        self.electrician_profile.save()
+
+        # First cash job 4200 -> 420 due (>= 400 warn limit, still NOT suspended)
+        self._issue_invoice(labor=4200.0, parts=0.0)
+        self._pay_via_cash_and_ack(method='COD', amount=4200.0)
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+
+        # Second cash job 1200 -> +120 due => total due 540 >= 500 -> AUTO-SUSPENDED immediately!
+        b2 = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Rewire floor panel',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 4, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b2,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=120.0,
+            totalAmount=1200.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=1200.0, booking=b2)
+
+        self.electrician_profile.refresh_from_db()
+        self.assertTrue(self.electrician_profile.isSuspended)
+        self.assertIsNotNone(self.electrician_profile.suspendedAt)
+        self.assertTrue(AuditLog.objects.filter(action='PROVIDER_AUTO_SUSPENDED', entityId=str(self.electrician_profile.id)).exists())
+        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='Suspended').exists())
+
+        # Hidden from public search
+        self.client.force_authenticate(user=None)
+        search_res = self.client.get('/api/search/?lat=23.8103&lng=90.4125&radius=25')
+        self.assertEqual(search_res.status_code, 200)
+        self.assertEqual(len(search_res.json()['data']), 0)
+
+        # Direct booking blocked while suspended
+        self.client.force_authenticate(user=self.customer)
+        direct_res = self.client.post('/api/bookings/direct', {
+            'electricianId': str(self.electrician_profile.id),
+            'problemDescription': 'Direct test while suspended',
+            'scheduledAt': (timezone.now() + timezone.timedelta(hours=4)).isoformat(),
+        }, format='json')
+        self.assertEqual(direct_res.status_code, 400)
+        self.assertEqual(direct_res.json()['error']['code'], 'PROVIDER_SUSPENDED')
+
+        # Pending direct booking accept & new open-request quote blocked while suspended
+        pending_direct = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            type='DIRECT',
+            problemDescription='Pending job created earlier',
+            scheduledAt=timezone.now() + timezone.timedelta(hours=3),
+            addressStreet='Road 5',
+            addressCity='Dhaka',
+            addressLat=23.81,
+            addressLng=90.41,
+            status=BookingStatus.PENDING,
+        )
+        open_req = Booking.objects.create(
+            customer=self.customer,
+            type=BookingType.OPEN_REQUEST,
+            problemDescription='Open request while suspended',
+            scheduledAt=timezone.now() + timezone.timedelta(hours=5),
+            addressStreet='Road 6',
+            addressCity='Dhaka',
+            addressLat=23.81,
+            addressLng=90.41,
+            status=BookingStatus.PENDING,
+        )
+        ongoing_job = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            type='DIRECT',
+            problemDescription='Ongoing job stays active',
+            scheduledAt=timezone.now() + timezone.timedelta(hours=1),
+            addressStreet='Road 7',
+            addressCity='Dhaka',
+            addressLat=23.81,
+            addressLng=90.41,
+            status=BookingStatus.ACCEPTED,
+        )
+
+        # Provider can still log in & view wallet & complete ongoing job & chat & receive online payout
+        login_res = self.client.post('/api/auth/login', {
+            'email': 'electrician_pay@test.com',
+            'password': 'password123',
+        }, format='json')
+        self.assertEqual(login_res.status_code, 200)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        wallet_res = self.client.get('/api/payments/earnings')
+        self.assertEqual(wallet_res.status_code, 200)
+        self.assertTrue(wallet_res.json()['data']['isSuspended'])
+        self.assertEqual(wallet_res.json()['data']['commissionDue'], 540.0)
+        self.assertEqual(wallet_res.json()['data']['minSettleToReactivate'], 41.0)
+
+        acc_blocked = self.client.patch(f'/api/bookings/{pending_direct.id}/status', {'status': 'ACCEPTED'}, format='json')
+        self.assertEqual(acc_blocked.status_code, 403)
+        self.assertEqual(acc_blocked.json()['error']['code'], 'PROVIDER_SUSPENDED')
+
+        quote_blocked = self.client.post(f'/api/quotes/{open_req.id}', {'estimatedPrice': 500}, format='json')
+        self.assertEqual(quote_blocked.status_code, 403)
+        self.assertEqual(quote_blocked.json()['error']['code'], 'PROVIDER_SUSPENDED')
+
+        # Ongoing job completion, chat, and online payout work normally
+        self.assertEqual(self.client.post(f'/api/chat/{ongoing_job.id}', {'content': 'Finishing ongoing job'}, format='json').status_code, 201)
+        self.assertEqual(self.client.patch(f'/api/bookings/{ongoing_job.id}/status', {'status': 'COMPLETED'}, format='json').status_code, 200)
+        Invoice.objects.create(
+            booking=ongoing_job,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=500.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=50.0,
+            totalAmount=500.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_sandbox_sslcommerz(channel='Visa', booking=ongoing_job)
+
+        # Partial settlement 50 reduces due from 540 to 490 (< 500) -> AUTO-REACTIVATED without admin approval!
+        self.client.force_authenticate(user=self.electrician_user)
+        settle_part = self.client.post('/api/payments/commission-due/settle', {'amount': 50}, format='json')
+        self.assertEqual(settle_part.status_code, 200)
+        self.assertEqual(settle_part.json()['data']['remainingTotalDue'], 490.0)
+        self.assertFalse(settle_part.json()['data']['isSuspended'])
+        self.assertTrue(settle_part.json()['data']['reactivated'])
+
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.assertIsNone(self.electrician_profile.suspendedAt)
+        self.assertTrue(AuditLog.objects.filter(action='PROVIDER_AUTO_REACTIVATED', entityId=str(self.electrician_profile.id)).exists())
+        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='Reactivated').exists())
+
+        # Visible in search again & can accept + quote cleanly
+        search_back = self.client.get('/api/search/?lat=23.8103&lng=90.4125&radius=25')
+        self.assertEqual(len(search_back.json()['data']), 1)
+        self.assertEqual(self.client.patch(f'/api/bookings/{pending_direct.id}/status', {'status': 'ACCEPTED'}, format='json').status_code, 200)
+        self.assertEqual(self.client.post(f'/api/quotes/{open_req.id}', {'estimatedPrice': 600}, format='json').status_code, 201)
+
+    @override_settings(COMMISSION_DUE_SUSPEND_LIMIT=500.0)
+    def test_admin_waive_requires_reason_creates_audit_log_and_reactivates(self):
+        from accounts.models import AuditLog
+
+        admin_user = User.objects.create_user(
+            email='admin_waive@test.com',
+            password='Password@123!',
+            name='Admin Waive',
+            role='ADMIN',
+        )
+        self._issue_invoice(labor=5500.0, parts=0.0)
+        self._pay_via_cash_and_ack(method='CASH', amount=5500.0)
+
+        self.electrician_profile.refresh_from_db()
+        self.assertTrue(self.electrician_profile.isSuspended)
+
+        self.client.force_authenticate(user=admin_user)
+        comm = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(len(comm['suspendedProviders']), 1)
+        self.assertEqual(comm['suspendedProviders'][0]['dueAmount'], 550.0)
+        ledger_id = comm['records'][0]['id']
+
+        no_reason = self.client.post(f'/api/admin/commissions/{ledger_id}/waive', {}, format='json')
+        self.assertEqual(no_reason.status_code, 400)
+        self.assertEqual(no_reason.json()['error']['code'], 'REASON_REQUIRED')
+
+        waive_res = self.client.post(f'/api/admin/commissions/{ledger_id}/waive', {'reason': 'Customer dispute goodwill adjustment'}, format='json')
+        self.assertEqual(waive_res.status_code, 200)
+        self.assertEqual(waive_res.json()['data']['status'], CommissionStatus.WAIVED)
+        self.assertTrue(AuditLog.objects.filter(action='ADMIN_COMMISSION_WAIVED', entityId=str(ledger_id)).exists())
+
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+        comm_after = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(len(comm_after['suspendedProviders']), 0)
+        self.assertEqual(comm_after['summary']['commissionDueCash'], 0.0)

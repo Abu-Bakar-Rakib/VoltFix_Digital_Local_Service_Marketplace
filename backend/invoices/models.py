@@ -91,6 +91,7 @@ class CommissionStatus(models.TextChoices):
     DEDUCTED = 'DEDUCTED', 'Deducted'
     DUE = 'DUE', 'Due'
     SETTLED = 'SETTLED', 'Settled'
+    WAIVED = 'WAIVED', 'Waived'
     REVERSED = 'REVERSED', 'Reversed'
 
 

@@ -181,15 +181,22 @@ export const ElectricianDetailPage: React.FC = () => {
           </button>
 
           <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${electrician.isOnline
+            {electrician.isSuspended ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                {isBn ? 'সাময়িকভাবে স্থগিত' : 'Temporarily Unavailable'}
+              </span>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${electrician.isOnline
                   ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${electrician.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-              {electrician.isOnline ? 'Online • Available Now' : 'Currently Offline'}
-            </span>
+                  }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${electrician.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                {electrician.isOnline ? 'Online • Available Now' : 'Currently Offline'}
+              </span>
+            )}
             {electrician.emergencyAvailable && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-[11px] font-semibold">
                 <Zap className="w-3 h-3" />
@@ -277,8 +284,8 @@ export const ElectricianDetailPage: React.FC = () => {
                     disabled={togglingFav}
                     title={isFavorite ? 'Remove from saved' : 'Save specialist'}
                     className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${isFavorite
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
-                        : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400'
                       }`}
                   >
                     <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current text-rose-500' : ''}`} />
@@ -287,11 +294,21 @@ export const ElectricianDetailPage: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => handleBookService()}
-                  className="btn-primary !h-9 !py-0 !px-4 !text-xs flex items-center gap-1.5 cursor-pointer"
+                  disabled={Boolean(electrician.isSuspended)}
+                  onClick={() => !electrician.isSuspended && handleBookService()}
+                  title={electrician.isSuspended ? 'Specialist is temporarily suspended and cannot accept new bookings' : undefined}
+                  className={
+                    electrician.isSuspended
+                      ? 'h-9 py-0 px-4 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 text-xs font-semibold flex items-center gap-1.5 cursor-not-allowed opacity-70'
+                      : 'btn-primary !h-9 !py-0 !px-4 !text-xs flex items-center gap-1.5 cursor-pointer'
+                  }
                 >
                   <Zap className="w-3.5 h-3.5 fill-current" />
-                  <span>{isBn ? 'বুক করুন' : 'Book Specialist'}</span>
+                  <span>
+                    {electrician.isSuspended
+                      ? (isBn ? 'বুকিং বন্ধ' : 'Unavailable')
+                      : (isBn ? 'বুক করুন' : 'Book Specialist')}
+                  </span>
                 </button>
               </div>
               {saveToast && (
@@ -331,8 +348,8 @@ export const ElectricianDetailPage: React.FC = () => {
             </h3>
             <span
               className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${todaySchedule.active
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                 }`}
             >
               {todaySchedule.active ? 'Open Today' : 'Off Today'}
@@ -346,8 +363,8 @@ export const ElectricianDetailPage: React.FC = () => {
                 <div
                   key={dayLabel}
                   className={`flex items-center justify-between py-1 px-2 rounded-lg ${isToday
-                      ? 'bg-amber-500/10 text-slate-900 dark:text-white font-semibold'
-                      : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-amber-500/10 text-slate-900 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-slate-400'
                     }`}
                 >
                   <span className="flex items-center gap-1.5">
@@ -360,8 +377,8 @@ export const ElectricianDetailPage: React.FC = () => {
                   </span>
                   <span
                     className={`tabular-nums text-[11px] ${active
-                        ? 'text-slate-800 dark:text-slate-200 font-medium'
-                        : 'text-slate-400 dark:text-slate-500'
+                      ? 'text-slate-800 dark:text-slate-200 font-medium'
+                      : 'text-slate-400 dark:text-slate-500'
                       }`}
                   >
                     {hours}

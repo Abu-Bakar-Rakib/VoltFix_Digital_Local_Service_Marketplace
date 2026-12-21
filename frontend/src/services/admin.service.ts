@@ -82,21 +82,70 @@ export const adminService = {
   },
 
   async getCommissions(): Promise<{
+    commissionDueSuspendLimit?: number;
+    commissionDueWarnLimit?: number;
+    onlineCommission?: number;
+    cashSettledCommission?: number;
     summary: {
       totalCommissionEarned: number;
+      deductedCommission?: number;
+      settledCommission?: number;
       commissionThisMonth: number;
       commissionDueCash: number;
       commissionReversed: number;
+      commissionWaived?: number;
+      suspendedProvidersCount?: number;
       totalCount: number;
     };
+    providerDueSummary?: Array<{
+      profileId: string;
+      userId: string;
+      providerName: string;
+      providerEmail?: string;
+      providerPhone?: string;
+      city?: string;
+      dueAmount: number;
+      dueRowCount: number;
+      isSuspended: boolean;
+      suspendedAt?: string | null;
+      suspendedReason?: string | null;
+    }>;
+    suspendedProviders?: Array<{
+      profileId: string;
+      userId: string;
+      providerName: string;
+      providerEmail?: string;
+      providerPhone?: string;
+      city?: string;
+      dueAmount: number;
+      dueRowCount: number;
+      isSuspended: boolean;
+      suspendedAt?: string | null;
+      suspendedReason?: string | null;
+    }>;
     records: any[];
   }> {
     const res = await api.get<ApiResponse<any>>('/admin/commissions');
     return res.data.data;
   },
 
-  async settleCommission(id: string): Promise<any> {
-    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/settle`);
+  async settleCommission(id: string, reason?: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/settle`, reason ? { reason } : {});
+    return res.data.data;
+  },
+
+  async waiveCommission(id: string, reason: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/waive`, { reason });
+    return res.data.data;
+  },
+
+  async settleProviderDue(profileId: string, reason?: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/providers/${profileId}/settle-due`, reason ? { reason } : {});
+    return res.data.data;
+  },
+
+  async waiveProviderDue(profileId: string, reason: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/providers/${profileId}/waive-due`, { reason });
     return res.data.data;
   },
 };

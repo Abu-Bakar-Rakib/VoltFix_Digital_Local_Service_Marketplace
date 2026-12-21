@@ -62,6 +62,12 @@ export interface ElectricianProfile {
   isOnline: boolean;
   verificationStatus: VerificationStatus;
   rejectionReason?: string;
+  isSuspended?: boolean;
+  suspendedAt?: string | null;
+  suspendedReason?: string | null;
+  commissionDue?: number;
+  commissionDueSuspendLimit?: number;
+  commissionDueWarnLimit?: number;
   hourlyRate: number;
   emergencyAvailable: boolean;
   ratingAverage: number;

@@ -70,7 +70,7 @@ class PublicElectricianProfileSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'userId', 'user', 'bio', 'experienceYears', 'skills',
             'serviceRadiusKm', 'addressText', 'city',
-            'isOnline', 'verificationStatus', 'hourlyRate',
+            'isOnline', 'isSuspended', 'verificationStatus', 'hourlyRate',
             'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
             'services', 'availabilitySlots', 'timeOffs', 'distanceKm',
             'createdAt', 'updatedAt'
@@ -111,20 +111,41 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
     documents = VerificationDocumentSerializer(many=True, read_only=True)
     timeOffs = TimeOffSerializer(many=True, read_only=True)
     distanceKm = serializers.FloatField(required=False, read_only=True)
+    commissionDue = serializers.SerializerMethodField()
+    commissionDueSuspendLimit = serializers.SerializerMethodField()
+    commissionDueWarnLimit = serializers.SerializerMethodField()
 
     class Meta:
         model = ElectricianProfile
         fields = [
             'id', 'userId', 'user', 'bio', 'experienceYears', 'skills',
             'serviceRadiusKm', 'latitude', 'longitude', 'addressText', 'city',
-            'isOnline', 'verificationStatus', 'rejectionReason', 'hourlyRate',
-            'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
+            'isOnline', 'verificationStatus', 'rejectionReason',
+            'isSuspended', 'suspendedAt', 'suspendedReason',
+            'commissionDue', 'commissionDueSuspendLimit', 'commissionDueWarnLimit',
+            'hourlyRate', 'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
             'services', 'availabilitySlots', 'documents', 'timeOffs', 'distanceKm',
             'createdAt', 'updatedAt'
         ]
-        read_only_fields = ['id', 'userId', 'verificationStatus', 'ratingAverage', 'reviewCount', 'createdAt', 'updatedAt']
+        read_only_fields = [
+            'id', 'userId', 'verificationStatus', 'isSuspended', 'suspendedAt',
+            'suspendedReason', 'ratingAverage', 'reviewCount', 'createdAt', 'updatedAt'
+        ]
 
     userId = serializers.UUIDField(source='user_id', read_only=True)
+
+    def get_commissionDue(self, instance):
+        from invoices.models import CommissionLedger, CommissionStatus
+        due_rows = CommissionLedger.objects.filter(electrician=instance, status=CommissionStatus.DUE)
+        return round(sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows), 2)
+
+    def get_commissionDueSuspendLimit(self, instance):
+        from django.conf import settings
+        return float(getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0))
+
+    def get_commissionDueWarnLimit(self, instance):
+        from django.conf import settings
+        return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

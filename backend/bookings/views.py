@@ -93,6 +93,8 @@ def create_direct_booking(request):
     electrician = ElectricianProfile.objects.filter(id=electrician_id).first()
     if not electrician:
         return api_error('Electrician not found', code='NOT_FOUND', status_code=404)
+    if electrician.isSuspended:
+        return api_error('This specialist is temporarily unavailable for new bookings.', code='PROVIDER_SUSPENDED', status_code=400)
 
     service = Service.objects.filter(id=service_id).first() if service_id else None
 
@@ -192,7 +194,8 @@ def create_open_request(request):
     )
 
     matching_providers = ElectricianProfile.objects.filter(
-        verificationStatus='APPROVED'
+        verificationStatus='APPROVED',
+        isSuspended=False,
     ).select_related('user')
     if booking.addressCity:
         city_matches = matching_providers.filter(city__iexact=booking.addressCity)
@@ -293,6 +296,20 @@ def update_booking_status(request, id):
         return api_error(
             'Only the assigned service provider can update or complete this job.',
             code='FORBIDDEN',
+            status_code=403,
+        )
+
+    if (
+        booking.status == BookingStatus.PENDING
+        and to_status == BookingStatus.ACCEPTED
+        and is_electrician
+        and not is_admin
+        and profile
+        and profile.isSuspended
+    ):
+        return api_error(
+            'Your account is suspended due to commission due limit. Please settle your due balance to accept new jobs.',
+            code='PROVIDER_SUSPENDED',
             status_code=403,
         )
 
@@ -400,6 +417,12 @@ def submit_quote(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
         return api_error('Only electricians can submit quotes', code='FORBIDDEN', status_code=403)
+    if profile.isSuspended:
+        return api_error(
+            'Your account is suspended due to commission due limit. Settle your due balance to submit quotes.',
+            code='PROVIDER_SUSPENDED',
+            status_code=403,
+        )
 
     booking = Booking.objects.select_for_update().filter(id=bookingId).first()
     if not booking:
@@ -463,6 +486,13 @@ def quote_detail_view(request, bookingId, quoteId):
     if request.method == 'DELETE':
         quote.delete()
         return api_success(message='Quote withdrawn.')
+
+    if profile.isSuspended:
+        return api_error(
+            'Your account is suspended due to commission due limit. Settle your due balance to update quotes.',
+            code='PROVIDER_SUSPENDED',
+            status_code=403,
+        )
 
     old_price = float(quote.estimatedPrice)
     data = request.data

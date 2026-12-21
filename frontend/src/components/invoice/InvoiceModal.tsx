@@ -556,21 +556,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <span>Parts & Materials</span>
                     <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.partsCost.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
                   </div>
-                  {isLegacy && !isElectrician && (
-                    <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                      <span>{language === 'bn' ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি' : 'Legacy platform fee'}</span>
-                      <span>৳{commission.toLocaleString('en-US')}</span>
-                    </div>
-                  )}
                   <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white">
                     <span>{isElectrician ? (language === 'bn' ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:') : (language === 'bn' ? 'মোট পরিশোধিত:' : 'Total Amount:')}</span>
                     <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
                   </div>
-                  {!isElectrician && !isLegacy && (
-                    <div className="text-[11px] text-slate-400 dark:text-slate-500 text-right">
-                      {language === 'bn' ? 'প্ল্যাটফর্ম সার্ভিস চার্জ অন্তর্ভুক্ত' : 'Includes platform service charge'}
-                    </div>
-                  )}
                   {isElectrician && (
                     <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
                       <div className="flex justify-between text-rose-600 dark:text-rose-400">

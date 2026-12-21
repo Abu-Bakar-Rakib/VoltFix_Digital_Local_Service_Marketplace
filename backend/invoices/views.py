@@ -19,7 +19,7 @@ from voltfix.response import api_success, api_error
 from .models import Invoice, InvoiceStatus, Payment, PaymentStatus, CommissionLedger, CommissionStatus
 from .serializers import InvoiceSerializer, PaymentSerializer, CommissionLedgerSerializer
 from bookings.models import Booking, BookingStatus, BookingStatusHistory
-from accounts.models import Notification
+from accounts.models import Notification, AuditLog
 
 
 def get_commission_rate() -> float:
@@ -27,6 +27,123 @@ def get_commission_rate() -> float:
         return float(getattr(settings, 'PLATFORM_COMMISSION_RATE', 0.10))
     except (TypeError, ValueError):
         return 0.10
+
+
+def get_suspend_limit() -> float:
+    try:
+        return float(getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0))
+    except (TypeError, ValueError):
+        return 500.0
+
+
+def get_warn_limit() -> float:
+    try:
+        return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
+    except (TypeError, ValueError):
+        return 400.0
+
+
+def get_provider_due_balance(profile) -> float:
+    if not profile:
+        return 0.0
+    due_rows = CommissionLedger.objects.filter(electrician=profile, status=CommissionStatus.DUE)
+    return round(
+        sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows),
+        2,
+    )
+
+
+def compute_min_to_reactivate(due_amount: float, suspend_limit: float) -> float:
+    if due_amount < suspend_limit:
+        return 0.0
+    return float(int(due_amount - suspend_limit) + 1)
+
+
+def sync_provider_due_and_suspension(profile, actor=None):
+    if not profile:
+        return {'commissionDue': 0.0, 'isSuspended': False, 'changed': False, 'transition': None}
+
+    due_amount = get_provider_due_balance(profile)
+    suspend_limit = get_suspend_limit()
+    now = timezone.now()
+    changed = False
+    transition = None
+
+    if not profile.isSuspended and due_amount >= suspend_limit:
+        min_pay = compute_min_to_reactivate(due_amount, suspend_limit)
+        reason = (
+            f'Commission due reached ৳{due_amount:,.0f} '
+            f'(limit ৳{suspend_limit:,.0f}).'
+        )
+        profile.isSuspended = True
+        profile.suspendedAt = now
+        profile.suspendedReason = reason
+        profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'updatedAt'])
+        changed = True
+        transition = 'SUSPENDED'
+        try:
+            Notification.objects.create(
+                user=profile.user,
+                title='Account Suspended — Commission Due Limit Reached',
+                message=(
+                    f'Your account was automatically suspended because cash commission due reached ৳{due_amount:,.0f} '
+                    f'(limit ৳{suspend_limit:,.0f}). Pay at least ৳{min_pay:,.0f} to reactivate.'
+                ),
+                type='SYSTEM',
+                entityType='ElectricianProfile',
+                entityId=str(profile.id),
+            )
+            AuditLog.objects.create(
+                user=actor or profile.user,
+                action='PROVIDER_AUTO_SUSPENDED',
+                entityType='ElectricianProfile',
+                entityId=str(profile.id),
+                details={
+                    'commissionDue': due_amount,
+                    'suspendLimit': suspend_limit,
+                    'minToReactivate': min_pay,
+                },
+            )
+        except Exception:
+            pass
+    elif profile.isSuspended and due_amount < suspend_limit:
+        profile.isSuspended = False
+        profile.suspendedAt = None
+        profile.suspendedReason = None
+        profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'updatedAt'])
+        changed = True
+        transition = 'REACTIVATED'
+        try:
+            Notification.objects.create(
+                user=profile.user,
+                title='Account Reactivated',
+                message=(
+                    f'Your cash commission due is now ৳{due_amount:,.0f} (below ৳{suspend_limit:,.0f}). '
+                    'Your account is active and visible in search again.'
+                ),
+                type='SYSTEM',
+                entityType='ElectricianProfile',
+                entityId=str(profile.id),
+            )
+            AuditLog.objects.create(
+                user=actor or profile.user,
+                action='PROVIDER_AUTO_REACTIVATED',
+                entityType='ElectricianProfile',
+                entityId=str(profile.id),
+                details={
+                    'commissionDue': due_amount,
+                    'suspendLimit': suspend_limit,
+                },
+            )
+        except Exception:
+            pass
+
+    return {
+        'commissionDue': due_amount,
+        'isSuspended': bool(profile.isSuspended),
+        'changed': changed,
+        'transition': transition,
+    }
 
 
 def calculate_commission_split(gross_amount: float):
@@ -45,8 +162,8 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
     is_cash = method_upper in ('COD', 'CASH')
     entry_status = CommissionStatus.DUE if is_cash else CommissionStatus.DEDUCTED
     existing = CommissionLedger.objects.filter(payment=payment).first()
-    if existing and existing.status == CommissionStatus.SETTLED:
-        entry_status = CommissionStatus.SETTLED
+    if existing and existing.status in (CommissionStatus.SETTLED, CommissionStatus.WAIVED):
+        entry_status = existing.status
     is_legacy = False
     if invoice:
         subtotal = round(float(invoice.laborCost or 0.0) + float(invoice.partsCost or 0.0) + float(invoice.tax or 0.0), 2)
@@ -56,7 +173,7 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
             commission = round(float(invoice.platformFee if invoice.platformFee is not None else max(0.0, gross - subtotal)), 2)
             net_payout = round(max(0.0, gross - commission), 2)
 
-    settled_amt = commission if entry_status == CommissionStatus.SETTLED else (float(existing.settledAmount) if existing else 0.0)
+    settled_amt = commission if entry_status in (CommissionStatus.SETTLED, CommissionStatus.WAIVED) else (float(existing.settledAmount) if existing else 0.0)
     entry, _ = CommissionLedger.objects.update_or_create(
         payment=payment,
         defaults={
@@ -74,6 +191,7 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
             'status': entry_status,
         },
     )
+    sync_provider_due_and_suspension(booking.electrician, actor=booking.customer)
     return entry
 
 
@@ -86,6 +204,8 @@ def reverse_booking_commission(booking):
     Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED).update(
         status=PaymentStatus.REFUNDED, updatedAt=timezone.now()
     )
+    if booking.electrician:
+        sync_provider_due_and_suspension(booking.electrician)
     return count
 
 def _create_invoice_impl(request, bookingId):
@@ -424,23 +544,29 @@ def get_earnings(request):
 
     if all_entries.exists():
         total_gross = round(float(active_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
-        total_commission = round(float(active_entries.aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
         deducted_commission = round(float(active_entries.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
         settled_commission = round(
             float(active_entries.filter(status=CommissionStatus.SETTLED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0)
             + float(active_entries.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('settledAmount'))['sum'] or 0.0),
             2,
         )
-        total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        waived_commission = round(float(active_entries.filter(status=CommissionStatus.WAIVED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+        commission_paid = round(deducted_commission + settled_commission, 2)
         due_rows = list(active_entries.filter(status=CommissionStatus.DUE))
         commission_due = round(
             sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows),
             2,
         )
+        total_commission = round(commission_paid + commission_due, 2)
+        total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        # Available balance reflects online net payouts collected via platform (cash collected on site stays outside online wallet)
+        online_entries = active_entries.exclude(paymentMethod__in=['COD', 'CASH'])
+        available_balance = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
         total_payouts_count = active_entries.count()
     else:
         deducted_commission = 0.0
         settled_commission = 0.0
+        waived_commission = 0.0
         paid_invoices = Invoice.objects.filter(
             Q(electrician=profile) | Q(booking__electrician=profile),
             status=InvoiceStatus.PAID,
@@ -458,23 +584,28 @@ def get_earnings(request):
             2,
         )
         _, total_commission, total_net, _ = calculate_commission_split(total_gross)
-        deducted_commission = total_commission
+        cash_payments = completed_payments.filter(method__in=['COD', 'CASH'])
         commission_due = round(
-            float(
-                sum(
-                    calculate_commission_split(p.amount)[1]
-                    for p in completed_payments.filter(method__in=['COD', 'CASH'])
-                )
-            ),
+            float(sum(calculate_commission_split(p.amount)[1] for p in cash_payments)),
             2,
         )
+        online_payments = completed_payments.exclude(method__in=['COD', 'CASH'])
+        available_balance = round(
+            float(sum(calculate_commission_split(p.amount)[2] for p in online_payments)),
+            2,
+        )
+        deducted_commission = round(max(0.0, total_commission - commission_due), 2)
+        commission_paid = deducted_commission
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
 
     cash_ledger_qs = all_entries.filter(
-        Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED])
+        Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED])
         | Q(paymentMethod__in=['COD', 'CASH'])
     ).select_related('booking', 'customer').order_by('-createdAt')
     all_ledger_qs = all_entries.select_related('booking', 'customer').order_by('-createdAt')
+    suspend_limit = get_suspend_limit()
+    warn_limit = get_warn_limit()
+    is_suspended = bool(profile.isSuspended or commission_due >= suspend_limit)
 
     return api_success(data={
         'totalNet': total_net,
@@ -482,11 +613,20 @@ def get_earnings(request):
         'totalGross': total_gross,
         'platformFee': total_commission,
         'totalCommission': total_commission,
+        'onlineCommission': deducted_commission,
+        'commissionPaid': commission_paid,
         'deductedCommission': deducted_commission,
         'settledCommission': settled_commission,
+        'waivedCommission': waived_commission,
         'commissionDue': commission_due,
         'commissionRate': get_commission_rate(),
-        'availableBalance': total_net,
+        'commissionDueSuspendLimit': suspend_limit,
+        'commissionDueWarnLimit': warn_limit,
+        'isSuspended': is_suspended,
+        'suspendedAt': profile.suspendedAt.isoformat() if profile.suspendedAt else None,
+        'suspendedReason': profile.suspendedReason,
+        'minSettleToReactivate': compute_min_to_reactivate(commission_due, suspend_limit),
+        'availableBalance': available_balance,
         'completedPayouts': total_payouts_count,
         'completedJobs': total_payouts_count,
         'totalPayouts': total_payouts_count,
@@ -575,13 +715,8 @@ def settle_provider_commission(request):
         touched_entries.append(entry)
         remaining_to_apply = round(remaining_to_apply - applied, 2)
 
-    remaining_total = round(
-        sum(
-            max(0.0, float(e.commissionAmount or 0.0) - float(e.settledAmount or 0.0))
-            for e in CommissionLedger.objects.filter(electrician=profile, status=CommissionStatus.DUE)
-        ),
-        2,
-    )
+    sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
+    remaining_total = sync_res['commissionDue']
 
     try:
         from accounts.models import Notification
@@ -600,6 +735,8 @@ def settle_provider_commission(request):
         data={
             'settledAmount': target_amount,
             'remainingTotalDue': remaining_total,
+            'isSuspended': sync_res['isSuspended'],
+            'reactivated': sync_res['transition'] == 'REACTIVATED',
             'settlementRef': ref_code,
             'settledEntries': CommissionLedgerSerializer(touched_entries, many=True).data,
         },
@@ -1156,16 +1293,72 @@ def admin_commissions_view(request):
         float(entries.filter(status=CommissionStatus.REVERSED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
         2,
     )
+    waived_commission = round(
+        float(entries.filter(status=CommissionStatus.WAIVED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+        2,
+    )
     legacy_entries = [r for r in active if r.isLegacy and r.status in (CommissionStatus.DEDUCTED, CommissionStatus.SETTLED)]
     legacy_commission_earned = round(sum(float(r.commissionAmount or 0.0) for r in legacy_entries), 2)
     serialized_entries = CommissionLedgerSerializer(entries, many=True).data
 
+    # Per-provider due summary & suspended providers list (reconciles directly with Commission Due Outstanding)
+    from electricians.models import ElectricianProfile
+    provider_due_map = {}
+    for row in due_rows:
+        prof = row.electrician
+        pid = str(prof.id)
+        rem = max(0.0, float(row.commissionAmount or 0.0) - float(row.settledAmount or 0.0))
+        if pid not in provider_due_map:
+            provider_due_map[pid] = {
+                'profileId': pid,
+                'userId': str(prof.user_id),
+                'providerName': prof.user.name,
+                'providerEmail': prof.user.email,
+                'providerPhone': prof.user.phone,
+                'city': prof.city,
+                'dueAmount': 0.0,
+                'dueRowCount': 0,
+                'isSuspended': bool(prof.isSuspended),
+                'suspendedAt': prof.suspendedAt.isoformat() if prof.suspendedAt else None,
+                'suspendedReason': prof.suspendedReason,
+            }
+        provider_due_map[pid]['dueAmount'] = round(provider_due_map[pid]['dueAmount'] + rem, 2)
+        provider_due_map[pid]['dueRowCount'] += 1
+
+    for prof in ElectricianProfile.objects.filter(isSuspended=True).select_related('user'):
+        pid = str(prof.id)
+        if pid not in provider_due_map:
+            provider_due_map[pid] = {
+                'profileId': pid,
+                'userId': str(prof.user_id),
+                'providerName': prof.user.name,
+                'providerEmail': prof.user.email,
+                'providerPhone': prof.user.phone,
+                'city': prof.city,
+                'dueAmount': 0.0,
+                'dueRowCount': 0,
+                'isSuspended': True,
+                'suspendedAt': prof.suspendedAt.isoformat() if prof.suspendedAt else None,
+                'suspendedReason': prof.suspendedReason,
+            }
+
+    provider_due_summary = sorted(
+        provider_due_map.values(),
+        key=lambda item: (not item['isSuspended'], -item['dueAmount']),
+    )
+    suspended_providers = [p for p in provider_due_summary if p['isSuspended']]
+
     return api_success(data={
         'commissionRate': get_commission_rate(),
+        'commissionDueSuspendLimit': get_suspend_limit(),
+        'commissionDueWarnLimit': get_warn_limit(),
         'totalCommission': total_commission,
+        'onlineCommission': deducted_commission,
         'deductedCommission': deducted_commission,
+        'cashSettledCommission': settled_commission,
         'settledCommission': settled_commission,
         'dueCommission': due_commission,
+        'waivedCommission': waived_commission,
         'thisMonthCommission': this_month_commission,
         'reversedCommission': reversed_commission,
         'summary': {
@@ -1175,10 +1368,14 @@ def admin_commissions_view(request):
             'commissionThisMonth': this_month_commission,
             'commissionDueCash': due_commission,
             'commissionReversed': reversed_commission,
+            'commissionWaived': waived_commission,
             'legacyCommissionEarned': legacy_commission_earned,
             'legacyEarnedCount': len(legacy_entries),
+            'suspendedProvidersCount': len(suspended_providers),
             'totalCount': len(serialized_entries),
         },
+        'providerDueSummary': provider_due_summary,
+        'suspendedProviders': suspended_providers,
         'entries': serialized_entries,
         'records': serialized_entries,
     })
@@ -1195,8 +1392,10 @@ def admin_settle_commission_view(request, id):
     if not entry:
         return api_error('Commission entry not found', code='NOT_FOUND', status_code=404)
 
+    reason = str(request.data.get('reason') or 'Admin marked cash commission settled').strip()
     if entry.status == CommissionStatus.DUE:
         now = timezone.now()
+        rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
         entry.settledAmount = float(entry.commissionAmount or 0.0)
         entry.status = CommissionStatus.SETTLED
         entry.settledAt = now
@@ -1204,16 +1403,187 @@ def admin_settle_commission_view(request, id):
         entry.settlementRef = f'ADM-{entry.booking.bookingNumber}'
         entry.save(update_fields=['settledAmount', 'status', 'settledAt', 'settlementMethod', 'settlementRef', 'updatedAt'])
         try:
-            from accounts.models import Notification
             Notification.objects.create(
                 user=entry.electrician.user,
                 title=f'Commission Settled for #{entry.booking.bookingNumber}',
-                message=f'Admin marked ৳{entry.commissionAmount:,.0f} cash commission on #{entry.booking.bookingNumber} as settled.',
+                message=f'Admin marked ৳{rem:,.0f} cash commission on #{entry.booking.bookingNumber} as settled.',
                 type='PAYMENT',
                 entityType='CommissionLedger',
                 entityId=str(entry.id),
             )
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_COMMISSION_SETTLED',
+                entityType='CommissionLedger',
+                entityId=str(entry.id),
+                details={'bookingNumber': entry.booking.bookingNumber, 'amount': rem, 'reason': reason, 'provider': entry.electrician.user.name},
+            )
         except Exception:
             pass
+        sync_provider_due_and_suspension(entry.electrician, actor=request.user)
 
     return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission settled.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_waive_commission_view(request, id):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    entry = CommissionLedger.objects.select_for_update().select_related('booking', 'electrician__user').filter(id=id).first()
+    if not entry:
+        return api_error('Commission entry not found', code='NOT_FOUND', status_code=404)
+
+    reason = str(request.data.get('reason') or '').strip()
+    if not reason:
+        return api_error('Audit reason is required to waive commission due.', code='REASON_REQUIRED', status_code=400)
+
+    if entry.status == CommissionStatus.DUE:
+        now = timezone.now()
+        rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        entry.status = CommissionStatus.WAIVED
+        entry.settledAt = now
+        entry.settlementMethod = 'ADMIN_WAIVE'
+        entry.settlementRef = f'WAIVE-{entry.booking.bookingNumber}'
+        entry.save(update_fields=['status', 'settledAt', 'settlementMethod', 'settlementRef', 'updatedAt'])
+        try:
+            Notification.objects.create(
+                user=entry.electrician.user,
+                title=f'Commission Due Waived for #{entry.booking.bookingNumber}',
+                message=f'Admin waived ৳{rem:,.0f} cash commission on #{entry.booking.bookingNumber}. Reason: {reason}',
+                type='PAYMENT',
+                entityType='CommissionLedger',
+                entityId=str(entry.id),
+            )
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_COMMISSION_WAIVED',
+                entityType='CommissionLedger',
+                entityId=str(entry.id),
+                details={'bookingNumber': entry.booking.bookingNumber, 'waivedAmount': rem, 'reason': reason, 'provider': entry.electrician.user.name},
+            )
+        except Exception:
+            pass
+        sync_provider_due_and_suspension(entry.electrician, actor=request.user)
+
+    return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission waived.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_settle_provider_due_view(request, profileId):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from electricians.models import ElectricianProfile
+    profile = ElectricianProfile.objects.select_for_update().select_related('user').filter(id=profileId).first()
+    if not profile:
+        return api_error('Provider profile not found', code='NOT_FOUND', status_code=404)
+
+    due_entries = list(
+        CommissionLedger.objects.select_for_update().select_related('booking').filter(
+            electrician=profile,
+            status=CommissionStatus.DUE,
+        )
+    )
+    if not due_entries:
+        return api_error('Provider has no outstanding commission due.', code='NO_DUE_BALANCE', status_code=400)
+
+    reason = str(request.data.get('reason') or 'Admin manual full settlement').strip()
+    now = timezone.now()
+    ref_code = f'ADM-PROV-{uuid.uuid4().hex[:6].upper()}'
+    total_settled = 0.0
+    for entry in due_entries:
+        rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        total_settled = round(total_settled + rem, 2)
+        entry.settledAmount = float(entry.commissionAmount or 0.0)
+        entry.status = CommissionStatus.SETTLED
+        entry.settledAt = now
+        entry.settlementMethod = 'ADMIN_MANUAL'
+        entry.settlementRef = ref_code
+        entry.save(update_fields=['settledAmount', 'status', 'settledAt', 'settlementMethod', 'settlementRef', 'updatedAt'])
+
+    try:
+        Notification.objects.create(
+            user=profile.user,
+            title='All Cash Commission Due Settled',
+            message=f'Admin marked ৳{total_settled:,.0f} of cash commission due as settled (Ref: {ref_code}).',
+            type='PAYMENT',
+            entityType='ElectricianProfile',
+            entityId=str(profile.id),
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            action='ADMIN_PROVIDER_DUE_SETTLED',
+            entityType='ElectricianProfile',
+            entityId=str(profile.id),
+            details={'provider': profile.user.name, 'amount': total_settled, 'ref': ref_code, 'reason': reason, 'entryCount': len(due_entries)},
+        )
+    except Exception:
+        pass
+
+    sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
+    return api_success(data={'settledAmount': total_settled, 'ref': ref_code, **sync_res}, message='Provider commission due settled.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_waive_provider_due_view(request, profileId):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from electricians.models import ElectricianProfile
+    profile = ElectricianProfile.objects.select_for_update().select_related('user').filter(id=profileId).first()
+    if not profile:
+        return api_error('Provider profile not found', code='NOT_FOUND', status_code=404)
+
+    reason = str(request.data.get('reason') or '').strip()
+    if not reason:
+        return api_error('Audit reason is required to waive provider commission due.', code='REASON_REQUIRED', status_code=400)
+
+    due_entries = list(
+        CommissionLedger.objects.select_for_update().select_related('booking').filter(
+            electrician=profile,
+            status=CommissionStatus.DUE,
+        )
+    )
+    if not due_entries:
+        return api_error('Provider has no outstanding commission due.', code='NO_DUE_BALANCE', status_code=400)
+
+    now = timezone.now()
+    ref_code = f'WAIVE-PROV-{uuid.uuid4().hex[:6].upper()}'
+    total_waived = 0.0
+    for entry in due_entries:
+        rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        total_waived = round(total_waived + rem, 2)
+        entry.status = CommissionStatus.WAIVED
+        entry.settledAt = now
+        entry.settlementMethod = 'ADMIN_WAIVE'
+        entry.settlementRef = ref_code
+        entry.save(update_fields=['status', 'settledAt', 'settlementMethod', 'settlementRef', 'updatedAt'])
+
+    try:
+        Notification.objects.create(
+            user=profile.user,
+            title='Cash Commission Due Waived',
+            message=f'Admin waived ৳{total_waived:,.0f} of cash commission due (Ref: {ref_code}). Reason: {reason}',
+            type='PAYMENT',
+            entityType='ElectricianProfile',
+            entityId=str(profile.id),
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            action='ADMIN_PROVIDER_DUE_WAIVED',
+            entityType='ElectricianProfile',
+            entityId=str(profile.id),
+            details={'provider': profile.user.name, 'waivedAmount': total_waived, 'ref': ref_code, 'reason': reason, 'entryCount': len(due_entries)},
+        )
+    except Exception:
+        pass
+
+    sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
+    return api_success(data={'waivedAmount': total_waived, 'ref': ref_code, **sync_res}, message='Provider commission due waived.')

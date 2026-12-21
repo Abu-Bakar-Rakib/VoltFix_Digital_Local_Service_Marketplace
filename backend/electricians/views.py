@@ -213,6 +213,7 @@ def search_view(request):
     bbox = calculate_bounding_box(lat, lng, radius_km)
     qs = ElectricianProfile.objects.filter(
         verificationStatus=VerificationStatus.APPROVED,
+        isSuspended=False,
         latitude__gte=bbox['min_lat'],
         latitude__lte=bbox['max_lat'],
         longitude__gte=bbox['min_lon'],

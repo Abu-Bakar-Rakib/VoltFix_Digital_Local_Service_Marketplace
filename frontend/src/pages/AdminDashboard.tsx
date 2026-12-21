@@ -1020,22 +1020,41 @@ export const AdminDashboard: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-500/30">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'কমিশন সংগৃহীত (অনলাইন)' : 'Commission Collected (Online)'}
+                    </p>
+                    <p className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 mt-1 tabular-nums">
+                      ৳{Number(commissionsData?.onlineCommission ?? commissionsData?.summary?.deductedCommission ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {isBn ? 'অনলাইন পেমেন্ট থেকে ১০% সরাসরি আদায়' : '10% deducted from online jobs (paid)'}
+                    </p>
+                  </div>
+                  <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'border-rose-500/40' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'কমিশন বাকি / ডিউ (নগদ)' : 'Commission Due Outstanding (Cash)'}
+                    </p>
+                    <p className={`text-2xl font-bold font-mono mt-1 tabular-nums ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                      ৳{Number(commissionsData?.summary?.commissionDueCash ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {isBn
+                        ? `স্থগিত: ${commissionsData?.summary?.suspendedProvidersCount ?? 0} · মওকুফ: ৳${Math.round(Number(commissionsData?.summary?.commissionWaived ?? 0)).toLocaleString('en-US')}`
+                        : `Cash due only · Suspended: ${commissionsData?.summary?.suspendedProvidersCount ?? 0} · Settled: ৳${Math.round(Number(commissionsData?.summary?.settledCommission ?? 0)).toLocaleString('en-US')}`}
+                    </p>
+                  </div>
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isBn ? 'মোট অর্জিত কমিশন (আদায় + পরিশোধিত)' : 'Total Commission Earned'}
+                      {isBn ? 'মোট আদায়কৃত কমিশন (অনলাইন + সেটেল্ড)' : 'Total Collected (Online + Settled)'}
                     </p>
                     <p className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
                       ৳{Number(commissionsData?.summary?.totalCommissionEarned ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Deducted ৳{Math.round(Number(commissionsData?.summary?.deductedCommission ?? 0)).toLocaleString('en-US')} + Settled ৳{Math.round(Number(commissionsData?.summary?.settledCommission ?? 0)).toLocaleString('en-US')}
+                      Online ৳{Math.round(Number(commissionsData?.summary?.deductedCommission ?? 0)).toLocaleString('en-US')} + Cash Settled ৳{Math.round(Number(commissionsData?.summary?.settledCommission ?? 0)).toLocaleString('en-US')}
                     </p>
-                    {(commissionsData?.summary?.legacyEarnedCount ?? 0) > 0 && (
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        Includes ৳{Math.round(Number(commissionsData?.summary?.legacyCommissionEarned ?? 0)).toLocaleString('en-US')} from {commissionsData.summary.legacyEarnedCount} Legacy fee-model jobs
-                      </p>
-                    )}
                   </div>
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1048,17 +1067,109 @@ export const AdminDashboard: React.FC = () => {
                       Collected this month (Asia/Dhaka)
                     </p>
                   </div>
-                  <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'border-rose-500/40' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isBn ? 'বকেয়া কমিশন (নগদ অপরিশোধিত)' : 'Commission Due Outstanding (Cash)'}
-                    </p>
-                    <p className={`text-2xl font-bold font-mono mt-1 tabular-nums ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                      ৳{Number(commissionsData?.summary?.commissionDueCash ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Sum of unpaid Due rows · Reversed: ৳{Number(commissionsData?.summary?.commissionReversed ?? 0).toLocaleString('en-US')}
-                    </p>
+                </div>
+
+                {/* Suspended & Commission-Due Providers List */}
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {isBn ? 'প্রোভাইডার বকেয়া ও স্থগিত অ্যাকাউন্ট' : 'Provider Commission Due & Suspended Accounts'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {isBn
+                          ? `স্বয়ংক্রিয় স্থগিতাদেশ সীমা: ৳${Math.round(Number(commissionsData?.commissionDueSuspendLimit ?? 500)).toLocaleString('en-US')}। প্রতিটি ম্যানুয়াল সেটেল ও মওকুফ অডিট লগে সংরক্ষিত হয়।`
+                          : `Auto-suspend limit: ৳${Math.round(Number(commissionsData?.commissionDueSuspendLimit ?? 500)).toLocaleString('en-US')}. Manual settlements and waivers are recorded in Audit Logs.`}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      {(commissionsData?.suspendedProviders || []).length} {isBn ? 'জন স্থগিত' : 'suspended'}
+                    </span>
                   </div>
+                  {(!commissionsData?.providerDueSummary || commissionsData.providerDueSummary.length === 0) ? (
+                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'কোনো প্রোভাইডারের বকেয়া বা স্থগিতাদেশ নেই।' : 'No providers currently have unpaid commission due or suspension.'}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                      {commissionsData.providerDueSummary.map((p: any) => (
+                        <div key={p.profileId} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-slate-900 dark:text-white">{p.providerName}</span>
+                              {p.isSuspended ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                                  {isBn ? 'স্থগিত (Suspended)' : 'Suspended'}
+                                </span>
+                              ) : p.dueAmount >= Number(commissionsData?.commissionDueWarnLimit ?? 400) ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                  {isBn ? 'সতর্কতা ৳৪০০+' : 'Warning Limit'}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                  Active (Due)
+                                </span>
+                              )}
+                              <span className="text-[11px] text-slate-400">{p.city || 'Dhaka'}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {p.providerEmail}{p.providerPhone ? ` · ${p.providerPhone}` : ''}
+                            </p>
+                            {p.isSuspended && p.suspendedAt && (
+                              <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                                Suspended: {formatNotificationDate(p.suspendedAt, language)}
+                                {p.suspendedReason ? ` · ${p.suspendedReason}` : ''}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400 mr-1">
+                              Due ৳{Math.round(Number(p.dueAmount || 0)).toLocaleString('en-US')}
+                            </span>
+                            {Number(p.dueAmount || 0) > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={settlingCommissionId === `prov-${p.profileId}`}
+                                  onClick={async () => {
+                                    const reason = window.prompt('Audit note for manual settlement (optional):') ?? '';
+                                    setSettlingCommissionId(`prov-${p.profileId}`);
+                                    try {
+                                      await adminService.settleProviderDue(p.profileId, reason || 'Admin manual full settlement');
+                                      await fetchAdminData(false);
+                                    } finally {
+                                      setSettlingCommissionId(null);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  {settlingCommissionId === `prov-${p.profileId}` ? 'Settling...' : (isBn ? 'সম্পূর্ণ সেটেল' : 'Settle All')}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={settlingCommissionId === `waive-${p.profileId}`}
+                                  onClick={async () => {
+                                    const reason = window.prompt('Enter required audit reason to waive this due balance:');
+                                    if (!reason || !reason.trim()) return;
+                                    setSettlingCommissionId(`waive-${p.profileId}`);
+                                    try {
+                                      await adminService.waiveProviderDue(p.profileId, reason.trim());
+                                      await fetchAdminData(false);
+                                    } finally {
+                                      setSettlingCommissionId(null);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  {isBn ? 'মওকুফ' : 'Waive'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
@@ -1101,7 +1212,9 @@ export const AdminDashboard: React.FC = () => {
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                                 : rec.status === 'DUE'
                                   ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
+                                  : rec.status === 'WAIVED'
+                                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25'
+                                    : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
                             const methodUpper = String(rec.paymentMethod || '').toUpperCase();
                             const methodChannel = methodUpper === 'COD' || methodUpper === 'CASH' ? 'Cash' : 'Online';
                             const statusText = rec.status === 'DEDUCTED'
@@ -1110,7 +1223,9 @@ export const AdminDashboard: React.FC = () => {
                                 ? 'Settled'
                                 : rec.status === 'DUE'
                                   ? 'Due'
-                                  : 'Reversed';
+                                  : rec.status === 'WAIVED'
+                                    ? 'Waived'
+                                    : 'Reversed';
                             return (
                               <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                                 <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
@@ -1162,22 +1277,42 @@ export const AdminDashboard: React.FC = () => {
                                 </td>
                                 <td className="py-2.5 px-3 text-right">
                                   {rec.status === 'DUE' ? (
-                                    <button
-                                      type="button"
-                                      disabled={settlingCommissionId === rec.id}
-                                      onClick={async () => {
-                                        setSettlingCommissionId(rec.id);
-                                        try {
-                                          await adminService.settleCommission(rec.id);
-                                          await fetchAdminData(false);
-                                        } finally {
-                                          setSettlingCommissionId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
-                                    >
-                                      {settlingCommissionId === rec.id ? 'Settling...' : 'Mark Settled'}
-                                    </button>
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={settlingCommissionId === rec.id}
+                                        onClick={async () => {
+                                          setSettlingCommissionId(rec.id);
+                                          try {
+                                            await adminService.settleCommission(rec.id);
+                                            await fetchAdminData(false);
+                                          } finally {
+                                            setSettlingCommissionId(null);
+                                          }
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                      >
+                                        {settlingCommissionId === rec.id ? 'Settling...' : 'Mark Settled'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={settlingCommissionId === `waive-row-${rec.id}`}
+                                        onClick={async () => {
+                                          const reason = window.prompt('Enter required audit reason to waive this commission row:');
+                                          if (!reason || !reason.trim()) return;
+                                          setSettlingCommissionId(`waive-row-${rec.id}`);
+                                          try {
+                                            await adminService.waiveCommission(rec.id, reason.trim());
+                                            await fetchAdminData(false);
+                                          } finally {
+                                            setSettlingCommissionId(null);
+                                          }
+                                        }}
+                                        className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                      >
+                                        Waive
+                                      </button>
+                                    </div>
                                   ) : (
                                     <span className="text-[10px] text-slate-400">{rec.settlementRef || methodUpper || '—'}</span>
                                   )}
