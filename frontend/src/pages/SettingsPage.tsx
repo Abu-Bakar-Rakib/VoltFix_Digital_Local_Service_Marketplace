@@ -168,9 +168,41 @@ export const SettingsPage: React.FC = () => {
         {savedSuccess && (
           <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 flex items-center gap-3 animate-in fade-in">
             <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-            <p className="text-xs font-semibold">{t('settingsSavedSuccess')}</p>
+            <span className="text-xs font-bold">{isBn ? 'সংরক্ষিত ✓' : 'Saved ✓'}</span>
           </div>
         )}
+
+        {isElectrician && (() => {
+          const checks = [
+            { label: 'Bio', done: Boolean(bio.trim()) },
+            { label: 'Hourly Rate', done: hourlyRate >= 100 },
+            { label: 'Service Catalog', done: services.length > 0 },
+            { label: 'Profile Photo', done: Boolean(user.avatarUrl) },
+          ];
+          const doneCount = checks.filter((c) => c.done).length;
+          const pct = Math.round((doneCount / checks.length) * 100);
+          return (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-amber-500/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Your profile is {pct}% complete
+                  {services.length === 0 ? ' — add services so customers can book you' : ''}
+                </span>
+                <a href="#rates" className="text-amber-600 dark:text-amber-400 font-semibold hover:underline shrink-0">
+                  Manage Services →
+                </a>
+              </div>
+              <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-amber-500 transition-all" style={{ width: `${pct}%` }} />
+              </div>
+              {services.length === 0 && (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  Your service catalog is empty — customers cannot book you directly.
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Profile Card */}
         <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs space-y-6">
@@ -428,7 +460,9 @@ export const SettingsPage: React.FC = () => {
 
                 <div className="space-y-2 max-h-52 overflow-y-auto">
                   {services.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">No services added yet.</p>
+                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                      Your service catalog is empty — customers cannot book you directly.
+                    </p>
                   ) : (
                     services.map((srv) => (
                       <div

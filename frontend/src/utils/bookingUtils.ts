@@ -102,3 +102,25 @@ export const sortPreviousActivityStack = <
     return toMs(b.createdAt) - toMs(a.createdAt);
   });
 };
+
+export const getBookingAgreedAmount = (booking: Booking): number => {
+  const acceptedQuote = booking.quotes?.find((q) => q.status === 'ACCEPTED');
+  if (acceptedQuote?.estimatedPrice && acceptedQuote.estimatedPrice > 0) {
+    return Number(acceptedQuote.estimatedPrice);
+  }
+  if (booking.estimatedPrice && booking.estimatedPrice > 0) {
+    return Number(booking.estimatedPrice);
+  }
+  if (booking.service?.basePrice && booking.service.basePrice > 0) {
+    return Number(booking.service.basePrice);
+  }
+  return Number(booking.electrician?.hourlyRate || 200);
+};
+
+export const getBookingTotalWithFee = (booking: Booking): number => {
+  if (booking.invoice?.totalAmount) {
+    return Number(booking.invoice.totalAmount);
+  }
+  const base = getBookingAgreedAmount(booking);
+  return Math.round(base * 1.1 * 100) / 100;
+};

@@ -42,6 +42,15 @@ export const bookingService = {
     return res.data.data;
   },
 
+  async updateQuote(bookingId: string, quoteId: string, data: any): Promise<Quote> {
+    const res = await api.patch<ApiResponse<Quote>>(`/quotes/${bookingId}/${quoteId}`, data);
+    return res.data.data;
+  },
+
+  async withdrawQuote(bookingId: string, quoteId: string): Promise<void> {
+    await api.delete(`/quotes/${bookingId}/${quoteId}`);
+  },
+
   async acceptQuote(bookingId: string, quoteId: string): Promise<Booking> {
     const res = await api.post<ApiResponse<Booking>>(`/quotes/${bookingId}/accept/${quoteId}`);
     return res.data.data;

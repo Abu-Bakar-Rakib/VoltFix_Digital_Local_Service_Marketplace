@@ -136,7 +136,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   if (!isOpen) return null;
 
-  const totalPayable = invoice ? invoice.totalAmount : defaultAmount;
+  const totalPayable = invoice ? invoice.totalAmount : Number((defaultAmount * 1.1).toFixed(2));
   const providerDisplayName = electricianName || invoice?.electrician?.user?.name || 'Service Provider';
   const providerDisplayPhone = electricianPhone || invoice?.electrician?.user?.phone;
 
@@ -166,6 +166,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     const safeLabor = Number(laborCost) || 0;
+    if (safeLabor !== Number(defaultAmount) && !notes.trim()) {
+      setError('Please enter a reason note explaining why the labor amount changed from the agreed quote.');
+      return;
+    }
     const safeParts = Number(partsCost) || 0;
     if (safeLabor < 0 || safeParts < 0) {
       setError(
@@ -1071,13 +1075,31 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               />
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center text-xs">
-              <span className="text-slate-600 dark:text-slate-400">
-                {language === 'bn' ? '১০% প্ল্যাটফর্ম ফিসহ মোট:' : 'Total with 10% platform fee:'}
-              </span>
-              <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">
-                ৳{((laborCost + partsCost) * 1.1).toFixed(2)}
-              </span>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-600 dark:text-slate-400">
+                  {language === 'bn' ? 'মজুরি ও যন্ত্রাংশ (আপনি পাবেন):' : 'Subtotal (You receive):'}
+                </span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  ৳{(laborCost + partsCost).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-600 dark:text-slate-400">
+                  {language === 'bn' ? '১০% প্ল্যাটফর্ম ফি (গ্রাহক বহন করবেন):' : 'Platform fee (10%, paid by customer):'}
+                </span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  ৳{((laborCost + partsCost) * 0.1).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {language === 'bn' ? 'গ্রাহকের মোট বিল:' : 'Customer Total Payable:'}
+                </span>
+                <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">
+                  ৳{((laborCost + partsCost) * 1.1).toFixed(2)}
+                </span>
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-2">

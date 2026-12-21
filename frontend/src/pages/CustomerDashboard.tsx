@@ -16,6 +16,8 @@ import { formatBdDateTime, toBdIsoString, validateDdMmYyyy } from '../utils/date
 import {
   formatAutoDiscardCountdown,
   getBookingActivityDate,
+  getBookingAgreedAmount,
+  getBookingTotalWithFee,
   getPendingAutoDiscardRemainingMs,
   isAutoDiscardedBooking,
   sortPreviousActivityStack,
@@ -84,11 +86,13 @@ export const CustomerDashboard: React.FC = () => {
   const [openLng, setOpenLng] = useState<number>(90.4078);
   const [showOpenMapPicker, setShowOpenMapPicker] = useState(false);
   const [openDate, setOpenDate] = useState('');
+  const [openTime, setOpenTime] = useState('10:00');
   const [openDateError, setOpenDateError] = useState<string | null>(null);
   const [openCategoryId, setOpenCategoryId] = useState('');
   const [openBudget, setOpenBudget] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [openFormError, setOpenFormError] = useState<string | null>(null);
+  const [createdRequestNumber, setCreatedRequestNumber] = useState<string | null>(null);
   const [isEmergency, setIsEmergency] = useState(false);
   const [submittingOpen, setSubmittingOpen] = useState(false);
   const [openSuccess, setOpenSuccess] = useState(false);
@@ -175,9 +179,9 @@ export const CustomerDashboard: React.FC = () => {
 
     setSubmittingOpen(true);
     try {
-      const scheduledAt = toBdIsoString(openDate, '10:00');
+      const scheduledAt = toBdIsoString(openDate, openTime || '10:00');
       const parsedBudget = openBudget.trim() ? Number(openBudget) : undefined;
-      await bookingService.createOpenRequest({
+      const created = await bookingService.createOpenRequest({
         problemDescription: openProblem,
         scheduledAt,
         isEmergency,
@@ -190,15 +194,13 @@ export const CustomerDashboard: React.FC = () => {
         customerPhone: openPhone,
       });
 
+      setCreatedRequestNumber(created?.bookingNumber || null);
       setOpenSuccess(true);
       setOpenProblem('');
       setOpenDate('');
       setOpenBudget('');
+      setOpenCategoryId('');
       fetchBookings();
-      setTimeout(() => {
-        setOpenSuccess(false);
-        setActiveTab('open-requests');
-      }, 1500);
     } catch (err) {
       console.error(err);
     } finally {
@@ -285,7 +287,7 @@ export const CustomerDashboard: React.FC = () => {
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Calendar className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t('tabPresentTasks')}</span>
+                    <span className="truncate">{isBn ? 'আমার কাজ' : 'My Jobs'}</span>
                   </span>
                   {activeBookings.length > 0 && (
                     <span
@@ -309,7 +311,7 @@ export const CustomerDashboard: React.FC = () => {
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <ClipboardList className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t('tabQuotesAndBids')}</span>
+                    <span className="truncate">{isBn ? 'কোটসমূহ' : 'Quotes'}</span>
                   </span>
                   {totalReceivedQuotes > 0 && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 bg-amber-500 text-slate-950">
@@ -342,7 +344,7 @@ export const CustomerDashboard: React.FC = () => {
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <History className={`w-4 h-4 shrink-0 ${activeTab === 'previous-activity' ? '' : 'text-amber-500'}`} />
-                    <span className="truncate">{t('tabPreviousActivity')}</span>
+                    <span className="truncate">{isBn ? 'ইতিহাস' : 'History'}</span>
                   </span>
                   {previousBookings.length > 0 && (
                     <span
@@ -498,7 +500,7 @@ export const CustomerDashboard: React.FC = () => {
                         >
                           <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
                           <span>
-                            {t('payAmount', { amount: activeJob.invoice ? activeJob.invoice.totalAmount : (activeJob.electrician?.hourlyRate || 200) })}
+                            {t('payAmount', { amount: getBookingTotalWithFee(activeJob) })}
                           </span>
                         </button>
                       );
@@ -766,7 +768,7 @@ export const CustomerDashboard: React.FC = () => {
                                   }
                                 >
                                   <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
-                                  <span>{t('payAmount', { amount: b.invoice ? b.invoice.totalAmount : (b.electrician?.hourlyRate || 200) })}</span>
+                                  <span>{t('payAmount', { amount: getBookingTotalWithFee(b) })}</span>
                                 </button>
                               );
                             })()}
@@ -1023,9 +1025,23 @@ export const CustomerDashboard: React.FC = () => {
                 </div>
 
                 {openSuccess && (
-                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2 font-medium">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    Request submitted! Local specialists will review your requirements.
+                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex flex-wrap items-center justify-between gap-2 font-medium">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Request {createdRequestNumber ? `#${createdRequestNumber} ` : ''}submitted! Local specialists will review your requirements.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenSuccess(false);
+                        selectTab('open-requests');
+                      }}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 cursor-pointer"
+                    >
+                      View Quotes →
+                    </button>
                   </div>
                 )}
 
@@ -1110,7 +1126,19 @@ export const CustomerDashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        {isBn ? 'সময় *' : 'Preferred Time *'}
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={openTime}
+                        onChange={(e) => setOpenTime(e.target.value)}
+                        className="input-base w-full"
+                      />
+                    </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                         {isBn ? 'সেবার ক্যাটাগরি *' : 'Service Category *'}
@@ -1461,7 +1489,7 @@ export const CustomerDashboard: React.FC = () => {
           isElectrician={false}
           canPay={payModalBooking.status === 'COMPLETED'}
           isOpen={true}
-          defaultAmount={payModalBooking.electrician?.hourlyRate || 200}
+          defaultAmount={getBookingAgreedAmount(payModalBooking)}
           electricianName={payModalBooking.electrician?.user?.name}
           electricianPhone={payModalBooking.electrician?.user?.phone}
           onClose={() => setPayModalBooking(null)}

@@ -107,6 +107,7 @@ def create_direct_booking(request):
         problemDescription=problem_desc,
         scheduledAt=scheduled_at,
         estimatedDurationMin=int(data.get('estimatedDurationMin', 60)),
+        estimatedPrice=float(service.basePrice) if service else float(electrician.hourlyRate or 0),
         addressStreet=data.get('addressStreet', 'Dhaka'),
         addressCity=data.get('addressCity', 'Dhaka'),
         addressZip=data.get('addressZip', ''),
@@ -145,14 +146,35 @@ def create_open_request(request):
     scheduled_at = _parse_scheduled_at(data.get('scheduledAt'))
     if not scheduled_at:
         return api_error('Valid scheduledAt datetime is required', code='INVALID_INPUT', status_code=400)
+    cat_obj = None
+    cat_ref = str(data.get('categoryId') or '').strip()
+    if cat_ref:
+        import uuid as _uuid
+        from electricians.models import Category
+        try:
+            _uuid.UUID(cat_ref)
+            cat_obj = Category.objects.filter(id=cat_ref).first()
+        except ValueError:
+            cat_obj = Category.objects.filter(slug=cat_ref).first()
+
+    raw_budget = data.get('estimatedPrice')
+    budget_val = None
+    if raw_budget is not None and str(raw_budget).strip() != '':
+        try:
+            budget_val = float(raw_budget)
+        except (TypeError, ValueError):
+            budget_val = None
+
     booking = Booking.objects.create(
         customer=request.user,
+        category=cat_obj,
         type=BookingType.OPEN_REQUEST,
         status=BookingStatus.PENDING,
         isEmergency=data.get('isEmergency', False),
         problemDescription=data.get('problemDescription', ''),
         scheduledAt=scheduled_at,
         estimatedDurationMin=int(data.get('estimatedDurationMin', 60)),
+        estimatedPrice=budget_val,
         addressStreet=data.get('addressStreet', 'Dhaka'),
         addressCity=data.get('addressCity', 'Dhaka'),
         addressZip=data.get('addressZip', ''),
@@ -176,12 +198,14 @@ def create_open_request(request):
         city_matches = matching_providers.filter(city__iexact=booking.addressCity)
         if city_matches.exists():
             matching_providers = city_matches
+    cat_prefix = f"[{booking.category.name}] " if booking.category else ""
+    budget_suffix = f" • Budget: ৳{booking.estimatedPrice:.0f}" if booking.estimatedPrice else ""
     for provider in matching_providers[:25]:
         if provider.user_id and provider.user_id != request.user.id:
             Notification.objects.create(
                 user=provider.user,
                 title=f'New Open Request #{booking.bookingNumber}',
-                message=f'{request.user.name} posted an open job in {booking.addressCity or "Dhaka"}: {(booking.problemDescription or "Service request")[:100]}',
+                message=f'{cat_prefix}{request.user.name} posted an open job in {booking.addressCity or "Dhaka"}{budget_suffix}: {(booking.problemDescription or "Service request")[:100]}',
                 type='OPEN_REQUEST',
                 entityId=str(booking.id),
                 entityType='BOOKING',
@@ -475,8 +499,9 @@ def accept_quote(request, bookingId, quoteId):
     )
     Quote.objects.filter(booking=booking).exclude(id=quote.id).update(status=QuoteStatus.REJECTED)
 
-    # Assign electrician to booking & advance status
+    # Assign electrician to booking, lock agreed price & advance status
     booking.electrician = quote.electrician
+    booking.estimatedPrice = quote.estimatedPrice
     booking.status = BookingStatus.ACCEPTED
     if quote.electrician and hasattr(quote.electrician, 'user') and quote.electrician.user:
         booking.electricianPhone = quote.electrician.user.phone or ''

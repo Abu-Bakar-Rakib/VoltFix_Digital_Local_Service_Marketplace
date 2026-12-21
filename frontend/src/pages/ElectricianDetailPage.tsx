@@ -36,6 +36,7 @@ export const ElectricianDetailPage: React.FC = () => {
   const [selectedService, setSelectedService] = useState<Service | undefined>(undefined);
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [togglingFav, setTogglingFav] = useState<boolean>(false);
+  const [saveToast, setSaveToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -76,10 +77,13 @@ export const ElectricianDetailPage: React.FC = () => {
       if (isFavorite) {
         await electricianService.removeFavorite(id);
         setIsFavorite(false);
+        setSaveToast('Removed from Saved Specialists');
       } else {
         await electricianService.addFavorite(id);
         setIsFavorite(true);
+        setSaveToast('Saved to Saved Specialists ✓');
       }
+      setTimeout(() => setSaveToast(null), 2500);
     } catch (err) {
       console.error(err);
     } finally {
@@ -289,6 +293,11 @@ export const ElectricianDetailPage: React.FC = () => {
                   <span>Book Specialist</span>
                 </button>
               </div>
+              {saveToast && (
+                <div className="mt-2 text-right text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  {saveToast}
+                </div>
+              )}
             </div>
           </div>
         </section>

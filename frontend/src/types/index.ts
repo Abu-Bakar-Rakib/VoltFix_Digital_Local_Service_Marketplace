@@ -192,6 +192,7 @@ export interface Booking {
   problemDescription: string;
   scheduledAt: string;
   estimatedDurationMin: number;
+  estimatedPrice?: number;
   addressStreet: string;
   addressCity: string;
   addressZip?: string;

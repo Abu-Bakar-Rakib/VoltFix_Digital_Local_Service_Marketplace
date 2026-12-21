@@ -477,3 +477,51 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(detail_res.status_code, 200)
         self.assertIsNotNone(detail_res.json()['data']['review'])
         self.assertEqual(detail_res.json()['data']['review']['rating'], 5)
+
+    def test_quote_to_invoice_money_reconciliation(self):
+        self.client.force_authenticate(user=self.customer)
+        scheduled_at = (timezone.now() + timedelta(days=1)).isoformat()
+        open_res = self.client.post(
+            '/api/bookings/open-request/',
+            {
+                'problemDescription': 'Install AC dedicated breaker',
+                'scheduledAt': scheduled_at,
+                'estimatedPrice': 1500,
+                'addressStreet': 'Road 8, Dhanmondi',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(open_res.status_code, 201)
+        open_id = open_res.json()['data']['id']
+
+        # Zero quote blocked
+        self.client.force_authenticate(user=self.provider_user)
+        bad_q = self.client.post(f'/api/quotes/{open_id}', {'estimatedPrice': 0}, format='json')
+        self.assertEqual(bad_q.status_code, 400)
+
+        # Quote 1200 -> edit to 1250 -> edit back to 1200
+        q_res = self.client.post(f'/api/quotes/{open_id}', {'estimatedPrice': 1200, 'note': 'Includes breaker check'}, format='json')
+        self.assertEqual(q_res.status_code, 201)
+        quote_id = q_res.json()['data']['id']
+        edit_res = self.client.patch(f'/api/quotes/{open_id}/{quote_id}', {'estimatedPrice': 1200}, format='json')
+        self.assertEqual(edit_res.status_code, 200)
+
+        # Customer accepts quote -> booking estimatedPrice locked at 1200
+        self.client.force_authenticate(user=self.customer)
+        acc_res = self.client.post(f'/api/quotes/{open_id}/accept/{quote_id}', {}, format='json')
+        self.assertEqual(acc_res.status_code, 200)
+        self.assertEqual(float(acc_res.json()['data']['estimatedPrice']), 1200.0)
+
+        # Provider creates invoice at 1200 -> fee 120, total 1320
+        self.client.force_authenticate(user=self.provider_user)
+        inv_res = self.client.post(
+            f'/api/invoices/{open_id}',
+            {'laborCost': 1200, 'partsCost': 0, 'tax': 0, 'notes': 'Agreed quote'},
+            format='json',
+        )
+        self.assertEqual(inv_res.status_code, 201)
+        inv_data = inv_res.json()['data']
+        self.assertEqual(float(inv_data['laborCost']), 1200.0)
+        self.assertEqual(float(inv_data['platformFee']), 120.0)
+        self.assertEqual(float(inv_data['totalAmount']), 1320.0)

@@ -43,7 +43,7 @@ class BookingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'bookingNumber', 'customerId', 'customer', 'electricianId', 'electrician',
             'serviceId', 'service', 'categoryId', 'category', 'status', 'type',
-            'isEmergency', 'problemDescription', 'scheduledAt', 'estimatedDurationMin',
+            'isEmergency', 'problemDescription', 'scheduledAt', 'estimatedDurationMin', 'estimatedPrice',
             'addressStreet', 'addressCity', 'addressZip', 'addressLat', 'addressLng',
             'customerPhone', 'electricianPhone', 'cancellationReason', 'cancelledBy_id',
             'photos', 'quotes', 'statusHistory', 'createdAt', 'updatedAt'
@@ -57,6 +57,13 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
+        # Ensure estimatedPrice always reflects accepted quote if one exists
+        accepted_q = instance.quotes.filter(status='ACCEPTED').first() if hasattr(instance, 'quotes') else None
+        if accepted_q and accepted_q.estimatedPrice is not None:
+            ret['estimatedPrice'] = float(accepted_q.estimatedPrice)
+        elif ret.get('estimatedPrice') is None:
+            if instance.service and instance.service.basePrice:
+                ret['estimatedPrice'] = float(instance.service.basePrice)
         request = self.context.get('request')
         user = getattr(request, 'user', None)
 

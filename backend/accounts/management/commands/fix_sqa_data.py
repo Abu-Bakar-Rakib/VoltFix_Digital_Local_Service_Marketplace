@@ -93,10 +93,21 @@ class Command(BaseCommand):
                     )
                     services_seeded += 1
 
+        # Backfill Booking.estimatedPrice from accepted quotes where missing
+        from bookings.models import Booking, QuoteStatus
+        booking_price_fixes = 0
+        for bk in Booking.objects.prefetch_related('quotes').filter(estimatedPrice__isnull=True):
+            acc = bk.quotes.filter(status=QuoteStatus.ACCEPTED).first()
+            if acc and acc.estimatedPrice:
+                bk.estimatedPrice = acc.estimatedPrice
+                bk.save(update_fields=['estimatedPrice'])
+                booking_price_fixes += 1
+
         self.stdout.write(
             self.style.SUCCESS(
                 f'SQA data fix complete: {updated_rates} hourlyRates, {updated_services} service prices, '
                 f'{cat_fixed} category typo, {name_fixes} capitalized names, {skill_fixes} skill lists, '
-                f'{review_fixes} reviews cleaned, {services_seeded} default services seeded.'
+                f'{review_fixes} reviews cleaned, {services_seeded} default services seeded, '
+                f'{booking_price_fixes} booking agreed prices synced.'
             )
         )

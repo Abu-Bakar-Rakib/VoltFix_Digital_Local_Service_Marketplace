@@ -39,6 +39,7 @@ class Booking(models.Model):
     problemDescription = models.TextField()
     scheduledAt = models.DateTimeField(db_index=True)
     estimatedDurationMin = models.PositiveIntegerField(default=60)
+    estimatedPrice = models.FloatField(null=True, blank=True)
     addressStreet = models.CharField(max_length=255)
     addressCity = models.CharField(max_length=100)
     addressZip = models.CharField(max_length=20, blank=True, null=True)

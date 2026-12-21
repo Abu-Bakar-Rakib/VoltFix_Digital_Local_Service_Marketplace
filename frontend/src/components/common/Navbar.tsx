@@ -7,7 +7,9 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 import { UserAvatar } from './UserAvatar';
-import { formatBdTime } from '../../utils/dateTime';
+import { formatBdDateTime, formatBdTime } from '../../utils/dateTime';
+import { bookingService } from '../../services/booking.service';
+import { Booking } from '../../types';
 import {
   Zap,
   Search,
@@ -43,8 +45,22 @@ export const Navbar: React.FC = () => {
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [chatDropdownOpen, setChatDropdownOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [conversations, setConversations] = useState<Booking[]>([]);
   const [authDropdownOpen, setAuthDropdownOpen] = useState(false);
   const authDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (user && !isAdmin && chatDropdownOpen) {
+      bookingService
+        .getMyBookings()
+        .then((list) =>
+          setConversations(
+            list.filter((b) => b.status !== 'PENDING' && (isElectrician ? Boolean(b.customer) : Boolean(b.electrician)))
+          )
+        )
+        .catch(() => {});
+    }
+  }, [user, isAdmin, isElectrician, chatDropdownOpen]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -176,15 +192,8 @@ export const Navbar: React.FC = () => {
 
           {/* Right Action Icons, Theme, Language & Auth */}
           <div className="hidden md:flex items-center gap-2">
-            {!user && (
-              <>
-                {/* Theme Switcher (Dark / Light) */}
-                <ThemeToggle />
-
-                {/* Language Switcher (EN | বাং) */}
-                <LanguageSwitcher />
-              </>
-            )}
+            <ThemeToggle />
+            <LanguageSwitcher />
 
             {user ? (
               <>
@@ -225,35 +234,49 @@ export const Navbar: React.FC = () => {
                           </div>
 
                           <div className="max-h-72 overflow-y-auto mt-2">
-                            {Object.keys(unreadByBooking).length > 0 ? (
+                            {conversations.length > 0 ? (
                               <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                                {Object.entries(unreadByBooking).map(([bId, count]) => (
-                                  <button
-                                    key={bId}
-                                    onClick={() => {
-                                      openChat(bId, 'Specialist');
-                                      setChatDropdownOpen(false);
-                                    }}
-                                    className="w-full text-left py-2.5 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                                  >
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs">
-                                        <MessageCircle className="w-4 h-4" />
+                                {conversations.map((b) => {
+                                  const unread = unreadByBooking[b.id] || 0;
+                                  const counterpart = isElectrician ? b.customer : b.electrician?.user;
+                                  const cpName = counterpart?.name || (isElectrician ? 'Customer' : 'Specialist');
+                                  return (
+                                    <button
+                                      key={b.id}
+                                      onClick={() => {
+                                        openChat(b.id, cpName, counterpart?.avatarUrl);
+                                        setChatDropdownOpen(false);
+                                      }}
+                                      className="w-full text-left py-2.5 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <UserAvatar
+                                          name={cpName}
+                                          avatarUrl={counterpart?.avatarUrl}
+                                          className="w-8 h-8 rounded-full text-xs shrink-0"
+                                        />
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                                            {cpName}
+                                          </p>
+                                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[175px]">
+                                            #{b.bookingNumber} · {b.problemDescription}
+                                          </p>
+                                        </div>
                                       </div>
-                                      <div>
-                                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                                          {t('bookingConversation')}
-                                        </p>
-                                        <p className="text-[10px] text-slate-400 truncate max-w-[170px]">
-                                          {t('tapToOpenChat')}
-                                        </p>
+                                      <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                                        <span className="text-[10px] text-slate-400">
+                                          {formatBdTime(b.updatedAt || b.createdAt)}
+                                        </span>
+                                        {unread > 0 && (
+                                          <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                                            {unread} {t('newBadge')}
+                                          </span>
+                                        )}
                                       </div>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-                                      {count} {t('newBadge')}
-                                    </span>
-                                  </button>
-                                ))}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             ) : (
                               <div className="py-6 text-center text-slate-400">
@@ -280,7 +303,9 @@ export const Navbar: React.FC = () => {
                       >
                         <Bell className="w-5 h-5" />
                         {unreadCount > 0 && (
-                          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black flex items-center justify-center shadow-sm">
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                          </span>
                         )}
                       </button>
 
@@ -329,7 +354,7 @@ export const Navbar: React.FC = () => {
                                   </div>
                                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
                                   <span className="text-[10px] text-slate-400 dark:text-slate-400 mt-1 block">
-                                    {formatBdTime(n.createdAt)}
+                                    {formatBdDateTime(n.createdAt)}
                                   </span>
                                 </div>
                               ))

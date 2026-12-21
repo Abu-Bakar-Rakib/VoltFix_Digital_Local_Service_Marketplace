@@ -357,15 +357,14 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
                         <span className="text-[10px] text-slate-400">Delivered</span>
                         <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
                       </div>
-                    ) : showTooltip ? (
-                      /* Click to show timestamp */
+                    ) : (
                       <span className="text-[10px] text-slate-400">{timeStr}</span>
-                    ) : null}
+                    )}
                   </div>
                 )}
 
-                {/* Incoming message timestamp on click */}
-                {!isMe && showTooltip && (
+                {/* Always show incoming message timestamp */}
+                {!isMe && (
                   <span className="text-[10px] text-slate-400 mt-0.5 pl-8">
                     {timeStr}
                   </span>

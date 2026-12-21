@@ -13,6 +13,7 @@ import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
+import { getBookingAgreedAmount } from '../utils/bookingUtils';
 import {
   formatAutoDiscardCountdown,
   getPendingAutoDiscardRemainingMs,
@@ -100,7 +101,7 @@ export const BookingDetailPage: React.FC = () => {
       if (id) {
         bookingService.getBookingById(id).then(setBooking).catch(() => { });
       }
-    }, 10000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [id]);
 
@@ -130,14 +131,12 @@ export const BookingDetailPage: React.FC = () => {
   const isCancelled = booking.status === 'CANCELLED';
   const canChat = booking.status !== 'PENDING';
   const canCancel = !['ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(booking.status);
-  const providerDistanceKm = isElectrician
-    ? getBookingDistanceKm(
-      booking.addressLat,
-      booking.addressLng,
-      booking.electrician?.latitude,
-      booking.electrician?.longitude
-    )
-    : null;
+  const providerDistanceKm = getBookingDistanceKm(
+    booking.addressLat,
+    booking.addressLng,
+    booking.electrician?.latitude,
+    booking.electrician?.longitude
+  );
   const latestCompletedPayment = booking.payments?.find((p) => p.status === 'COMPLETED');
   const isBookingPaid = Boolean(latestCompletedPayment || booking.invoice?.status === 'PAID');
 
@@ -280,37 +279,55 @@ export const BookingDetailPage: React.FC = () => {
           getStatusLabel={getStatusLabel}
         />
 
-        {/* Live Technician Arrival GPS Tracking Map (hidden once work is completed or cancelled) */}
+        {/* Scheduled Notice (before provider starts travel) OR Route Preview (ON_THE_WAY only) */}
         {!isCompleted && !isCancelled && booking.electrician && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                <Navigation className="w-4 h-4 text-amber-500" />
-                <span>{t('liveTrackingTitle')}</span>
-              </h2>
-              <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
-                {t('liveTrackingSub')}
-              </span>
-            </div>
+          booking.status === 'ON_THE_WAY' || booking.status === 'IN_PROGRESS' ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <Navigation className="w-4 h-4 text-amber-500" />
+                  <span>{isBn ? 'রুট প্রিভিউ' : 'Route Preview'}</span>
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  {isBn ? 'নমুনা প্রিভিউ — লাইভ ট্র্যাকিং নয়' : 'Sample preview — not live tracking'}
+                </span>
+              </div>
 
-            <LiveTrackingMap
-              customerLocation={[booking.addressLat || 23.8103, booking.addressLng || 90.4125]}
-              electricianLocation={[
-                booking.electrician?.latitude || (booking.addressLat ? booking.addressLat + 0.018 : 23.7925),
-                booking.electrician?.longitude || (booking.addressLng ? booking.addressLng - 0.015 : 90.4078),
-              ]}
-              electricianName={booking.electrician?.user?.name || counterpartName}
-              electricianPhone={isElectrician ? undefined : (booking.electricianPhone || booking.electrician?.user?.phone)}
-              electricianAvatar={booking.electrician?.user?.avatarUrl}
-              customerName={booking.customer?.name}
-              customerPhone={booking.customerPhone || booking.customer?.phone}
-              customerAvatar={booking.customer?.avatarUrl}
-              customerAddress={`${booking.addressStreet}, ${booking.addressCity}`}
-              bookingStatus={booking.status}
-              isEmergency={booking.isEmergency}
-              onOpenChat={() => canChat && setChatOpen(true)}
-            />
-          </div>
+              <LiveTrackingMap
+                customerLocation={[booking.addressLat || 23.8103, booking.addressLng || 90.4125]}
+                electricianLocation={[
+                  booking.electrician?.latitude || (booking.addressLat ? booking.addressLat + 0.018 : 23.7925),
+                  booking.electrician?.longitude || (booking.addressLng ? booking.addressLng - 0.015 : 90.4078),
+                ]}
+                electricianName={booking.electrician?.user?.name || counterpartName}
+                electricianPhone={isElectrician ? undefined : (booking.electricianPhone || booking.electrician?.user?.phone)}
+                electricianAvatar={booking.electrician?.user?.avatarUrl}
+                customerName={booking.customer?.name}
+                customerPhone={booking.customerPhone || booking.customer?.phone}
+                customerAvatar={booking.customer?.avatarUrl}
+                customerAddress={`${booking.addressStreet}, ${booking.addressCity}`}
+                bookingStatus={booking.status}
+                isEmergency={booking.isEmergency}
+                onOpenChat={() => canChat && setChatOpen(true)}
+              />
+            </div>
+          ) : (
+            <div className="px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2.5">
+                <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
+                <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  {isBn
+                    ? `নির্ধারিত সময়: ${formatBdDateTime(booking.scheduledAt)} — কারিগর এখনো যাত্রা শুরু করেননি`
+                    : `Scheduled for ${formatBdDateTime(booking.scheduledAt)} — provider has not started yet`}
+                </span>
+              </div>
+              {providerDistanceKm !== null && (
+                <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 shrink-0">
+                  {providerDistanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
+                </span>
+              )}
+            </div>
+          )
         )}
 
         {/* Details Grid: Left Information & Right Actions */}
@@ -762,7 +779,7 @@ export const BookingDetailPage: React.FC = () => {
         isElectrician={isElectrician}
         canPay={booking.status === 'COMPLETED' && Boolean(booking.invoice)}
         isOpen={invoiceModalOpen}
-        defaultAmount={booking.electrician?.hourlyRate || 200}
+        defaultAmount={getBookingAgreedAmount(booking)}
         electricianName={booking.electrician?.user?.name}
         electricianPhone={booking.electrician?.user?.phone}
         onClose={() => setInvoiceModalOpen(false)}
@@ -796,7 +813,7 @@ export const BookingDetailPage: React.FC = () => {
         customerPhone={booking.customerPhone || user?.phone || '+8801811223344'}
         serviceAddress={`${booking.addressStreet}, ${booking.addressCity}`}
         problemDescription={booking.problemDescription}
-        estimatedFee={booking.electrician?.hourlyRate || 450}
+        estimatedFee={getBookingAgreedAmount(booking)}
       />
 
       {/* Dispute Modal */}

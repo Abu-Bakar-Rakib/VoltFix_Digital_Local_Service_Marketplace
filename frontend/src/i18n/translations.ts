@@ -176,7 +176,7 @@ export const translations = {
     trackLive: 'Track Live',
     manageJob: 'Manage Job',
     stepConfirmed: 'Confirmed',
-    stepDispatched: 'Dispatched',
+    stepDispatched: 'Accepted',
     stepOnRoute: 'On Route',
     stepOnSite: 'On Site',
     awaitingProSelection: 'Awaiting Specialist Selection',
@@ -220,7 +220,7 @@ export const translations = {
     noAssignedJobsTitle: 'No Assigned Jobs Yet',
     noAssignedJobsDesc: 'When customers book your service or accept your bids, jobs will appear here.',
     noOpenRequestsTitle: 'No Open Bids Right Now',
-    noOpenRequestsDesc: 'No open service requests are available in your area right now.',
+    noOpenRequestsDesc: 'No quotes yet. Post a request and nearby specialists will bid.',
 
     // Previous Activity Page
     prevActivityTitle: 'Previous Activity',
@@ -349,7 +349,7 @@ export const translations = {
     reviewSubmitFailed: 'Failed to submit review.',
 
     // Booking Details Page
-    jobTrackerTitle: 'Live Job Progress Tracker',
+    jobTrackerTitle: 'Job Progress Tracker',
     jobRequestDetails: 'Job Request Details',
     serviceLocationAndContact: 'Service Location & Contact',
     jobManagement: 'Job Management',
@@ -386,8 +386,8 @@ export const translations = {
     lightTheme: 'Light',
 
     // Live Tracking & ETA
-    liveTrackingTitle: 'Live Specialist Arrival Tracker',
-    liveTrackingSub: 'Real-time GPS tracking and live estimated arrival time',
+    liveTrackingTitle: 'Route Preview',
+    liveTrackingSub: 'Sample preview — not live tracking',
     technicianEnRoute: 'Specialist is on the way',
     technicianArrived: 'Specialist has arrived at your location',
     technicianWorking: 'Service work is currently in progress',
@@ -587,7 +587,7 @@ export const translations = {
     trackLive: 'লাইভ ট্র্যাক',
     manageJob: 'কাজের বিবরণ',
     stepConfirmed: 'নিশ্চিত',
-    stepDispatched: 'রওনা দিয়েছেন',
+    stepDispatched: 'গৃহীত',
     stepOnRoute: 'পথে আছেন',
     stepOnSite: 'পৌঁছে গেছেন',
     awaitingProSelection: 'কারিগর নির্বাচনের অপেক্ষায়',

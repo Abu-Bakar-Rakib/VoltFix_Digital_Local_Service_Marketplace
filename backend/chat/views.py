@@ -101,7 +101,7 @@ def mark_as_read(request, bookingId):
 def _build_assistant_context():
     from electricians.models import Category, ElectricianProfile
 
-    categories = list(Category.objects.filter(isActive=True).values('name', 'slug')[:12])
+    categories = list(Category.objects.filter(isActive=True).values('name', 'slug'))
     specialist_count = ElectricianProfile.objects.filter(verificationStatus='APPROVED').count()
     return categories, specialist_count
 

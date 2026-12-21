@@ -257,7 +257,7 @@ export function useCustomerWorkMap({
   const filteredJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return validJobs.filter(({ job, distanceKm }) => {
-      if (withinRadiusOnly && distanceKm > providerRadiusKm) return false;
+      if (withinRadiusOnly && Number(distanceKm.toFixed(1)) > providerRadiusKm) return false;
       if (filterType === 'DIRECT' && job.type !== 'DIRECT') return false;
       if (filterType === 'OPEN_REQUEST' && job.type !== 'OPEN_REQUEST') return false;
       if (filterType === 'EMERGENCY' && !job.isEmergency) return false;
@@ -700,19 +700,21 @@ export const CustomerJobOptionsPanel: React.FC<CustomerJobOptionsPanelProps> = (
                         </Link>
                       )}
 
-                      <a
-                        href={
-                          job.addressStreet && !job.addressStreet.startsWith('[Protected')
-                            ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
-                            : `https://maps.google.com/?q=${job.addressLat},${job.addressLng}`
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-medium flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ml-auto"
-                      >
-                        <Navigation className="w-3 h-3 stroke-[1.5]" />
-                        <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
-                      </a>
+                      {job.status !== 'PENDING' && (
+                        <a
+                          href={
+                            job.addressStreet && !job.addressStreet.startsWith('[Protected')
+                              ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
+                              : `https://maps.google.com/?q=${job.addressLat},${job.addressLng}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-medium flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ml-auto"
+                        >
+                          <Navigation className="w-3 h-3 stroke-[1.5]" />
+                          <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
+                        </a>
+                      )}
                     </div>
                   </div>
                 );
@@ -1005,19 +1007,21 @@ export const CustomerWorkMapCanvas: React.FC<CustomerWorkMapCanvasProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <a
-                      href={
-                        job.addressStreet && !job.addressStreet.startsWith('[Protected')
-                          ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
-                          : `https://maps.google.com/?q=${lat},${lng}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex-1 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
-                    >
-                      <Navigation className="w-3 h-3 stroke-[1.5]" />
-                      <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
-                    </a>
+                    {job.status !== 'PENDING' && (
+                      <a
+                        href={
+                          job.addressStreet && !job.addressStreet.startsWith('[Protected')
+                            ? `https://maps.google.com/?q=${encodeURIComponent(`${job.addressStreet} ${job.addressCity}`)}`
+                            : `https://maps.google.com/?q=${lat},${lng}`
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Navigation className="w-3 h-3 stroke-[1.5]" />
+                        <span>{isBn ? 'দিকনির্দেশনা' : 'Directions'}</span>
+                      </a>
+                    )}
 
                     <QuoteActionButton
                       job={job}

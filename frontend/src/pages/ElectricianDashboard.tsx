@@ -48,6 +48,7 @@ import {
   findProviderQuote,
   formatAutoDiscardCountdown,
   getBookingActivityDate,
+  getBookingAgreedAmount,
   getPendingAutoDiscardRemainingMs,
   sortPreviousActivityStack,
 } from '../utils/bookingUtils';
@@ -87,13 +88,15 @@ export const ElectricianDashboard: React.FC = () => {
       return next;
     });
   };
-  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map' | 'previous-activity'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'bids' | 'map' | 'previous-activity' | 'earnings'>('jobs');
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
-  // Quote submission state
+  // Quote submission & editing state
   const [selectedRequest, setSelectedRequest] = useState<Booking | null>(null);
+  const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
+  const [confirmingQuote, setConfirmingQuote] = useState(false);
   const [quotePrice, setQuotePrice] = useState<string>('');
   const [quoteNote, setQuoteNote] = useState('');
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -141,12 +144,12 @@ export const ElectricianDashboard: React.FC = () => {
       navigate('/settings#rates', { replace: true });
       return;
     }
-    if (tabParam === 'bids' || tabParam === 'jobs' || tabParam === 'map' || tabParam === 'previous-activity') {
+    if (tabParam === 'bids' || tabParam === 'jobs' || tabParam === 'map' || tabParam === 'previous-activity' || tabParam === 'earnings') {
       setActiveTab(tabParam);
     }
   }, [searchParams, navigate]);
 
-  const selectTab = (tab: 'jobs' | 'bids' | 'map' | 'previous-activity') => {
+  const selectTab = (tab: 'jobs' | 'bids' | 'map' | 'previous-activity' | 'earnings') => {
     setActiveTab(tab);
     const next = new URLSearchParams(searchParams);
     if (tab === 'jobs') {
@@ -203,18 +206,34 @@ export const ElectricianDashboard: React.FC = () => {
     }
   };
 
-  const openQuoteModal = (req: Booking) => {
-    if (findProviderQuote(req, profile?.id)) return;
+  const openQuoteModal = (req: Booking, existingQuote?: { id: string; estimatedPrice: number; note?: string }) => {
+    if (!existingQuote && findProviderQuote(req, profile?.id)) return;
     setQuoteError(null);
-    setQuotePrice('');
-    setQuoteNote('');
+    setConfirmingQuote(false);
+    setEditingQuoteId(existingQuote?.id || null);
+    setQuotePrice(existingQuote ? String(existingQuote.estimatedPrice) : '');
+    setQuoteNote(existingQuote?.note || '');
     setSelectedRequest(req);
+  };
+
+  const handleWithdrawQuote = async (reqId: string, quoteId: string) => {
+    try {
+      await bookingService.withdrawQuote(reqId, quoteId);
+      setOpenRequests((prev) =>
+        prev.map((r) =>
+          r.id === reqId ? { ...r, quotes: (r.quotes || []).filter((q) => q.id !== quoteId) } : r
+        )
+      );
+      fetchData(true);
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleSubmitQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRequest || submittingQuote) return;
-    if (findProviderQuote(selectedRequest, profile?.id)) {
+    if (!editingQuoteId && findProviderQuote(selectedRequest, profile?.id)) {
       setQuoteError(isBn ? 'এই অনুরোধে ইতিমধ্যে কোট পাঠানো হয়েছে।' : 'Quote already sent for this request.');
       return;
     }
@@ -223,21 +242,45 @@ export const ElectricianDashboard: React.FC = () => {
       setQuoteError(isBn ? '৳০-এর বেশি কোট মূল্য লিখুন।' : 'Enter a quote amount above ৳0');
       return;
     }
+    if (!confirmingQuote) {
+      setQuoteError(null);
+      setConfirmingQuote(true);
+      return;
+    }
     setSubmittingQuote(true);
     setQuoteError(null);
     try {
-      const createdQuote = await bookingService.submitQuote(selectedRequest.id, {
-        estimatedPrice: parsedPrice,
-        note: quoteNote,
-      });
-      setOpenRequests((prev) =>
-        prev.map((req) =>
-          req.id === selectedRequest.id
-            ? { ...req, quotes: [...(req.quotes || []), createdQuote] }
-            : req
-        )
-      );
+      if (editingQuoteId) {
+        const updated = await bookingService.updateQuote(selectedRequest.id, editingQuoteId, {
+          estimatedPrice: parsedPrice,
+          note: quoteNote,
+        });
+        setOpenRequests((prev) =>
+          prev.map((req) =>
+            req.id === selectedRequest.id
+              ? {
+                  ...req,
+                  quotes: (req.quotes || []).map((q) => (q.id === editingQuoteId ? updated : q)),
+                }
+              : req
+          )
+        );
+      } else {
+        const createdQuote = await bookingService.submitQuote(selectedRequest.id, {
+          estimatedPrice: parsedPrice,
+          note: quoteNote,
+        });
+        setOpenRequests((prev) =>
+          prev.map((req) =>
+            req.id === selectedRequest.id
+              ? { ...req, quotes: [...(req.quotes || []), createdQuote] }
+              : req
+          )
+        );
+      }
       setSelectedRequest(null);
+      setEditingQuoteId(null);
+      setConfirmingQuote(false);
       setQuoteNote('');
       fetchData(true);
     } catch (err: any) {
@@ -439,10 +482,10 @@ export const ElectricianDashboard: React.FC = () => {
                 </span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    {bookings.length}
+                    Total {bookings.length}
                   </span>
                   <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    • {activeBookings.length} {isBn ? 'চলমান' : 'active'}
+                    · Active {activeBookings.length}
                   </span>
                 </div>
               </div>
@@ -489,7 +532,7 @@ export const ElectricianDashboard: React.FC = () => {
                     },
                     {
                       id: 'bids' as const,
-                      label: t('tabOpenBidsBoard', { count: openRequests.length }).replace(/\s*\(\d+\)\s*$/, ''),
+                      label: isBn ? 'নতুন অনুরোধসমূহ' : 'New Requests',
                       icon: Send,
                       count: openRequests.length,
                       alert: openRequests.length > 0,
@@ -505,6 +548,13 @@ export const ElectricianDashboard: React.FC = () => {
                       id: 'map' as const,
                       label: t('tabJobMap'),
                       icon: Compass,
+                      count: undefined,
+                      alert: false,
+                    },
+                    {
+                      id: 'earnings' as const,
+                      label: isBn ? 'আয় ও ইনভয়েস' : 'Earnings & Invoices',
+                      icon: TakaIcon,
                       count: undefined,
                       alert: false,
                     },
@@ -715,9 +765,13 @@ export const ElectricianDashboard: React.FC = () => {
                                     {t('emergencyTag').toUpperCase()}
                                   </span>
                                 )}
-                                {(b.invoice?.status === 'PAID' || b.status === 'COMPLETED') && (
+                                {(b.invoice?.status === 'PAID' || b.status === 'COMPLETED') ? (
                                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                    PAID {b.invoice ? `৳${b.invoice.laborCost || b.invoice.totalAmount}` : ''}
+                                    {b.invoice?.status === 'PAID' ? 'PAID' : 'COMPLETED'} ৳{b.invoice ? (b.invoice.laborCost || b.invoice.totalAmount) : getBookingAgreedAmount(b)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                                    Agreed ৳{getBookingAgreedAmount(b)}
                                   </span>
                                 )}
                               </div>
@@ -842,6 +896,13 @@ export const ElectricianDashboard: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {openRequests.map((req) => {
                       const myQuote = findProviderQuote(req, profile?.id);
+                      const reqDistKm = getBookingDistanceKm(
+                        req.addressLat,
+                        req.addressLng,
+                        profile?.latitude,
+                        profile?.longitude
+                      );
+                      const qCount = req.quotes?.length || 0;
                       return (
                         <div
                           key={req.id}
@@ -858,6 +919,29 @@ export const ElectricianDashboard: React.FC = () => {
                               </span>
                             </div>
 
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {req.category?.name && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                                  {req.category.name}
+                                </span>
+                              )}
+                              {req.estimatedPrice && req.estimatedPrice > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                  Budget ৳{req.estimatedPrice}
+                                </span>
+                              )}
+                              {req.isEmergency && (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                                  EMERGENCY
+                                </span>
+                              )}
+                              {reqDistKm !== null && (
+                                <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                                  {reqDistKm.toFixed(1)} km away
+                                </span>
+                              )}
+                            </div>
+
                             <p className="text-xs text-slate-800 dark:text-slate-200 font-medium line-clamp-3">
                               {req.problemDescription}
                             </p>
@@ -868,9 +952,13 @@ export const ElectricianDashboard: React.FC = () => {
                                 {req.addressCity}
                               </span>
                               <span className="font-medium text-amber-600 dark:text-amber-400">
-                                {req.quotes?.length || 0} quotes
+                                {qCount} {qCount === 1 ? 'quote' : 'quotes'}
                               </span>
                             </div>
+                            <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                              <ShieldCheck className="w-3 h-3 text-slate-400 shrink-0" />
+                              Exact address shared after acceptance
+                            </p>
                           </div>
 
                           <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.08]">
@@ -887,14 +975,30 @@ export const ElectricianDashboard: React.FC = () => {
                               <span>Map</span>
                             </button>
                             {myQuote ? (
-                              <span className="flex-1 py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 select-none">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {isBn
-                                    ? `ইতিমধ্যে পাঠানো হয়েছে (৳${myQuote.estimatedPrice})`
-                                    : `Already sent (৳${myQuote.estimatedPrice})`}
+                              <div className="flex-1 flex flex-wrap items-center justify-end gap-1.5">
+                                <span className="py-1.5 px-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1 select-none">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>৳{myQuote.estimatedPrice}</span>
                                 </span>
-                              </span>
+                                {myQuote.status === 'PENDING' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openQuoteModal(req, myQuote)}
+                                      className="py-1.5 px-2.5 rounded-xl border border-amber-400/50 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-xs font-semibold cursor-pointer"
+                                    >
+                                      {isBn ? 'সম্পাদনা' : 'Edit'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleWithdrawQuote(req.id, myQuote.id)}
+                                      className="py-1.5 px-2.5 rounded-xl border border-rose-400/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold cursor-pointer"
+                                    >
+                                      {isBn ? 'প্রত্যাহার' : 'Withdraw'}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             ) : (
                               <button
                                 onClick={() => openQuoteModal(req)}
@@ -1144,6 +1248,82 @@ export const ElectricianDashboard: React.FC = () => {
                 </div>
               );
             })()}
+            {/* TAB 4: EARNINGS & INVOICES */}
+            {activeTab === 'earnings' && (() => {
+              const jobRows = bookings.filter((b) => b.status === 'COMPLETED' || Boolean(b.invoice));
+              const paidTotal = jobRows
+                .filter((b) => b.invoice?.status === 'PAID')
+                .reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b)), 0);
+              const pendingTotal = jobRows
+                .filter((b) => b.invoice?.status !== 'PAID')
+                .reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b)), 0);
+              return (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-emerald-500/30">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'পরিশোধিত আয় (Paid Payout)' : 'Paid Earnings'}
+                      </p>
+                      <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                        ৳{(earnings?.totalNet ?? earnings?.totalEarnings ?? paidTotal).toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-amber-500/30">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'বকেয়া আয় (Pending)' : 'Pending Payout'}
+                      </p>
+                      <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                        ৳{pendingTotal.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {isBn ? 'কাজ অনুযায়ী ইনভয়েস তালিকা' : 'Per-Job Earnings & Invoices'}
+                      </h3>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {jobRows.length} {isBn ? 'টি কাজ' : 'jobs'}
+                      </span>
+                    </div>
+                    {jobRows.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'এখনো কোনো সম্পন্ন কাজ বা ইনভয়েস নেই।' : 'No completed jobs or invoices yet.'}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                        {jobRows.map((b) => {
+                          const quoteAmt = Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b));
+                          const feeAmt = Number(b.invoice?.platformFee ?? (quoteAmt * 0.1));
+                          const statusLabel = b.invoice?.status === 'PAID' ? 'PAID' : b.invoice ? 'ISSUED (PENDING PAY)' : 'COMPLETED (NO INVOICE)';
+                          return (
+                            <div key={b.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                              <div className="space-y-0.5">
+                                <p className="font-bold text-slate-900 dark:text-white">
+                                  #{b.bookingNumber} · {b.customer?.name || 'Customer'}
+                                </p>
+                                <p className="text-slate-500 dark:text-slate-400">
+                                  {formatBdDateTime(b.scheduledAt)} · {statusLabel}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  Quote ৳{quoteAmt.toFixed(0)} · Fee ৳{feeAmt.toFixed(0)} · <strong className="text-emerald-600 dark:text-emerald-400">You receive ৳{quoteAmt.toFixed(0)}</strong>
+                                </span>
+                                <Link to={`/bookings/${b.id}`} className="btn-secondary !py-1 !px-2.5 text-[11px]">
+                                  {isBn ? 'ইনভয়েস দেখুন' : 'View Invoice'}
+                                </Link>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -1193,20 +1373,43 @@ export const ElectricianDashboard: React.FC = () => {
                   />
                 </div>
 
+                {confirmingQuote && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-xs space-y-1">
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      {editingQuoteId
+                        ? `Confirm updating quote to ৳${Number(quotePrice).toFixed(0)} for ${selectedRequest.customer?.name || 'Customer'}?`
+                        : `Send quote ৳${Number(quotePrice).toFixed(0)} to ${selectedRequest.customer?.name || 'Customer'} for #${selectedRequest.bookingNumber}?`}
+                    </p>
+                    <p className="text-slate-600 dark:text-slate-300">
+                      Customer pays ৳{(Number(quotePrice) * 1.1).toFixed(0)} (incl. 10% platform fee ৳{(Number(quotePrice) * 0.1).toFixed(0)}) · You receive ৳{Number(quotePrice).toFixed(0)}.
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedRequest(null)}
+                    onClick={() => {
+                      if (confirmingQuote) {
+                        setConfirmingQuote(false);
+                      } else {
+                        setSelectedRequest(null);
+                      }
+                    }}
                     className="btn-secondary !py-2 !px-4"
                   >
-                    Cancel
+                    {confirmingQuote ? 'Back to Edit' : 'Cancel'}
                   </button>
                   <button
                     type="submit"
                     disabled={submittingQuote}
                     className="btn-primary !py-2 !px-5"
                   >
-                    {submittingQuote ? 'Submitting...' : 'Send Quote'}
+                    {submittingQuote
+                      ? 'Submitting...'
+                      : confirmingQuote
+                        ? (editingQuoteId ? 'Confirm Update' : 'Confirm & Send Quote')
+                        : 'Review Quote'}
                   </button>
                 </div>
               </form>
