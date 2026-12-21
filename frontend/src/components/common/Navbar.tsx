@@ -7,7 +7,11 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 import { UserAvatar } from './UserAvatar';
-import { formatBdDateTime, formatBdTime } from '../../utils/dateTime';
+import {
+  formatNotificationDate,
+  formatNotificationExactTooltip,
+  groupNotificationsByDay,
+} from '../../utils/dateTime';
 import { bookingService } from '../../services/booking.service';
 import { Booking } from '../../types';
 import {
@@ -267,8 +271,11 @@ export const Navbar: React.FC = () => {
                                         </div>
                                       </div>
                                       <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                                        <span className="text-[10px] text-slate-400">
-                                          {formatBdTime(msgTime)}
+                                        <span
+                                          className="text-[10px] text-slate-400"
+                                          title={formatNotificationExactTooltip(msgTime, language)}
+                                        >
+                                          {formatNotificationDate(msgTime, language)}
                                         </span>
                                         {unread > 0 && (
                                           <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
@@ -333,35 +340,45 @@ export const Navbar: React.FC = () => {
                             )}
                           </div>
 
-                          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 mt-2">
+                          <div className="max-h-80 overflow-y-auto mt-2 pr-0.5 space-y-2">
                             {notifications.length === 0 ? (
                               <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">{t('noNotifications')}</p>
                             ) : (
-                              notifications.slice(0, 8).map((n) => (
-                                <div
-                                  key={n.id}
-                                  onClick={() => {
-                                    markNotificationRead(n.id);
-                                    setNotifDropdownOpen(false);
-                                    if (n.type === 'OPEN_REQUEST' && isElectrician) {
-                                      navigate('/electrician/dashboard?tab=bids');
-                                    } else if (n.type === 'QUOTE' && !isElectrician) {
-                                      navigate('/dashboard?tab=open-requests');
-                                    } else if (n.entityType === 'BOOKING' && n.entityId) {
-                                      navigate(`/bookings/${n.entityId}`);
-                                    }
-                                  }}
-                                  className={`py-2.5 px-2 rounded-lg cursor-pointer transition-colors ${n.isRead ? 'hover:bg-slate-100 dark:hover:bg-slate-800/40 text-slate-500 dark:text-slate-400' : 'bg-slate-100/70 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                                    }`}
-                                >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <p className="text-xs font-semibold text-slate-900 dark:text-white">{n.title}</p>
-                                    {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1" />}
+                              groupNotificationsByDay(notifications.slice(0, 25), language).map((group) => (
+                                <div key={group.key} className="space-y-1">
+                                  <div className="sticky top-0 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm py-1 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800/70">
+                                    {group.label}
                                   </div>
-                                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
-                                  <span className="text-[10px] text-slate-400 dark:text-slate-400 mt-1 block">
-                                    {formatBdDateTime(n.createdAt)}
-                                  </span>
+                                  <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                                    {group.items.map((n) => (
+                                      <div
+                                        key={n.id}
+                                        title={formatNotificationExactTooltip(n.createdAt, language)}
+                                        onClick={() => {
+                                          markNotificationRead(n.id);
+                                          setNotifDropdownOpen(false);
+                                          if (n.type === 'OPEN_REQUEST' && isElectrician) {
+                                            navigate('/electrician/dashboard?tab=bids');
+                                          } else if (n.type === 'QUOTE' && !isElectrician) {
+                                            navigate('/dashboard?tab=open-requests');
+                                          } else if (n.entityType === 'BOOKING' && n.entityId) {
+                                            navigate(`/bookings/${n.entityId}`);
+                                          }
+                                        }}
+                                        className={`py-2.5 px-2 rounded-lg cursor-pointer transition-colors ${n.isRead ? 'hover:bg-slate-100 dark:hover:bg-slate-800/40 text-slate-500 dark:text-slate-400' : 'bg-slate-100/70 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                                          }`}
+                                      >
+                                        <div className="flex items-start justify-between gap-2">
+                                          <p className="text-xs font-semibold text-slate-900 dark:text-white">{n.title}</p>
+                                          {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1 shrink-0" />}
+                                        </div>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
+                                        <span className="text-[10px] text-slate-400 dark:text-slate-400 mt-1 block">
+                                          {formatNotificationDate(n.createdAt, language)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
                                 </div>
                               ))
                             )}

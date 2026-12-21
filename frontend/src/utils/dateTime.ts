@@ -201,3 +201,142 @@ export const getBdDayOfWeek = (): number => {
   const idx = WEEKDAYS_SHORT.indexOf(shortDay as (typeof WEEKDAYS_SHORT)[number]);
   return idx >= 0 ? idx : new Date().getDay();
 };
+
+/** Return YYYY-MM-DD calendar date string in Asia/Dhaka timezone for any Date/ISO input. */
+export const getDhakaDayKey = (value?: string | number | Date | null): string => {
+  const d = parseSafeDate(value);
+  if (!d) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BD_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+};
+
+const getShiftedDhakaDayKey = (baseDate: Date, offsetDays: number): string => {
+  const baseKey = getDhakaDayKey(baseDate);
+  const [y, m, d] = baseKey.split('-').map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    shifted.getUTCDate()
+  ).padStart(2, '0')}`;
+};
+
+const formatLocalizedDateWithYear = (d: Date, language: 'en' | 'bn'): string => {
+  const locale = language === 'bn' ? 'bn-BD' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: BD_TIMEZONE,
+    day: 'numeric',
+    month: language === 'bn' ? 'long' : 'short',
+    year: 'numeric',
+  }).format(d);
+};
+
+const formatLocalizedTime12h = (d: Date, language: 'en' | 'bn', includeSeconds = false): string => {
+  const locale = language === 'bn' ? 'bn-BD' : 'en-GB';
+  const opts: Intl.DateTimeFormatOptions = {
+    timeZone: BD_TIMEZONE,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  };
+  if (includeSeconds) opts.second = '2-digit';
+  const raw = new Intl.DateTimeFormat(locale, opts).format(d);
+  return language === 'en' ? normalizeAmPm(raw) : raw;
+};
+
+/**
+ * Return calendar-day header ("Today", "Yesterday", or full date with year e.g. "18 Dec 2026")
+ * in Asia/Dhaka timezone. Future dates (clock skew > 60s) always show exact date.
+ */
+export const formatNotificationDayHeader = (
+  value?: string | number | Date | null,
+  language: 'en' | 'bn' = 'en',
+  now: Date = new Date()
+): string => {
+  const d = parseSafeDate(value);
+  if (!d) return '';
+  const dayKey = getDhakaDayKey(d);
+  const todayKey = getDhakaDayKey(now);
+  const yesterdayKey = getShiftedDhakaDayKey(now, -1);
+  const isFutureSkew = d.getTime() > now.getTime() + 60_000 || dayKey > todayKey;
+
+  if (!isFutureSkew && dayKey === todayKey) {
+    return language === 'bn' ? 'আজ' : 'Today';
+  }
+  if (!isFutureSkew && dayKey === yesterdayKey) {
+    return language === 'bn' ? 'গতকাল' : 'Yesterday';
+  }
+  return formatLocalizedDateWithYear(d, language);
+};
+
+/**
+ * Format a notification or conversation timestamp as:
+ * "Today, 11:42 AM" / "Yesterday, 9:15 PM" / "18 Dec 2026, 4:30 PM" (or Bangla equivalent).
+ */
+export const formatNotificationDate = (
+  value?: string | number | Date | null,
+  language: 'en' | 'bn' = 'en',
+  now: Date = new Date()
+): string => {
+  const d = parseSafeDate(value);
+  if (!d) return '';
+  const header = formatNotificationDayHeader(d, language, now);
+  const timeStr = formatLocalizedTime12h(d, language, false);
+  return `${header}, ${timeStr}`;
+};
+
+/** Format exact tooltip datetime with seconds and timezone, e.g. "21 Dec 2026, 11:42:15 AM (Asia/Dhaka)". */
+export const formatNotificationExactTooltip = (
+  value?: string | number | Date | null,
+  language: 'en' | 'bn' = 'en'
+): string => {
+  const d = parseSafeDate(value);
+  if (!d) return '';
+  const dateStr = formatLocalizedDateWithYear(d, language);
+  const timeStr = formatLocalizedTime12h(d, language, true);
+  return `${dateStr}, ${timeStr} (Asia/Dhaka)`;
+};
+
+export interface NotificationDayGroup<T> {
+  key: string;
+  label: string;
+  items: T[];
+}
+
+/**
+ * Group notifications by calendar day in Asia/Dhaka in descending chronological order
+ * (groups newest-day-first, rows newest-first inside each group).
+ */
+export const groupNotificationsByDay = <T extends { createdAt: string }>(
+  notifications: T[],
+  language: 'en' | 'bn' = 'en',
+  now: Date = new Date()
+): NotificationDayGroup<T>[] => {
+  const sorted = [...notifications].sort((a, b) => {
+    const msA = parseSafeDate(a.createdAt)?.getTime() ?? 0;
+    const msB = parseSafeDate(b.createdAt)?.getTime() ?? 0;
+    return msB - msA;
+  });
+
+  const groupsMap = new Map<string, NotificationDayGroup<T>>();
+  for (const item of sorted) {
+    const d = parseSafeDate(item.createdAt);
+    if (!d) continue;
+    const dayKey = getDhakaDayKey(d);
+    const isFutureSkew = d.getTime() > now.getTime() + 60_000 || dayKey > getDhakaDayKey(now);
+    const groupKey = isFutureSkew ? `future:${dayKey}` : dayKey;
+    const existing = groupsMap.get(groupKey);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groupsMap.set(groupKey, {
+        key: groupKey,
+        label: formatNotificationDayHeader(d, language, now),
+        items: [item],
+      });
+    }
+  }
+  return Array.from(groupsMap.values());
+};
