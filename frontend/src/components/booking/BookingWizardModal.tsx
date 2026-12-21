@@ -290,7 +290,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
             {/* STEP 1: Service Selection */}
             {step === 1 && (
               <div className="space-y-3 animate-in fade-in py-1">
-                {electrician.services && electrician.services.length > 0 && (
+                {electrician.services && electrician.services.length > 0 ? (
                   <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                     {electrician.services.map((srv) => {
                       const isSelected = selectedServiceId === srv.id;
@@ -321,6 +321,19 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                         </div>
                       );
                     })}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 dark:bg-amber-500/10 text-center space-y-2.5">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      This specialist has no direct-booking services yet — request quotes instead.
+                    </p>
+                    <a
+                      href="/dashboard?tab=new-request"
+                      className="btn-primary !py-1.5 !px-4 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <span>Request Service</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
                   </div>
                 )}
 

@@ -182,28 +182,33 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             {'label': 'জরুরি সেবা দেখুন' if is_bn else 'Find Specialists', 'to': '/search'},
             {'label': 'অ্যাকাউন্ট খুলুন' if is_bn else 'Sign Up', 'to': '/register'},
         ]
-    elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট']):
-        from electricians.models import Service
+    elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট', 'how much']):
+        from electricians.models import ElectricianProfile, Service
         from django.db.models import Min, Max
 
         matched_cat = next(
-            (c for c in categories if any(w in c['name'].lower() for w in q.split() if len(w) > 3)),
+            (c for c in categories if any(w in c['name'].lower() for w in q.replace('?', '').split() if len(w) > 3)),
             None,
         )
+        prof_qs = ElectricianProfile.objects.filter(verificationStatus='APPROVED', hourlyRate__gt=0)
         srv_qs = Service.objects.filter(isActive=True, basePrice__gt=0)
         if matched_cat:
+            prof_qs = prof_qs.filter(services__category__slug=matched_cat['slug']).distinct()
             srv_qs = srv_qs.filter(category__slug=matched_cat['slug'])
-        agg = srv_qs.aggregate(min_p=Min('basePrice'), max_p=Max('basePrice'))
-        min_p = int(agg['min_p'] or 250)
-        max_p = int(agg['max_p'] or 1200)
+        p_agg = prof_qs.aggregate(min_r=Min('hourlyRate'), max_r=Max('hourlyRate'))
+        s_agg = srv_qs.aggregate(min_p=Min('basePrice'), max_p=Max('basePrice'))
+        candidates_min = [v for v in (p_agg['min_r'], s_agg['min_p']) if v]
+        candidates_max = [v for v in (p_agg['max_r'], s_agg['max_p']) if v]
+        min_p = int(min(candidates_min)) if candidates_min else 250
+        max_p = int(max(candidates_max)) if candidates_max else 1200
         cat_label = matched_cat['name'] if matched_cat else ('সকল সেবা' if is_bn else 'all services')
         search_to = f"/search?categoryId={matched_cat['slug']}" if matched_cat else '/search'
 
         reply = (
-            f"{cat_label}-এর জন্য আমাদের কারিগরদের রেট সাধারণত ৳{min_p} থেকে ৳{max_p}-এর মধ্যে। "
+            f"{cat_label}-এর জন্য আমাদের কারিগরদের রেট সাধারণত ৳{min_p} থেকে ৳{max_p}/ঘণ্টা। "
             f"বুকিংয়ের আগেই প্রোফাইলে স্পষ্ট রেট দেখতে পারবেন অথবা কাস্টম জব পোস্ট করে বিড তুলনা করতে পারবেন।"
             if is_bn else
-            f"For {cat_label}, specialist rates currently range from ৳{min_p} to ৳{max_p}. "
+            f"{cat_label} specialists on VoltFix charge ৳{min_p}–৳{max_p}/hr. "
             f"You can view upfront rates on each profile or post a custom job to compare bids."
         )
         actions = [
@@ -302,6 +307,10 @@ def ai_assistant_view(request):
     categories, specialist_count = _build_assistant_context()
     gemini_reply = _call_gemini_assistant(message, language, categories, specialist_count)
     _, suggestions, actions = _fallback_assistant_reply(message, language, categories, specialist_count)
+
+    is_authed = bool(getattr(request, 'user', None) and request.user.is_authenticated)
+    if is_authed:
+        actions = [a for a in actions if a.get('to') != '/register']
 
     if gemini_reply:
         return api_success(

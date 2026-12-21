@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -43,7 +43,8 @@ import {
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const { user, refreshUser, isCustomer, isElectrician, isAdmin } = useAuth();
+  const { user, refreshUser, logout, isCustomer, isElectrician, isAdmin } = useAuth();
+  const navigate = useNavigate();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
 
@@ -715,12 +716,16 @@ export const SettingsPage: React.FC = () => {
                       {language === 'bn' ? 'অ্যাকাউন্ট ভূমিকা ও অ্যাক্সেস' : 'Account Roles & Access'}
                     </p>
                   </div>
-                  <Link
-                    to="/login"
-                    className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      navigate('/login');
+                    }}
+                    className="btn-secondary !text-xs !py-1.5 !px-3 shrink-0 cursor-pointer"
                   >
-                    {language === 'bn' ? 'ভূমিকা পরিবর্তন' : 'Switch Account Role'}
-                  </Link>
+                    {language === 'bn' ? 'লগআউট ও অ্যাকাউন্ট পরিবর্তন' : 'Log Out & Switch Account'}
+                  </button>
                 </div>
               </>
             )}

@@ -116,7 +116,7 @@ export const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     fetchBookings();
     fetchFavorites();
-    electricianService.getCategories().then(setCategories).catch(() => {});
+    electricianService.getCategories().then(setCategories).catch(() => { });
     const interval = setInterval(() => fetchBookings(true), 10000);
     const onFocus = () => fetchBookings(true);
     window.addEventListener('focus', onFocus);
@@ -892,8 +892,8 @@ export const CustomerDashboard: React.FC = () => {
                                   type="button"
                                   onClick={() => setQuoteSortOrder(opt.key)}
                                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${quoteSortOrder === opt.key
-                                      ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-xs font-semibold'
-                                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                    ? 'bg-white dark:bg-[#182032] text-slate-950 dark:text-white shadow-xs font-semibold'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                   {opt.label}
@@ -956,9 +956,14 @@ export const CustomerDashboard: React.FC = () => {
                                           {q.electrician?.experienceYears || 3}y experience
                                         </p>
                                       </div>
-                                      <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                                        ৳{q.estimatedPrice}
-                                      </span>
+                                      <div className="text-right shrink-0">
+                                        <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums block">
+                                          ৳{q.estimatedPrice}
+                                        </span>
+                                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                          +10% fee (৳{(Number(q.estimatedPrice) * 0.1).toFixed(0)}) = Total ৳{(Number(q.estimatedPrice) * 1.1).toFixed(0)}
+                                        </span>
+                                      </div>
                                     </div>
 
                                     {q.note && (

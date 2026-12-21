@@ -383,8 +383,8 @@ def submit_quote(request, bookingId):
         estimated_price = float(data.get('estimatedPrice', 0.0))
     except (TypeError, ValueError):
         return api_error('Invalid quote price.', code='INVALID_AMOUNT', status_code=400)
-    if estimated_price < 10 or estimated_price > 50000:
-        return api_error('Quote price must be between ৳10 and ৳50,000.', code='INVALID_AMOUNT', status_code=400)
+    if estimated_price <= 0 or estimated_price > 50000:
+        return api_error('Enter a quote amount above ৳0 (up to ৳50,000).', code='INVALID_AMOUNT', status_code=400)
 
     quote = Quote.objects.create(
         booking=booking,
@@ -408,6 +408,47 @@ def submit_quote(request, bookingId):
         )
 
     return api_success(data=QuoteSerializer(quote, context={'request': request}).data, message='Quote submitted.', status_code=201)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def quote_detail_view(request, bookingId, quoteId):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Only specialists can modify quotes.', code='FORBIDDEN', status_code=403)
+
+    quote = Quote.objects.select_for_update().filter(
+        id=quoteId, booking_id=bookingId, electrician=profile
+    ).first()
+    if not quote:
+        return api_error('Quote not found.', code='NOT_FOUND', status_code=404)
+
+    if quote.status != QuoteStatus.PENDING:
+        return api_error('Only pending quotes can be edited or withdrawn.', code='QUOTE_LOCKED', status_code=400)
+
+    if request.method == 'DELETE':
+        quote.delete()
+        return api_success(message='Quote withdrawn.')
+
+    data = request.data
+    if 'estimatedPrice' in data:
+        try:
+            new_price = float(data.get('estimatedPrice'))
+        except (TypeError, ValueError):
+            return api_error('Invalid quote price.', code='INVALID_AMOUNT', status_code=400)
+        if new_price <= 0 or new_price > 50000:
+            return api_error('Enter a quote amount above ৳0 (up to ৳50,000).', code='INVALID_AMOUNT', status_code=400)
+        quote.estimatedPrice = new_price
+    if 'note' in data:
+        quote.note = str(data.get('note') or '')
+    if 'estimatedDurationMin' in data:
+        try:
+            quote.estimatedDurationMin = int(data.get('estimatedDurationMin'))
+        except (TypeError, ValueError):
+            pass
+    quote.save()
+    return api_success(data=QuoteSerializer(quote, context={'request': request}).data, message='Quote updated.')
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

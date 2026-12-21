@@ -73,10 +73,30 @@ class Command(BaseCommand):
                 rev.save(update_fields=['comment'])
                 review_fixes += 1
 
+        # Seed default bookable Service for any provider with 0 services
+        default_cat = Category.objects.filter(isActive=True).first()
+        services_seeded = 0
+        if default_cat:
+            for profile in ElectricianProfile.objects.prefetch_related('services').all():
+                if profile.services.count() == 0:
+                    rate = round(float(profile.hourlyRate or 350.0), 2)
+                    if rate < 100:
+                        rate = 350.0
+                    Service.objects.create(
+                        electricianProfile=profile,
+                        category=default_cat,
+                        title=f'{default_cat.name} Service',
+                        description='Standard inspection, troubleshooting, and repair service.',
+                        basePrice=rate,
+                        estimatedDurationMin=60,
+                        isActive=True,
+                    )
+                    services_seeded += 1
+
         self.stdout.write(
             self.style.SUCCESS(
                 f'SQA data fix complete: {updated_rates} hourlyRates, {updated_services} service prices, '
                 f'{cat_fixed} category typo, {name_fixes} capitalized names, {skill_fixes} skill lists, '
-                f'{review_fixes} reviews cleaned.'
+                f'{review_fixes} reviews cleaned, {services_seeded} default services seeded.'
             )
         )

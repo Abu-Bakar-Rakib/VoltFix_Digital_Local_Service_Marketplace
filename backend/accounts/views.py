@@ -95,9 +95,8 @@ def register_view(request):
                     category=cat_obj,
                     title=cat_obj.name,
                     description=f'{cat_obj.name} specialist service',
-                    priceType='HOURLY',
                     basePrice=hourly_rate,
-                    estimatedDurationMinutes=60,
+                    estimatedDurationMin=60,
                     isActive=True,
                 )
         VerificationDocument.objects.create(

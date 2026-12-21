@@ -94,7 +94,7 @@ export const ElectricianDashboard: React.FC = () => {
 
   // Quote submission state
   const [selectedRequest, setSelectedRequest] = useState<Booking | null>(null);
-  const [quotePrice, setQuotePrice] = useState<number>(100);
+  const [quotePrice, setQuotePrice] = useState<string>('');
   const [quoteNote, setQuoteNote] = useState('');
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submittingQuote, setSubmittingQuote] = useState(false);
@@ -206,6 +206,8 @@ export const ElectricianDashboard: React.FC = () => {
   const openQuoteModal = (req: Booking) => {
     if (findProviderQuote(req, profile?.id)) return;
     setQuoteError(null);
+    setQuotePrice('');
+    setQuoteNote('');
     setSelectedRequest(req);
   };
 
@@ -216,11 +218,16 @@ export const ElectricianDashboard: React.FC = () => {
       setQuoteError(isBn ? 'এই অনুরোধে ইতিমধ্যে কোট পাঠানো হয়েছে।' : 'Quote already sent for this request.');
       return;
     }
+    const parsedPrice = Number(quotePrice);
+    if (!quotePrice.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+      setQuoteError(isBn ? '৳০-এর বেশি কোট মূল্য লিখুন।' : 'Enter a quote amount above ৳0');
+      return;
+    }
     setSubmittingQuote(true);
     setQuoteError(null);
     try {
       const createdQuote = await bookingService.submitQuote(selectedRequest.id, {
-        estimatedPrice: quotePrice,
+        estimatedPrice: parsedPrice,
         note: quoteNote,
       });
       setOpenRequests((prev) =>
@@ -1161,11 +1168,14 @@ export const ElectricianDashboard: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    min={10}
+                    min={1}
                     max={MAX_SERVICE_AMOUNT}
-                    required
+                    placeholder="e.g. 450 (recommended min ৳100)"
                     value={quotePrice}
-                    onChange={(e) => setQuotePrice(handleBoundedNumberChange(e, { min: 10, max: MAX_SERVICE_AMOUNT }))}
+                    onChange={(e) => {
+                      setQuotePrice(e.target.value);
+                      if (quoteError) setQuoteError(null);
+                    }}
                     className="input-base"
                   />
                 </div>

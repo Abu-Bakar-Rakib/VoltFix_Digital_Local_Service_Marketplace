@@ -3,18 +3,18 @@ import { Language } from '../i18n/translations';
 
 const PROMPTS: Record<Language, string[]> = {
   bn: [
-    'ইলেকট্রিশিয়ান ও শর্ট সার্কিট মেরামত...',
-    'এসি সার্ভিসিং ও গ্যাস রিফিল...',
-    'পাইপ লিক ও প্লাম্বিং সেবা...',
-    'ওয়াশিং মেশিন ও ফ্রিজ মেরামত...',
-    'দরজার তালা ও কাঠমিস্ত্রি সেবা...',
+    'ইলেকট্রিশিয়ান খুঁজুন...',
+    'এসি সার্ভিস ও রিফিল...',
+    'প্লাম্বিং ও পাইপ মেরামত...',
+    'ফ্রিজ ও ওয়াশার মেরামত...',
+    'কাঠমিস্ত্রি সেবা...',
   ],
   en: [
-    'Search electrician, wiring or breaker...',
-    'Search AC jet wash & gas refill...',
-    'Search pipe leak or plumber...',
-    'Search washing machine & fridge repair...',
-    'Search door lock & carpentry...',
+    'Search electrician...',
+    'Search AC service...',
+    'Search plumbing...',
+    'Search appliance fix...',
+    'Search carpentry...',
   ],
 };
 
