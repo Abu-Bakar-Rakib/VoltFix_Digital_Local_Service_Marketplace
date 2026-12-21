@@ -272,7 +272,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     } else if (paymentCategory === 'COD') {
       methodCode = 'COD';
       payloadProvider = 'Cash';
-      payloadAccount = 'Direct Cash Settlement';
+      payloadAccount = 'Direct Cash Payment';
     }
 
     try {
@@ -357,8 +357,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       invoiceNumber: invoice.invoiceNumber,
       amount: invoice.totalAmount,
       currency: 'BDT',
-      method: 'ONLINE_SETTLEMENT',
-      methodDisplay: 'Settled Online / Verified',
+      method: 'ONLINE_PAYMENT',
+      methodDisplay: 'Paid Online / Verified',
       customerName: invoice.customer?.name,
       customerPhone: invoice.customer?.phone,
       electricianName: invoice.electrician?.user?.name,
@@ -472,7 +472,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               )}
 
-              {receiptData.metadata?.autoSettledToProvider && (
+              {(receiptData.metadata?.autoPaidToProvider || Boolean(receiptData.metadata?.payoutDisbursedAt)) && (
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                   <span>{language === 'bn' ? 'প্রোভাইডার:' : 'Provider:'}</span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-right">
@@ -485,7 +485,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                 <span>Status:</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/20">
-                  {receiptData.metadata?.autoSettledToProvider
+                  {(receiptData.metadata?.autoPaidToProvider || Boolean(receiptData.metadata?.payoutDisbursedAt))
                     ? 'PAID & AUTO-SENT'
                     : receiptData.status === 'PAID'
                       ? 'PAID & COMPLETED'

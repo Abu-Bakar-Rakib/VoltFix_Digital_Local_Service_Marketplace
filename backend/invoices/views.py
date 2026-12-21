@@ -12,6 +12,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone
 from django.utils.html import escape
 from django.db import transaction
+from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -31,7 +32,7 @@ def get_commission_rate() -> float:
 
 def get_suspend_limit() -> float:
     try:
-        return float(getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0))
+        return float(getattr(settings, 'COMMISSION_DUE_LIMIT', getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0)))
     except (TypeError, ValueError):
         return 500.0
 
@@ -41,6 +42,13 @@ def get_warn_limit() -> float:
         return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
     except (TypeError, ValueError):
         return 400.0
+
+
+def get_grace_hours() -> float:
+    try:
+        return float(getattr(settings, 'DUE_GRACE_HOURS', 24.0))
+    except (TypeError, ValueError):
+        return 24.0
 
 
 def get_provider_due_balance(profile) -> float:
@@ -53,94 +61,211 @@ def get_provider_due_balance(profile) -> float:
     )
 
 
+def compute_provider_total_balance(active_entries) -> float:
+    """Online jobs credit net payout (commission auto-deducted); cash jobs credit gross minus paid due."""
+    total = 0.0
+    for entry in active_entries:
+        method_upper = str(entry.paymentMethod or '').upper()
+        is_cash = (
+            method_upper in ('COD', 'CASH')
+            or entry.status in (CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED)
+        )
+        if not is_cash:
+            total += float(entry.netPayout or 0.0)
+        else:
+            paid = float(entry.commissionAmount or 0.0) if entry.status == CommissionStatus.SETTLED else float(entry.settledAmount or 0.0)
+            total += max(0.0, float(entry.grossAmount or 0.0) - paid)
+    return round(total, 2)
+
+
 def compute_min_to_reactivate(due_amount: float, suspend_limit: float) -> float:
     if due_amount < suspend_limit:
         return 0.0
     return float(int(due_amount - suspend_limit) + 1)
 
 
-def sync_provider_due_and_suspension(profile, actor=None):
+def enforce_expired_due_grace_periods(profiles=None, actor=None):
+    from electricians.models import ElectricianProfile
+    now = timezone.now()
+    qs = ElectricianProfile.objects.filter(
+        isSuspended=False,
+        dueGraceDeadline__isnull=False,
+        dueGraceDeadline__lte=now,
+    ).select_related('user')
+    if profiles is not None:
+        p_ids = [getattr(p, 'id', p) for p in profiles if p is not None]
+        if not p_ids:
+            return 0
+        qs = qs.filter(id__in=p_ids)
+    updated = 0
+    for prof in list(qs):
+        res = sync_provider_due_and_suspension(prof, actor=actor, now=now)
+        if res.get('changed'):
+            updated += 1
+    return updated
+
+
+def sync_provider_due_and_suspension(profile, actor=None, now=None):
+    from datetime import timedelta, timezone as dt_timezone
     if not profile:
-        return {'commissionDue': 0.0, 'isSuspended': False, 'changed': False, 'transition': None}
+        return {
+            'commissionDue': 0.0,
+            'isSuspended': False,
+            'dueGraceDeadline': None,
+            'changed': False,
+            'transition': None,
+        }
 
     due_amount = get_provider_due_balance(profile)
     suspend_limit = get_suspend_limit()
-    now = timezone.now()
+    grace_hours = get_grace_hours()
+    now = now or timezone.now()
     changed = False
     transition = None
+    grace_hours_label = int(grace_hours) if float(grace_hours).is_integer() else grace_hours
 
-    if not profile.isSuspended and due_amount >= suspend_limit:
-        min_pay = compute_min_to_reactivate(due_amount, suspend_limit)
-        reason = (
-            f'Commission due reached ৳{due_amount:,.0f} '
-            f'(limit ৳{suspend_limit:,.0f}).'
-        )
-        profile.isSuspended = True
-        profile.suspendedAt = now
-        profile.suspendedReason = reason
-        profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'updatedAt'])
-        changed = True
-        transition = 'SUSPENDED'
-        try:
-            Notification.objects.create(
-                user=profile.user,
-                title='Account Suspended — Commission Due Limit Reached',
-                message=(
-                    f'Your account was automatically suspended because cash commission due reached ৳{due_amount:,.0f} '
-                    f'(limit ৳{suspend_limit:,.0f}). Pay at least ৳{min_pay:,.0f} to reactivate.'
-                ),
-                type='SYSTEM',
-                entityType='ElectricianProfile',
-                entityId=str(profile.id),
-            )
-            AuditLog.objects.create(
-                user=actor or profile.user,
-                action='PROVIDER_AUTO_SUSPENDED',
-                entityType='ElectricianProfile',
-                entityId=str(profile.id),
-                details={
-                    'commissionDue': due_amount,
-                    'suspendLimit': suspend_limit,
-                    'minToReactivate': min_pay,
-                },
-            )
-        except Exception:
+    if due_amount >= suspend_limit:
+        if profile.isSuspended:
             pass
-    elif profile.isSuspended and due_amount < suspend_limit:
-        profile.isSuspended = False
-        profile.suspendedAt = None
-        profile.suspendedReason = None
-        profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'updatedAt'])
-        changed = True
-        transition = 'REACTIVATED'
-        try:
-            Notification.objects.create(
-                user=profile.user,
-                title='Account Reactivated',
-                message=(
-                    f'Your cash commission due is now ৳{due_amount:,.0f} (below ৳{suspend_limit:,.0f}). '
-                    'Your account is active and visible in search again.'
-                ),
-                type='SYSTEM',
-                entityType='ElectricianProfile',
-                entityId=str(profile.id),
+        elif profile.dueGraceDeadline is None:
+            deadline = now + timedelta(hours=grace_hours)
+            profile.dueGraceDeadline = deadline
+            profile.save(update_fields=['dueGraceDeadline', 'updatedAt'])
+            changed = True
+            transition = 'GRACE_STARTED'
+            bd_deadline = deadline.astimezone(dt_timezone(timedelta(hours=6)))
+            deadline_str = bd_deadline.strftime('%d %b %Y, %I:%M %p')
+            try:
+                Notification.objects.create(
+                    user=profile.user,
+                    title=f'Action Required: Pay Commission Due Within {grace_hours_label} Hours',
+                    message=(
+                        f'Commission due ৳{due_amount:,.0f}. Pay within {grace_hours_label} hours, '
+                        f'otherwise your account will be suspended. Deadline: {deadline_str} (Asia/Dhaka).'
+                    ),
+                    type='SYSTEM',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                )
+                AuditLog.objects.create(
+                    user=actor or profile.user,
+                    action='PROVIDER_DUE_GRACE_STARTED',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                    details={
+                        'commissionDue': due_amount,
+                        'dueLimit': suspend_limit,
+                        'graceHours': grace_hours,
+                        'dueGraceDeadline': deadline.isoformat(),
+                    },
+                )
+            except Exception:
+                pass
+        elif now >= profile.dueGraceDeadline:
+            min_pay = compute_min_to_reactivate(due_amount, suspend_limit)
+            reason = (
+                f'Commission due remained ৳{due_amount:,.0f} '
+                f'(limit ৳{suspend_limit:,.0f}) past {grace_hours_label}h grace deadline.'
             )
-            AuditLog.objects.create(
-                user=actor or profile.user,
-                action='PROVIDER_AUTO_REACTIVATED',
-                entityType='ElectricianProfile',
-                entityId=str(profile.id),
-                details={
-                    'commissionDue': due_amount,
-                    'suspendLimit': suspend_limit,
-                },
-            )
-        except Exception:
-            pass
+            profile.isSuspended = True
+            profile.suspendedAt = now
+            profile.suspendedReason = reason
+            profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'updatedAt'])
+            changed = True
+            transition = 'SUSPENDED'
+            try:
+                Notification.objects.create(
+                    user=profile.user,
+                    title='Account Suspended — Due Grace Period Expired',
+                    message=(
+                        f'Your account was automatically suspended because cash commission due remained ৳{due_amount:,.0f} '
+                        f'past the {grace_hours_label}-hour deadline. Pay at least ৳{min_pay:,.0f} to reactivate immediately.'
+                    ),
+                    type='SYSTEM',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                )
+                AuditLog.objects.create(
+                    user=actor or profile.user,
+                    action='PROVIDER_AUTO_SUSPENDED',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                    details={
+                        'commissionDue': due_amount,
+                        'dueLimit': suspend_limit,
+                        'minToReactivate': min_pay,
+                        'dueGraceDeadline': profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None,
+                    },
+                )
+            except Exception:
+                pass
+    else:
+        if profile.isSuspended:
+            profile.isSuspended = False
+            profile.suspendedAt = None
+            profile.suspendedReason = None
+            profile.dueGraceDeadline = None
+            profile.save(update_fields=['isSuspended', 'suspendedAt', 'suspendedReason', 'dueGraceDeadline', 'updatedAt'])
+            changed = True
+            transition = 'REACTIVATED'
+            try:
+                Notification.objects.create(
+                    user=profile.user,
+                    title='Account Reactivated',
+                    message=(
+                        f'Your cash commission due is now ৳{due_amount:,.0f} (below ৳{suspend_limit:,.0f}). '
+                        'Your account is active and visible in search again.'
+                    ),
+                    type='SYSTEM',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                )
+                AuditLog.objects.create(
+                    user=actor or profile.user,
+                    action='PROVIDER_AUTO_REACTIVATED',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                    details={
+                        'commissionDue': due_amount,
+                        'dueLimit': suspend_limit,
+                    },
+                )
+            except Exception:
+                pass
+        elif profile.dueGraceDeadline is not None:
+            profile.dueGraceDeadline = None
+            profile.save(update_fields=['dueGraceDeadline', 'updatedAt'])
+            changed = True
+            transition = 'GRACE_CLEARED'
+            try:
+                Notification.objects.create(
+                    user=profile.user,
+                    title='Due Grace Warning Cleared',
+                    message=(
+                        f'Your cash commission due is now ৳{due_amount:,.0f} (below ৳{suspend_limit:,.0f}). '
+                        'Grace deadline cleared — your account stays active.'
+                    ),
+                    type='SYSTEM',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                )
+                AuditLog.objects.create(
+                    user=actor or profile.user,
+                    action='PROVIDER_DUE_GRACE_CLEARED',
+                    entityType='ElectricianProfile',
+                    entityId=str(profile.id),
+                    details={
+                        'commissionDue': due_amount,
+                        'dueLimit': suspend_limit,
+                    },
+                )
+            except Exception:
+                pass
 
     return {
         'commissionDue': due_amount,
         'isSuspended': bool(profile.isSuspended),
+        'dueGraceDeadline': profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None,
         'changed': changed,
         'transition': transition,
     }
@@ -538,6 +663,9 @@ def get_earnings(request):
     if not profile:
         return api_error('Electrician profile not found', code='FORBIDDEN', status_code=403)
 
+    enforce_expired_due_grace_periods([profile], actor=request.user)
+    profile.refresh_from_db()
+
     from django.db.models import Sum, Q
     all_entries = CommissionLedger.objects.filter(electrician=profile)
     active_entries = all_entries.exclude(status=CommissionStatus.REVERSED)
@@ -559,6 +687,7 @@ def get_earnings(request):
         )
         total_commission = round(commission_paid + commission_due, 2)
         total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        total_balance = compute_provider_total_balance(active_entries)
         # Available balance reflects online net payouts collected via platform (cash collected on site stays outside online wallet)
         online_entries = active_entries.exclude(paymentMethod__in=['COD', 'CASH'])
         available_balance = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
@@ -594,6 +723,8 @@ def get_earnings(request):
             float(sum(calculate_commission_split(p.amount)[2] for p in online_payments)),
             2,
         )
+        cash_gross = round(float(sum(float(p.amount or 0.0) for p in cash_payments)), 2)
+        total_balance = round(available_balance + cash_gross, 2)
         deducted_commission = round(max(0.0, total_commission - commission_due), 2)
         commission_paid = deducted_commission
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
@@ -603,11 +734,17 @@ def get_earnings(request):
         | Q(paymentMethod__in=['COD', 'CASH'])
     ).select_related('booking', 'customer').order_by('-createdAt')
     all_ledger_qs = all_entries.select_related('booking', 'customer').order_by('-createdAt')
+    enforce_expired_due_grace_periods([profile])
+    profile.refresh_from_db()
     suspend_limit = get_suspend_limit()
     warn_limit = get_warn_limit()
-    is_suspended = bool(profile.isSuspended or commission_due >= suspend_limit)
+    grace_hours = get_grace_hours()
+    is_suspended = bool(profile.isSuspended)
+    due_grace_deadline = profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None
+    grace_active = bool(not is_suspended and profile.dueGraceDeadline is not None and commission_due >= suspend_limit)
 
     return api_success(data={
+        'totalBalance': total_balance,
         'totalNet': total_net,
         'totalEarnings': total_net,
         'totalGross': total_gross,
@@ -616,16 +753,24 @@ def get_earnings(request):
         'onlineCommission': deducted_commission,
         'commissionPaid': commission_paid,
         'deductedCommission': deducted_commission,
+        'paidCommission': settled_commission,
         'settledCommission': settled_commission,
         'waivedCommission': waived_commission,
         'commissionDue': commission_due,
         'commissionRate': get_commission_rate(),
+        'commissionDueLimit': suspend_limit,
         'commissionDueSuspendLimit': suspend_limit,
         'commissionDueWarnLimit': warn_limit,
+        'dueGraceHours': grace_hours,
+        'dueGraceDeadline': due_grace_deadline,
+        'graceActive': grace_active,
         'isSuspended': is_suspended,
         'suspendedAt': profile.suspendedAt.isoformat() if profile.suspendedAt else None,
         'suspendedReason': profile.suspendedReason,
         'minSettleToReactivate': compute_min_to_reactivate(commission_due, suspend_limit),
+        'minPayToReactivate': compute_min_to_reactivate(commission_due, suspend_limit),
+        'canPayFromTotalBalance': bool(commission_due > 0 and total_balance >= commission_due),
+        'walletShortfall': round(max(0.0, commission_due - total_balance), 2),
         'availableBalance': available_balance,
         'completedPayouts': total_payouts_count,
         'completedJobs': total_payouts_count,
@@ -641,20 +786,37 @@ def get_earnings(request):
 def settle_provider_commission(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Only service providers can settle provider cash commission', code='FORBIDDEN', status_code=403)
+        return api_error('Only service providers can pay commission due', code='FORBIDDEN', status_code=403)
 
     if not _sandbox_allowed() and getattr(request.user, 'role', '') != 'ADMIN':
         return api_error(
-            'Sandbox commission settlement is disabled in this environment.',
+            'Sandbox due payment is disabled in this environment.',
             code='SANDBOX_DISABLED',
             status_code=403,
         )
 
     ledger_id = request.data.get('ledgerId')
     raw_amount = request.data.get('amount')
-    method = str(request.data.get('method') or 'SSLCOMMERZ_SANDBOX').upper().strip()
-    if method not in ('SSLCOMMERZ_SANDBOX', 'BKASH_SANDBOX', 'CARD_SANDBOX', 'ADMIN_MANUAL'):
-        method = 'SSLCOMMERZ_SANDBOX'
+    method = str(request.data.get('method') or 'BKASH_SANDBOX').upper().strip()
+    raw_mobile = str(request.data.get('mobileAccount') or '').strip()
+    mobile_digits = ''.join(ch for ch in raw_mobile if ch.isdigit())[:15]
+    allowed_methods = {
+        'WALLET_BALANCE': 'Total Balance',
+        'BKASH_SANDBOX': 'bKash (Personal)',
+        'NAGAD_SANDBOX': 'Nagad (Personal)',
+        'ROCKET_SANDBOX': 'Rocket (Personal)',
+        'SSLCOMMERZ_SANDBOX': 'SSLCommerz Online (Sandbox)',
+        'CARD_SANDBOX': 'Card (Sandbox)',
+        'ADMIN_MANUAL': 'Admin Manual',
+    }
+    if method not in allowed_methods:
+        method = 'BKASH_SANDBOX'
+    method_label = allowed_methods[method]
+    if method in ('BKASH_SANDBOX', 'NAGAD_SANDBOX', 'ROCKET_SANDBOX') and raw_mobile:
+        if len(mobile_digits) < 10 or len(mobile_digits) > 15:
+            return api_error('Enter a valid personal mobile banking number (10-15 digits).', code='INVALID_MOBILE_ACCOUNT', status_code=400)
+        brand_name = method_label.split(' ')[0]
+        method_label = f'{brand_name} (Personal ••••{mobile_digits[-4:]})'
 
     due_qs = CommissionLedger.objects.select_for_update().select_related('booking').filter(
         electrician=profile,
@@ -679,20 +841,29 @@ def settle_provider_commission(request):
         try:
             target_amount = round(float(raw_amount), 2)
         except (TypeError, ValueError):
-            return api_error('Enter a valid settlement amount.', code='INVALID_AMOUNT', status_code=400)
+            return api_error('Enter a valid payment amount.', code='INVALID_AMOUNT', status_code=400)
         if target_amount <= 0:
-            return api_error('Settlement amount must be greater than ৳0.', code='INVALID_AMOUNT', status_code=400)
+            return api_error('Payment amount must be greater than ৳0.', code='INVALID_AMOUNT', status_code=400)
         if target_amount > total_available_due + 0.01:
             return api_error(
-                f'Settlement amount (৳{target_amount:.2f}) exceeds total due balance (৳{total_available_due:.2f}).',
+                f'Payment amount (৳{target_amount:.2f}) exceeds total due balance (৳{total_available_due:.2f}).',
                 code='EXCEEDS_DUE_BALANCE',
                 status_code=400,
             )
     else:
         target_amount = total_available_due
 
+    all_active_before = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
+    current_total_balance = compute_provider_total_balance(all_active_before)
+    if method == 'WALLET_BALANCE' and target_amount > current_total_balance + 0.01:
+        return api_error(
+            f'Your Total Balance (৳{current_total_balance:,.2f}) is less than ৳{target_amount:,.2f}. Please pay via personal Mobile Banking (bKash / Nagad / Rocket).',
+            code='INSUFFICIENT_BALANCE',
+            status_code=400,
+        )
+
     now = timezone.now()
-    ref_code = f"SBX-COMM-{uuid.uuid4().hex[:8].upper()}"
+    ref_code = f"PAY-DUE-{uuid.uuid4().hex[:8].upper()}"
     remaining_to_apply = target_amount
     touched_entries = []
 
@@ -717,13 +888,20 @@ def settle_provider_commission(request):
 
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
     remaining_total = sync_res['commissionDue']
+    active_after = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
+    updated_total_balance = compute_provider_total_balance(active_after)
 
     try:
         from accounts.models import Notification
+        source_text = (
+            f'from Total Balance'
+            if method == 'WALLET_BALANCE'
+            else f'via {method_label}'
+        )
         Notification.objects.create(
             user=request.user,
-            title='Cash Commission Settled (Sandbox)',
-            message=f'Settled ৳{target_amount:,.0f} via {method.replace("_", " ")} (Ref: {ref_code}). Remaining cash due: ৳{remaining_total:,.0f}.',
+            title='Commission Due Paid',
+            message=f'Paid ৳{target_amount:,.0f} {source_text} (Ref: {ref_code}). Remaining cash due: ৳{remaining_total:,.0f}.',
             type='PAYMENT',
             entityType='CommissionLedger',
             entityId=str(touched_entries[0].id) if touched_entries else None,
@@ -733,14 +911,21 @@ def settle_provider_commission(request):
 
     return api_success(
         data={
+            'paidAmount': target_amount,
             'settledAmount': target_amount,
             'remainingTotalDue': remaining_total,
+            'totalBalance': updated_total_balance,
+            'source': 'TOTAL_BALANCE' if method == 'WALLET_BALANCE' else 'PERSONAL_MOBILE_BANKING',
             'isSuspended': sync_res['isSuspended'],
+            'dueGraceDeadline': sync_res['dueGraceDeadline'],
             'reactivated': sync_res['transition'] == 'REACTIVATED',
+            'graceCleared': sync_res['transition'] == 'GRACE_CLEARED',
+            'paymentMethod': method_label,
+            'paymentRef': ref_code,
             'settlementRef': ref_code,
             'settledEntries': CommissionLedgerSerializer(touched_entries, many=True).data,
         },
-        message=f'Settled ৳{target_amount:,.0f} commission due via Sandbox.',
+        message=f'Paid ৳{target_amount:,.0f} commission due via {method_label}.',
     )
 
 
@@ -848,8 +1033,10 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
         'valId': val_id or metadata.get('valId'),
         'bankTranId': bank_tran_id or metadata.get('bankTranId'),
         'settledAt': now.isoformat(),
+        'paidAt': now.isoformat(),
         'methodDisplay': method_display,
         'autoSettledToProvider': provider_user is not None,
+        'autoPaidToProvider': provider_user is not None,
         'payoutStatus': 'SENT' if provider_user else 'PENDING',
         'payoutAmount': net_payout,
         'platformFee': platform_fee,
@@ -892,8 +1079,8 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
         if provider_user:
             Notification.objects.create(
                 user=provider_user,
-                title='SSLCommerz Payout Sent',
-                message=f'৳{net_payout:.2f} (from ৳{amount:.2f} via {method_display}) has been settled for job #{booking.bookingNumber}. TrxID: {payment.transactionId}.',
+                title='SSLCommerz Payout Processed',
+                message=f'৳{net_payout:.2f} (from ৳{amount:.2f} via {method_display}) has been processed for job #{booking.bookingNumber}. TrxID: {payment.transactionId}.',
                 type='PAYMENT',
                 entityId=str(booking.id),
                 entityType='BOOKING',
@@ -1257,6 +1444,9 @@ def admin_commissions_view(request):
 
     from datetime import timedelta, timezone as dt_timezone
     from django.db.models import Sum
+    from electricians.models import ElectricianProfile
+    enforce_expired_due_grace_periods()
+
     entries = CommissionLedger.objects.select_related('booking', 'electrician__user', 'customer').order_by('-createdAt')
     active = entries.exclude(status=CommissionStatus.REVERSED)
 
@@ -1301,8 +1491,7 @@ def admin_commissions_view(request):
     legacy_commission_earned = round(sum(float(r.commissionAmount or 0.0) for r in legacy_entries), 2)
     serialized_entries = CommissionLedgerSerializer(entries, many=True).data
 
-    # Per-provider due summary & suspended providers list (reconciles directly with Commission Due Outstanding)
-    from electricians.models import ElectricianProfile
+    # Per-provider due summary, 24h grace accounts, & suspended providers list
     provider_due_map = {}
     for row in due_rows:
         prof = row.electrician
@@ -1319,13 +1508,14 @@ def admin_commissions_view(request):
                 'dueAmount': 0.0,
                 'dueRowCount': 0,
                 'isSuspended': bool(prof.isSuspended),
+                'dueGraceDeadline': prof.dueGraceDeadline.isoformat() if prof.dueGraceDeadline else None,
                 'suspendedAt': prof.suspendedAt.isoformat() if prof.suspendedAt else None,
                 'suspendedReason': prof.suspendedReason,
             }
         provider_due_map[pid]['dueAmount'] = round(provider_due_map[pid]['dueAmount'] + rem, 2)
         provider_due_map[pid]['dueRowCount'] += 1
 
-    for prof in ElectricianProfile.objects.filter(isSuspended=True).select_related('user'):
+    for prof in ElectricianProfile.objects.filter(Q(isSuspended=True) | Q(dueGraceDeadline__isnull=False)).select_related('user'):
         pid = str(prof.id)
         if pid not in provider_due_map:
             provider_due_map[pid] = {
@@ -1337,24 +1527,28 @@ def admin_commissions_view(request):
                 'city': prof.city,
                 'dueAmount': 0.0,
                 'dueRowCount': 0,
-                'isSuspended': True,
+                'isSuspended': bool(prof.isSuspended),
+                'dueGraceDeadline': prof.dueGraceDeadline.isoformat() if prof.dueGraceDeadline else None,
                 'suspendedAt': prof.suspendedAt.isoformat() if prof.suspendedAt else None,
                 'suspendedReason': prof.suspendedReason,
             }
 
     provider_due_summary = sorted(
         provider_due_map.values(),
-        key=lambda item: (not item['isSuspended'], -item['dueAmount']),
+        key=lambda item: (not item['isSuspended'], not bool(item['dueGraceDeadline']), -item['dueAmount']),
     )
     suspended_providers = [p for p in provider_due_summary if p['isSuspended']]
 
     return api_success(data={
         'commissionRate': get_commission_rate(),
+        'commissionDueLimit': get_suspend_limit(),
         'commissionDueSuspendLimit': get_suspend_limit(),
         'commissionDueWarnLimit': get_warn_limit(),
+        'dueGraceHours': get_grace_hours(),
         'totalCommission': total_commission,
         'onlineCommission': deducted_commission,
         'deductedCommission': deducted_commission,
+        'cashPaidCommission': settled_commission,
         'cashSettledCommission': settled_commission,
         'settledCommission': settled_commission,
         'dueCommission': due_commission,
@@ -1364,6 +1558,7 @@ def admin_commissions_view(request):
         'summary': {
             'totalCommissionEarned': total_commission,
             'deductedCommission': deducted_commission,
+            'paidCommission': settled_commission,
             'settledCommission': settled_commission,
             'commissionThisMonth': this_month_commission,
             'commissionDueCash': due_commission,
@@ -1392,7 +1587,7 @@ def admin_settle_commission_view(request, id):
     if not entry:
         return api_error('Commission entry not found', code='NOT_FOUND', status_code=404)
 
-    reason = str(request.data.get('reason') or 'Admin marked cash commission settled').strip()
+    reason = str(request.data.get('reason') or 'Admin marked cash commission due as paid').strip()
     if entry.status == CommissionStatus.DUE:
         now = timezone.now()
         rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
@@ -1405,15 +1600,15 @@ def admin_settle_commission_view(request, id):
         try:
             Notification.objects.create(
                 user=entry.electrician.user,
-                title=f'Commission Settled for #{entry.booking.bookingNumber}',
-                message=f'Admin marked ৳{rem:,.0f} cash commission on #{entry.booking.bookingNumber} as settled.',
+                title=f'Commission Due Marked Paid for #{entry.booking.bookingNumber}',
+                message=f'Admin marked ৳{rem:,.0f} cash commission on #{entry.booking.bookingNumber} as paid.',
                 type='PAYMENT',
                 entityType='CommissionLedger',
                 entityId=str(entry.id),
             )
             AuditLog.objects.create(
                 user=request.user,
-                action='ADMIN_COMMISSION_SETTLED',
+                action='ADMIN_COMMISSION_MARKED_PAID',
                 entityType='CommissionLedger',
                 entityId=str(entry.id),
                 details={'bookingNumber': entry.booking.bookingNumber, 'amount': rem, 'reason': reason, 'provider': entry.electrician.user.name},
@@ -1422,7 +1617,7 @@ def admin_settle_commission_view(request, id):
             pass
         sync_provider_due_and_suspension(entry.electrician, actor=request.user)
 
-    return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission settled.')
+    return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission due marked paid.')
 
 
 @api_view(['POST'])
@@ -1492,7 +1687,7 @@ def admin_settle_provider_due_view(request, profileId):
     if not due_entries:
         return api_error('Provider has no outstanding commission due.', code='NO_DUE_BALANCE', status_code=400)
 
-    reason = str(request.data.get('reason') or 'Admin manual full settlement').strip()
+    reason = str(request.data.get('reason') or 'Admin marked full cash commission due as paid').strip()
     now = timezone.now()
     ref_code = f'ADM-PROV-{uuid.uuid4().hex[:6].upper()}'
     total_settled = 0.0
@@ -1509,15 +1704,15 @@ def admin_settle_provider_due_view(request, profileId):
     try:
         Notification.objects.create(
             user=profile.user,
-            title='All Cash Commission Due Settled',
-            message=f'Admin marked ৳{total_settled:,.0f} of cash commission due as settled (Ref: {ref_code}).',
+            title='All Cash Commission Due Marked Paid',
+            message=f'Admin marked ৳{total_settled:,.0f} of cash commission due as paid (Ref: {ref_code}).',
             type='PAYMENT',
             entityType='ElectricianProfile',
             entityId=str(profile.id),
         )
         AuditLog.objects.create(
             user=request.user,
-            action='ADMIN_PROVIDER_DUE_SETTLED',
+            action='ADMIN_PROVIDER_DUE_MARKED_PAID',
             entityType='ElectricianProfile',
             entityId=str(profile.id),
             details={'provider': profile.user.name, 'amount': total_settled, 'ref': ref_code, 'reason': reason, 'entryCount': len(due_entries)},
@@ -1526,7 +1721,7 @@ def admin_settle_provider_due_view(request, profileId):
         pass
 
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
-    return api_success(data={'settledAmount': total_settled, 'ref': ref_code, **sync_res}, message='Provider commission due settled.')
+    return api_success(data={'paidAmount': total_settled, 'settledAmount': total_settled, 'ref': ref_code, **sync_res}, message='Provider commission due marked paid.')
 
 
 @api_view(['POST'])

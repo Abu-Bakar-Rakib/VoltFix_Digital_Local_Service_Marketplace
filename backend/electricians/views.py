@@ -48,7 +48,10 @@ def get_profile_by_id(request, id):
 @api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def my_profile_view(request):
+    from invoices.views import enforce_expired_due_grace_periods
     profile, _ = ElectricianProfile.objects.get_or_create(user=request.user)
+    enforce_expired_due_grace_periods([profile])
+    profile.refresh_from_db()
     if request.method == 'GET':
         return api_success(data=ElectricianProfileSerializer(profile).data)
 
@@ -208,6 +211,10 @@ def search_view(request):
     sort = params.get('sort', 'distance_asc')
     page = max(1, int(params.get('page', 1)))
     limit = max(1, min(50, int(params.get('limit', 12))))
+
+    # Enforce any expired 24-hour commission due grace deadlines before listing providers
+    from invoices.views import enforce_expired_due_grace_periods
+    enforce_expired_due_grace_periods()
 
     # Bounding box prefilter
     bbox = calculate_bounding_box(lat, lng, radius_km)

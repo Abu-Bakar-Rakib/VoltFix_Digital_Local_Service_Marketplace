@@ -19,6 +19,8 @@ urlpatterns = [
     path('<uuid:id>/acknowledge/', views.acknowledge_payment),
     path('earnings', views.get_earnings),
     path('earnings/', views.get_earnings),
+    path('commission-due/pay', views.settle_provider_commission),
+    path('commission-due/pay/', views.settle_provider_commission),
     path('commission-due/settle', views.settle_provider_commission),
     path('commission-due/settle/', views.settle_provider_commission),
 ]

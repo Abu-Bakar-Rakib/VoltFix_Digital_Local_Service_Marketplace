@@ -50,17 +50,30 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
     providerName = serializers.CharField(source='electrician.user.name', read_only=True)
     customerName = serializers.CharField(source='customer.name', read_only=True)
     remainingDue = serializers.SerializerMethodField()
+    paidAmount = serializers.FloatField(source='settledAmount', read_only=True)
+    paidAt = serializers.DateTimeField(source='settledAt', read_only=True)
+    paymentMethodLabel = serializers.CharField(source='settlementMethod', read_only=True)
+    paymentRef = serializers.CharField(source='settlementRef', read_only=True)
+    displayStatus = serializers.SerializerMethodField()
+    isPaid = serializers.SerializerMethodField()
 
     class Meta:
         model = CommissionLedger
         fields = [
             'id', 'bookingId', 'bookingNumber', 'providerName', 'customerName',
-            'grossAmount', 'commissionRate', 'commissionAmount', 'settledAmount', 'remainingDue',
-            'netPayout', 'paymentMethod', 'isLegacy', 'status', 'settledAt', 'settlementMethod',
-            'settlementRef', 'createdAt', 'updatedAt'
+            'grossAmount', 'commissionRate', 'commissionAmount', 'settledAmount', 'paidAmount', 'remainingDue',
+            'netPayout', 'paymentMethod', 'isLegacy', 'status', 'displayStatus', 'isPaid',
+            'settledAt', 'paidAt', 'settlementMethod', 'paymentMethodLabel',
+            'settlementRef', 'paymentRef', 'createdAt', 'updatedAt'
         ]
 
     def get_remainingDue(self, instance):
         if instance.status != 'DUE':
             return 0.0
         return round(max(0.0, float(instance.commissionAmount or 0.0) - float(instance.settledAmount or 0.0)), 2)
+
+    def get_displayStatus(self, instance):
+        return 'PAID' if instance.status == 'SETTLED' else instance.status
+
+    def get_isPaid(self, instance):
+        return instance.status == 'SETTLED'

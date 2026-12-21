@@ -93,6 +93,9 @@ def create_direct_booking(request):
     electrician = ElectricianProfile.objects.filter(id=electrician_id).first()
     if not electrician:
         return api_error('Electrician not found', code='NOT_FOUND', status_code=404)
+    from invoices.views import enforce_expired_due_grace_periods
+    enforce_expired_due_grace_periods([electrician])
+    electrician.refresh_from_db()
     if electrician.isSuspended:
         return api_error('This specialist is temporarily unavailable for new bookings.', code='PROVIDER_SUSPENDED', status_code=400)
 
@@ -197,6 +200,9 @@ def create_open_request(request):
         verificationStatus='APPROVED',
         isSuspended=False,
     ).select_related('user')
+    from invoices.views import enforce_expired_due_grace_periods
+    enforce_expired_due_grace_periods(matching_providers)
+    matching_providers = matching_providers.filter(isSuspended=False)
     if booking.addressCity:
         city_matches = matching_providers.filter(city__iexact=booking.addressCity)
         if city_matches.exists():
@@ -299,6 +305,11 @@ def update_booking_status(request, id):
             status_code=403,
         )
 
+    if is_electrician and profile:
+        from invoices.views import enforce_expired_due_grace_periods
+        enforce_expired_due_grace_periods([profile])
+        profile.refresh_from_db()
+
     if (
         booking.status == BookingStatus.PENDING
         and to_status == BookingStatus.ACCEPTED
@@ -308,7 +319,7 @@ def update_booking_status(request, id):
         and profile.isSuspended
     ):
         return api_error(
-            'Your account is suspended due to commission due limit. Please settle your due balance to accept new jobs.',
+            'Your account is suspended due to commission due limit. Please pay your due balance to accept new jobs.',
             code='PROVIDER_SUSPENDED',
             status_code=403,
         )
@@ -417,9 +428,12 @@ def submit_quote(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
         return api_error('Only electricians can submit quotes', code='FORBIDDEN', status_code=403)
+    from invoices.views import enforce_expired_due_grace_periods
+    enforce_expired_due_grace_periods([profile])
+    profile.refresh_from_db()
     if profile.isSuspended:
         return api_error(
-            'Your account is suspended due to commission due limit. Settle your due balance to submit quotes.',
+            'Your account is suspended due to commission due limit. Pay your due balance to submit quotes.',
             code='PROVIDER_SUSPENDED',
             status_code=403,
         )
@@ -487,9 +501,12 @@ def quote_detail_view(request, bookingId, quoteId):
         quote.delete()
         return api_success(message='Quote withdrawn.')
 
+    from invoices.views import enforce_expired_due_grace_periods
+    enforce_expired_due_grace_periods([profile])
+    profile.refresh_from_db()
     if profile.isSuspended:
         return api_error(
-            'Your account is suspended due to commission due limit. Settle your due balance to update quotes.',
+            'Your account is suspended due to commission due limit. Pay your due balance to update quotes.',
             code='PROVIDER_SUSPENDED',
             status_code=403,
         )

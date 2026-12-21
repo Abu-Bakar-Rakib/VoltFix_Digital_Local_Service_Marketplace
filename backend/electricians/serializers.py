@@ -112,8 +112,10 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
     timeOffs = TimeOffSerializer(many=True, read_only=True)
     distanceKm = serializers.FloatField(required=False, read_only=True)
     commissionDue = serializers.SerializerMethodField()
+    commissionDueLimit = serializers.SerializerMethodField()
     commissionDueSuspendLimit = serializers.SerializerMethodField()
     commissionDueWarnLimit = serializers.SerializerMethodField()
+    dueGraceHours = serializers.SerializerMethodField()
 
     class Meta:
         model = ElectricianProfile
@@ -121,14 +123,15 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
             'id', 'userId', 'user', 'bio', 'experienceYears', 'skills',
             'serviceRadiusKm', 'latitude', 'longitude', 'addressText', 'city',
             'isOnline', 'verificationStatus', 'rejectionReason',
-            'isSuspended', 'suspendedAt', 'suspendedReason',
-            'commissionDue', 'commissionDueSuspendLimit', 'commissionDueWarnLimit',
+            'isSuspended', 'dueGraceDeadline', 'suspendedAt', 'suspendedReason',
+            'commissionDue', 'commissionDueLimit', 'commissionDueSuspendLimit',
+            'commissionDueWarnLimit', 'dueGraceHours',
             'hourlyRate', 'emergencyAvailable', 'ratingAverage', 'reviewCount', 'portfolioPhotos',
             'services', 'availabilitySlots', 'documents', 'timeOffs', 'distanceKm',
             'createdAt', 'updatedAt'
         ]
         read_only_fields = [
-            'id', 'userId', 'verificationStatus', 'isSuspended', 'suspendedAt',
+            'id', 'userId', 'verificationStatus', 'isSuspended', 'dueGraceDeadline', 'suspendedAt',
             'suspendedReason', 'ratingAverage', 'reviewCount', 'createdAt', 'updatedAt'
         ]
 
@@ -139,13 +142,20 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
         due_rows = CommissionLedger.objects.filter(electrician=instance, status=CommissionStatus.DUE)
         return round(sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows), 2)
 
-    def get_commissionDueSuspendLimit(self, instance):
+    def get_commissionDueLimit(self, instance):
         from django.conf import settings
-        return float(getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0))
+        return float(getattr(settings, 'COMMISSION_DUE_LIMIT', getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0)))
+
+    def get_commissionDueSuspendLimit(self, instance):
+        return self.get_commissionDueLimit(instance)
 
     def get_commissionDueWarnLimit(self, instance):
         from django.conf import settings
         return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
+
+    def get_dueGraceHours(self, instance):
+        from django.conf import settings
+        return float(getattr(settings, 'DUE_GRACE_HOURS', 24.0))
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

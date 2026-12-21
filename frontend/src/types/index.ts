@@ -65,7 +65,10 @@ export interface ElectricianProfile {
   isSuspended?: boolean;
   suspendedAt?: string | null;
   suspendedReason?: string | null;
+  dueGraceDeadline?: string | null;
+  dueGraceHours?: number;
   commissionDue?: number;
+  commissionDueLimit?: number;
   commissionDueSuspendLimit?: number;
   commissionDueWarnLimit?: number;
   hourlyRate: number;

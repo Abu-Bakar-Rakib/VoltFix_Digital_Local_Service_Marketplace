@@ -82,14 +82,16 @@ export const adminService = {
   },
 
   async getCommissions(): Promise<{
+    commissionDueLimit?: number;
     commissionDueSuspendLimit?: number;
     commissionDueWarnLimit?: number;
+    dueGraceHours?: number;
     onlineCommission?: number;
-    cashSettledCommission?: number;
+    cashPaidCommission?: number;
     summary: {
       totalCommissionEarned: number;
       deductedCommission?: number;
-      settledCommission?: number;
+      paidCommission?: number;
       commissionThisMonth: number;
       commissionDueCash: number;
       commissionReversed: number;
@@ -106,6 +108,7 @@ export const adminService = {
       city?: string;
       dueAmount: number;
       dueRowCount: number;
+      dueGraceDeadline?: string | null;
       isSuspended: boolean;
       suspendedAt?: string | null;
       suspendedReason?: string | null;
@@ -119,6 +122,7 @@ export const adminService = {
       city?: string;
       dueAmount: number;
       dueRowCount: number;
+      dueGraceDeadline?: string | null;
       isSuspended: boolean;
       suspendedAt?: string | null;
       suspendedReason?: string | null;
@@ -129,8 +133,8 @@ export const adminService = {
     return res.data.data;
   },
 
-  async settleCommission(id: string, reason?: string): Promise<any> {
-    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/settle`, reason ? { reason } : {});
+  async markCommissionPaid(id: string, reason?: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/mark-paid`, reason ? { reason } : {});
     return res.data.data;
   },
 
@@ -139,8 +143,8 @@ export const adminService = {
     return res.data.data;
   },
 
-  async settleProviderDue(profileId: string, reason?: string): Promise<any> {
-    const res = await api.post<ApiResponse<any>>(`/admin/providers/${profileId}/settle-due`, reason ? { reason } : {});
+  async markProviderDuePaid(profileId: string, reason?: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/providers/${profileId}/mark-paid`, reason ? { reason } : {});
     return res.data.data;
   },
 

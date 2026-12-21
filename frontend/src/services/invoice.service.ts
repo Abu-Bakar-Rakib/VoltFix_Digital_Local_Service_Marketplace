@@ -55,12 +55,13 @@ export const invoiceService = {
     return res.data.data;
   },
 
-  async settleCommissionDue(payload: {
+  async payCommissionDue(payload: {
     ledgerId?: string;
     amount?: number;
-    method?: 'SSLCOMMERZ_SANDBOX' | 'BKASH_SANDBOX' | 'CARD_SANDBOX';
+    method?: 'WALLET_BALANCE' | 'BKASH_SANDBOX' | 'NAGAD_SANDBOX' | 'ROCKET_SANDBOX' | 'SSLCOMMERZ_SANDBOX';
+    mobileAccount?: string;
   }): Promise<any> {
-    const res = await api.post<ApiResponse<any>>('/payments/commission-due/settle', payload);
+    const res = await api.post<ApiResponse<any>>('/payments/commission-due/pay', payload);
     return res.data.data;
   },
 };

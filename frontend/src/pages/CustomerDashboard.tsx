@@ -252,7 +252,7 @@ export const CustomerDashboard: React.FC = () => {
     }
   };
 
-  // Find active on-site technician job (keep completed unpaid jobs visible until settled)
+  // Find active on-site technician job (keep completed unpaid jobs visible until paid)
   const activeJob = bookings.find(
     (b) =>
       ['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS'].includes(b.status) ||
@@ -260,7 +260,7 @@ export const CustomerDashboard: React.FC = () => {
   );
 
   // Present tasks include ongoing work + completed jobs awaiting payment;
-  // settled completed jobs and cancelled jobs move to Previous Activity.
+  // paid completed jobs and cancelled jobs move to Previous Activity.
   const activeBookings = bookings.filter(
     (b) =>
       !['COMPLETED', 'CANCELLED'].includes(b.status) ||

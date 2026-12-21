@@ -6,8 +6,10 @@ from invoices import views as invoice_views
 urlpatterns = [
     path('analytics', views.admin_analytics_view),
     path('commissions', invoice_views.admin_commissions_view),
+    path('commissions/<uuid:id>/mark-paid', invoice_views.admin_settle_commission_view),
     path('commissions/<uuid:id>/settle', invoice_views.admin_settle_commission_view),
     path('commissions/<uuid:id>/waive', invoice_views.admin_waive_commission_view),
+    path('providers/<uuid:profileId>/mark-paid', invoice_views.admin_settle_provider_due_view),
     path('providers/<uuid:profileId>/settle-due', invoice_views.admin_settle_provider_due_view),
     path('providers/<uuid:profileId>/waive-due', invoice_views.admin_waive_provider_due_view),
     path('users', views.admin_users_list),

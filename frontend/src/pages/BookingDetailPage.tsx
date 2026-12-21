@@ -469,7 +469,7 @@ export const BookingDetailPage: React.FC = () => {
                       type="button"
                       disabled={Boolean(booking.electrician?.isSuspended)}
                       onClick={() => handleUpdateStatus('ACCEPTED', 'Accepted by pro')}
-                      title={booking.electrician?.isSuspended ? 'Account suspended — settle commission due before accepting jobs' : undefined}
+                      title={booking.electrician?.isSuspended ? 'Account suspended — pay commission due before accepting jobs' : undefined}
                       className={booking.electrician?.isSuspended
                         ? 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-not-allowed opacity-60'
                         : 'w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer'}
@@ -579,10 +579,10 @@ export const BookingDetailPage: React.FC = () => {
                             <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
                               <CheckCircle2 className="w-4 h-4 shrink-0" />
                               <span>
-                                {latestCompletedPayment.metadata?.autoSettledToProvider
+                                {(latestCompletedPayment.metadata?.autoPaidToProvider || Boolean(latestCompletedPayment.metadata?.payoutDisbursedAt))
                                   ? isBn
                                     ? 'পেমেন্ট গৃহীত ও কমিশন কর্তন হয়েছে'
-                                    : 'Customer Payment & Commission Settled'
+                                    : 'Customer Payment & Commission Deducted'
                                   : isBn
                                     ? 'পেমেন্ট গৃহীত হয়েছে'
                                     : 'Payment Acknowledged'}
@@ -788,7 +788,7 @@ export const BookingDetailPage: React.FC = () => {
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold">
-                        {latestCompletedPayment.metadata?.autoSettledToProvider
+                        {(latestCompletedPayment.metadata?.autoPaidToProvider || Boolean(latestCompletedPayment.metadata?.payoutDisbursedAt))
                           ? isBn
                             ? 'স্পেশালিস্টকে স্বয়ংক্রিয়ভাবে পেমেন্ট পাঠানো হয়েছে'
                             : `Automatically sent to ${latestCompletedPayment.metadata?.providerName || counterpartName}`

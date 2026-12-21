@@ -529,12 +529,18 @@ class PaymentBusinessLogicTests(TestCase):
             self.client.force_authenticate(user=self.electrician_user)
             earn = self.client.get('/api/payments/earnings').json()['data']
             self.assertEqual(earn['commissionDue'], 140.0)
+            self.assertEqual(earn['totalBalance'], 1400.0)
             self.assertEqual(len(earn['cashLedgerEntries']), 2)
 
-            # Partial settlement of 130 allocates 120 to older job (SETTLED) + 10 to newer job (DUE with 10 remaining)
-            part_res = self.client.post('/api/payments/commission-due/settle', {'amount': 130}, format='json')
+            # Partial payment of 130 via bKash sandbox allocates 120 to older job (PAID/SETTLED) + 10 to newer job (DUE with 10 remaining)
+            # and deducts 130 from Total Balance (1400 -> 1270)
+            part_res = self.client.post('/api/payments/commission-due/pay', {'amount': 130, 'method': 'BKASH_SANDBOX'}, format='json')
             self.assertEqual(part_res.status_code, 200)
+            self.assertEqual(part_res.json()['data']['paidAmount'], 130.0)
+            self.assertEqual(part_res.json()['data']['paymentMethod'], 'bKash (Personal)')
             self.assertEqual(part_res.json()['data']['remainingTotalDue'], 10.0)
+            self.assertEqual(part_res.json()['data']['totalBalance'], 1270.0)
+            self.assertEqual(part_res.json()['data']['settledEntries'][0]['displayStatus'], 'PAID')
 
             l_old = CommissionLedger.objects.get(booking=self.booking)
             l_new = CommissionLedger.objects.get(booking=booking2)
@@ -547,9 +553,9 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(adm['totalCommissionEarned'], 130.0)
             self.assertEqual(adm['commissionDueCash'], 10.0)
 
-            # Settle remaining due
+            # Pay remaining due
             self.client.force_authenticate(user=self.electrician_user)
-            full_res = self.client.post('/api/payments/commission-due/settle', {}, format='json')
+            full_res = self.client.post('/api/payments/commission-due/pay', {'method': 'SSLCOMMERZ_SANDBOX'}, format='json')
             self.assertEqual(full_res.status_code, 200)
             self.assertEqual(full_res.json()['data']['remainingTotalDue'], 0.0)
 
@@ -667,6 +673,7 @@ class PaymentBusinessLogicTests(TestCase):
         earn1 = self.client.get('/api/payments/earnings').json()['data']
         self.assertEqual(earn1['availableBalance'], 1080.0)
         self.assertEqual(earn1['totalNet'], 1080.0)
+        self.assertEqual(earn1['totalBalance'], 1080.0)
         self.assertEqual(earn1['onlineCommission'], 120.0)
         self.assertEqual(earn1['commissionDue'], 0.0)
         self.assertFalse(earn1['isSuspended'])
@@ -713,17 +720,20 @@ class PaymentBusinessLogicTests(TestCase):
         earn2 = self.client.get('/api/payments/earnings').json()['data']
         self.assertEqual(earn2['availableBalance'], 1080.0)
         self.assertEqual(earn2['totalNet'], 2160.0)
+        self.assertEqual(earn2['totalBalance'], 2280.0)
         self.assertEqual(earn2['onlineCommission'], 120.0)
         self.assertEqual(earn2['commissionDue'], 120.0)
         self.assertEqual(earn2['ledgerEntries'][0]['bookingNumber'], b_cash.bookingNumber)
         self.assertEqual(earn2['ledgerEntries'][0]['status'], CommissionStatus.DUE)
 
-        # 3. Settle Cash due 120 -> commissionDue 0, onlineCommission unchanged (120), admin cash-due outstanding decreases to 0
+        # 3. Pay Cash due 120 -> commissionDue 0, totalBalance drops 2280 -> 2160 (without double-counting), admin cash-due outstanding 0
         with self.settings(DEBUG=True):
-            settle_res = self.client.post('/api/payments/commission-due/settle', {}, format='json')
+            settle_res = self.client.post('/api/payments/commission-due/pay', {}, format='json')
             self.assertEqual(settle_res.status_code, 200)
+            self.assertEqual(settle_res.json()['data']['totalBalance'], 2160.0)
         earn3 = self.client.get('/api/payments/earnings').json()['data']
         self.assertEqual(earn3['commissionDue'], 0.0)
+        self.assertEqual(earn3['totalBalance'], 2160.0)
         self.assertEqual(earn3['onlineCommission'], 120.0)
         self.assertEqual(earn3['settledCommission'], 120.0)
         self.assertEqual(earn3['availableBalance'], 1080.0)
@@ -788,7 +798,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.electrician_profile.refresh_from_db()
         self.assertFalse(self.electrician_profile.isSuspended)
 
-        # Second cash job 1200 -> +120 due => total due 540 >= 500 -> AUTO-SUSPENDED immediately!
+        # Second cash job 1200 -> +120 due => total due 540 >= 500 -> starts 24h grace period (still ACTIVE)
         b2 = Booking.objects.create(
             customer=self.customer,
             electrician=self.electrician_profile,
@@ -815,16 +825,80 @@ class PaymentBusinessLogicTests(TestCase):
         self._pay_via_cash_and_ack(method='CASH', amount=1200.0, booking=b2)
 
         self.electrician_profile.refresh_from_db()
-        self.assertTrue(self.electrician_profile.isSuspended)
-        self.assertIsNotNone(self.electrician_profile.suspendedAt)
-        self.assertTrue(AuditLog.objects.filter(action='PROVIDER_AUTO_SUSPENDED', entityId=str(self.electrician_profile.id)).exists())
-        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='Suspended').exists())
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.assertIsNotNone(self.electrician_profile.dueGraceDeadline)
+        self.assertTrue(AuditLog.objects.filter(action='PROVIDER_DUE_GRACE_STARTED', entityId=str(self.electrician_profile.id)).exists())
+        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='24 Hours').exists())
 
-        # Hidden from public search
+        # Still active & visible during 24h grace period; wallet reports graceActive=True
+        self.client.force_authenticate(user=self.electrician_user)
+        grace_wallet = self.client.get('/api/payments/earnings').json()['data']
+        self.assertFalse(grace_wallet['isSuspended'])
+        self.assertTrue(grace_wallet['graceActive'])
+        self.assertEqual(grace_wallet['dueGraceHours'], 24.0)
+        self.assertEqual(grace_wallet['commissionDueLimit'], 500.0)
+
+        self.client.force_authenticate(user=None)
+        search_during_grace = self.client.get('/api/search/?lat=23.8103&lng=90.4125&radius=25')
+        self.assertEqual(search_during_grace.status_code, 200)
+        self.assertEqual(len(search_during_grace.json()['data']), 1)
+
+        # Paying partial due 50 via bKash within grace drops due from 540 -> 490 (< 500), clearing warning cleanly without suspension
+        self.client.force_authenticate(user=self.electrician_user)
+        clear_res = self.client.post('/api/payments/commission-due/pay', {'amount': 50, 'method': 'BKASH_SANDBOX'}, format='json')
+        self.assertEqual(clear_res.status_code, 200)
+        self.assertTrue(clear_res.json()['data']['graceCleared'])
+        self.assertFalse(clear_res.json()['data']['isSuspended'])
+        self.assertIsNone(clear_res.json()['data']['dueGraceDeadline'])
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.assertIsNone(self.electrician_profile.dueGraceDeadline)
+
+        # Third cash job 200 -> +20 due => total due 510 >= 500 -> grace restarts
+        b3 = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Check porch light',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 4, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b3,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=20.0,
+            totalAmount=200.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=200.0, booking=b3)
+        self.electrician_profile.refresh_from_db()
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.assertIsNotNone(self.electrician_profile.dueGraceDeadline)
+
+        # Simulate 24h deadline elapsed -> search triggers auto-suspension!
+        ElectricianProfile.objects.filter(id=self.electrician_profile.id).update(
+            dueGraceDeadline=timezone.now() - timezone.timedelta(minutes=1)
+        )
+
+        # Hidden from public search once grace period expires
         self.client.force_authenticate(user=None)
         search_res = self.client.get('/api/search/?lat=23.8103&lng=90.4125&radius=25')
         self.assertEqual(search_res.status_code, 200)
         self.assertEqual(len(search_res.json()['data']), 0)
+
+        self.electrician_profile.refresh_from_db()
+        self.assertTrue(self.electrician_profile.isSuspended)
+        self.assertIsNotNone(self.electrician_profile.suspendedAt)
+        self.assertTrue(AuditLog.objects.filter(action='PROVIDER_AUTO_SUSPENDED', entityId=str(self.electrician_profile.id)).exists())
+        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='Suspended').exists())
 
         # Direct booking blocked while suspended
         self.client.force_authenticate(user=self.customer)
@@ -884,8 +958,8 @@ class PaymentBusinessLogicTests(TestCase):
         wallet_res = self.client.get('/api/payments/earnings')
         self.assertEqual(wallet_res.status_code, 200)
         self.assertTrue(wallet_res.json()['data']['isSuspended'])
-        self.assertEqual(wallet_res.json()['data']['commissionDue'], 540.0)
-        self.assertEqual(wallet_res.json()['data']['minSettleToReactivate'], 41.0)
+        self.assertEqual(wallet_res.json()['data']['commissionDue'], 510.0)
+        self.assertEqual(wallet_res.json()['data']['minPayToReactivate'], 11.0)
 
         acc_blocked = self.client.patch(f'/api/bookings/{pending_direct.id}/status', {'status': 'ACCEPTED'}, format='json')
         self.assertEqual(acc_blocked.status_code, 403)
@@ -911,13 +985,14 @@ class PaymentBusinessLogicTests(TestCase):
         )
         self._pay_via_sandbox_sslcommerz(channel='Visa', booking=ongoing_job)
 
-        # Partial settlement 50 reduces due from 540 to 490 (< 500) -> AUTO-REACTIVATED without admin approval!
+        # Partial payment 20 via bKash sandbox reduces due from 510 to 490 (< 500) -> AUTO-REACTIVATED without admin approval!
         self.client.force_authenticate(user=self.electrician_user)
-        settle_part = self.client.post('/api/payments/commission-due/settle', {'amount': 50}, format='json')
-        self.assertEqual(settle_part.status_code, 200)
-        self.assertEqual(settle_part.json()['data']['remainingTotalDue'], 490.0)
-        self.assertFalse(settle_part.json()['data']['isSuspended'])
-        self.assertTrue(settle_part.json()['data']['reactivated'])
+        pay_part = self.client.post('/api/payments/commission-due/pay', {'amount': 20, 'method': 'BKASH_SANDBOX'}, format='json')
+        self.assertEqual(pay_part.status_code, 200)
+        self.assertEqual(pay_part.json()['data']['remainingTotalDue'], 490.0)
+        self.assertFalse(pay_part.json()['data']['isSuspended'])
+        self.assertTrue(pay_part.json()['data']['reactivated'])
+        self.assertIsNone(pay_part.json()['data']['dueGraceDeadline'])
 
         self.electrician_profile.refresh_from_db()
         self.assertFalse(self.electrician_profile.isSuspended)
@@ -945,10 +1020,18 @@ class PaymentBusinessLogicTests(TestCase):
         self._pay_via_cash_and_ack(method='CASH', amount=5500.0)
 
         self.electrician_profile.refresh_from_db()
-        self.assertTrue(self.electrician_profile.isSuspended)
+        self.assertFalse(self.electrician_profile.isSuspended)
+        self.assertIsNotNone(self.electrician_profile.dueGraceDeadline)
+
+        # Simulate 24h deadline passed -> admin commissions endpoint enforces grace expiry & shows provider suspended
+        ElectricianProfile.objects.filter(id=self.electrician_profile.id).update(
+            dueGraceDeadline=timezone.now() - timezone.timedelta(minutes=1)
+        )
 
         self.client.force_authenticate(user=admin_user)
         comm = self.client.get('/api/admin/commissions').json()['data']
+        self.electrician_profile.refresh_from_db()
+        self.assertTrue(self.electrician_profile.isSuspended)
         self.assertEqual(len(comm['suspendedProviders']), 1)
         self.assertEqual(comm['suspendedProviders'][0]['dueAmount'], 550.0)
         ledger_id = comm['records'][0]['id']
@@ -967,3 +1050,80 @@ class PaymentBusinessLogicTests(TestCase):
         comm_after = self.client.get('/api/admin/commissions').json()['data']
         self.assertEqual(len(comm_after['suspendedProviders']), 0)
         self.assertEqual(comm_after['summary']['commissionDueCash'], 0.0)
+
+    def test_pay_due_from_total_balance_and_personal_mobile_fallback_when_insufficient(self):
+        # 1. With sufficient Total Balance (1200 cash -> due 120), WALLET_BALANCE deducts cleanly (1200 -> 1080)
+        self._issue_invoice(labor=1200.0, parts=0.0)
+        self._pay_via_cash_and_ack(method='CASH', amount=1200.0)
+
+        with self.settings(DEBUG=True):
+            self.client.force_authenticate(user=self.electrician_user)
+            earn_before = self.client.get('/api/payments/earnings').json()['data']
+            self.assertTrue(earn_before['canPayFromTotalBalance'])
+            self.assertEqual(earn_before['walletShortfall'], 0.0)
+
+            wallet_pay = self.client.post('/api/payments/commission-due/pay', {'method': 'WALLET_BALANCE'}, format='json')
+            self.assertEqual(wallet_pay.status_code, 200)
+            self.assertEqual(wallet_pay.json()['data']['source'], 'TOTAL_BALANCE')
+            self.assertEqual(wallet_pay.json()['data']['totalBalance'], 1080.0)
+            self.assertEqual(wallet_pay.json()['data']['remainingTotalDue'], 0.0)
+
+            # 2. Simulate scenario where due (500) exceeds wallet contribution/balance (e.g. gross 200 with 500 due adjustment)
+            b_short = Booking.objects.create(
+                customer=self.customer,
+                electrician=self.electrician_profile,
+                problemDescription='Low balance shortfall cash test',
+                scheduledAt=timezone.now(),
+                addressStreet='Road 2, Banani',
+                addressCity='Dhaka',
+                addressLat=23.79,
+                addressLng=90.40,
+                customerPhone='01711223344',
+                status=BookingStatus.COMPLETED,
+            )
+            inv_short = Invoice.objects.create(
+                booking=b_short,
+                electrician=self.electrician_profile,
+                customer=self.customer,
+                laborCost=200.0,
+                partsCost=0.0,
+                tax=0.0,
+                platformFee=500.0,
+                totalAmount=200.0,
+                status=InvoiceStatus.PAID,
+            )
+            CommissionLedger.objects.create(
+                booking=b_short,
+                invoice=inv_short,
+                electrician=self.electrician_profile,
+                customer=self.customer,
+                grossAmount=200.0,
+                commissionRate=0.10,
+                commissionAmount=500.0,
+                netPayout=0.0,
+                paymentMethod='COD',
+                status=CommissionStatus.DUE,
+            )
+            # Clear prior balance effect cleanly or check walletShortfall: here totalBalance=1280 vs let's test partial shortfall via direct ledger update
+            CommissionLedger.objects.filter(electrician=self.electrician_profile, status=CommissionStatus.SETTLED).delete()
+            earn_short = self.client.get('/api/payments/earnings').json()['data']
+            self.assertEqual(earn_short['totalBalance'], 200.0)
+            self.assertEqual(earn_short['commissionDue'], 500.0)
+            self.assertFalse(earn_short['canPayFromTotalBalance'])
+            self.assertEqual(earn_short['walletShortfall'], 300.0)
+
+            # Paying from WALLET_BALANCE when 200 < 500 fails cleanly with INSUFFICIENT_BALANCE
+            blocked_res = self.client.post('/api/payments/commission-due/pay', {'method': 'WALLET_BALANCE'}, format='json')
+            self.assertEqual(blocked_res.status_code, 400)
+            self.assertEqual(blocked_res.json()['error']['code'], 'INSUFFICIENT_BALANCE')
+
+            # Provider pays full 500 due from their personal bKash account instead -> succeeds cleanly!
+            mobile_res = self.client.post(
+                '/api/payments/commission-due/pay',
+                {'method': 'BKASH_SANDBOX', 'mobileAccount': '01711223344'},
+                format='json',
+            )
+            self.assertEqual(mobile_res.status_code, 200)
+            self.assertEqual(mobile_res.json()['data']['source'], 'PERSONAL_MOBILE_BANKING')
+            self.assertEqual(mobile_res.json()['data']['paymentMethod'], 'bKash (Personal ••••3344)')
+            self.assertEqual(mobile_res.json()['data']['remainingTotalDue'], 0.0)

@@ -52,6 +52,7 @@ class ElectricianProfile(models.Model):
     verificationStatus = models.CharField(max_length=20, choices=VerificationStatus.choices, default=VerificationStatus.PENDING)
     rejectionReason = models.TextField(blank=True, null=True)
     isSuspended = models.BooleanField(default=False, db_index=True)
+    dueGraceDeadline = models.DateTimeField(blank=True, null=True, db_index=True)
     suspendedAt = models.DateTimeField(blank=True, null=True)
     suspendedReason = models.TextField(blank=True, null=True)
     hourlyRate = models.FloatField(default=30.0)

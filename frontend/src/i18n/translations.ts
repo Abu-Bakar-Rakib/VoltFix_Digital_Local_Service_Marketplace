@@ -326,7 +326,7 @@ export const translations = {
     confirmPaymentBtn: 'Confirm Payment of ৳{{amount}}',
     processingPayment: 'Processing Payment...',
     paymentCompleteTitle: 'Payment Received',
-    paymentCompleteDesc: 'Your payment was successfully settled. Thank you for choosing VoltFix.',
+    paymentCompleteDesc: 'Your payment has been received. Thank you for choosing VoltFix.',
     downloadReceiptPdf: 'Download Receipt (PDF)',
 
     // Review Modal
