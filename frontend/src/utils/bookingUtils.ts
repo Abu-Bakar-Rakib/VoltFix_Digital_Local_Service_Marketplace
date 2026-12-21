@@ -103,6 +103,30 @@ export const sortPreviousActivityStack = <
   });
 };
 
+export const PLATFORM_COMMISSION_RATE = 0.10;
+
+export interface CommissionBreakdown {
+  grossAmount: number;
+  commissionRate: number;
+  commissionAmount: number;
+  netPayout: number;
+}
+
+export const computeCommissionBreakdown = (
+  gross: number,
+  rate: number = PLATFORM_COMMISSION_RATE
+): CommissionBreakdown => {
+  const safeGross = Math.max(0, Math.round(Number(gross) || 0));
+  const commissionAmount = Math.round(safeGross * rate);
+  const netPayout = Math.max(0, safeGross - commissionAmount);
+  return {
+    grossAmount: safeGross,
+    commissionRate: rate,
+    commissionAmount,
+    netPayout,
+  };
+};
+
 export const getBookingAgreedAmount = (booking: Booking): number => {
   const acceptedQuote = booking.quotes?.find((q) => q.status === 'ACCEPTED');
   if (acceptedQuote?.estimatedPrice && acceptedQuote.estimatedPrice > 0) {
@@ -121,6 +145,5 @@ export const getBookingTotalWithFee = (booking: Booking): number => {
   if (booking.invoice?.totalAmount) {
     return Number(booking.invoice.totalAmount);
   }
-  const base = getBookingAgreedAmount(booking);
-  return Math.round(base * 1.1 * 100) / 100;
+  return Math.round(getBookingAgreedAmount(booking));
 };

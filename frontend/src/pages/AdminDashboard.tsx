@@ -9,7 +9,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { TakaIcon } from '../components/common/TakaIcon';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { AdminBusinessAnalytics, AnalyticsFilterSelection } from '../components/admin/AdminBusinessAnalytics';
-import { formatBdDate, formatBdDateTime } from '../utils/dateTime';
+import { formatBdDate, formatBdDateTime, formatNotificationDate } from '../utils/dateTime';
 import {
   ShieldAlert,
   Users,
@@ -47,8 +47,10 @@ export const AdminDashboard: React.FC = () => {
   const [showAvatarPreview, setShowAvatarPreview] = useState(false);
   const [avatarUrlInput, setAvatarUrlInput] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'commissions' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
   const [analytics, setAnalytics] = useState<any>(null);
+  const [commissionsData, setCommissionsData] = useState<any>(null);
+  const [settlingCommissionId, setSettlingCommissionId] = useState<string | null>(null);
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilterSelection>({ view: 'all' });
   const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
   const [verifications, setVerifications] = useState<ElectricianProfile[]>([]);
@@ -106,13 +108,14 @@ export const AdminDashboard: React.FC = () => {
     if (showSpinner) setLoading(true);
     try {
       const activeFilterToUse = filterOverride || analyticsFilter;
-      const [stats, queue, userList, disputeList, catList, logs] = await Promise.all([
+      const [stats, queue, userList, disputeList, catList, logs, commRes] = await Promise.all([
         adminService.getAnalytics(activeFilterToUse),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
         adminService.getDisputes(),
         adminService.getCategories().catch(() => []),
         adminService.getAuditLogs(1, 40),
+        adminService.getCommissions().catch(() => null),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
@@ -120,6 +123,7 @@ export const AdminDashboard: React.FC = () => {
       setDisputes(disputeList);
       setCategories(catList);
       setAuditLogs(logs.logs);
+      if (commRes) setCommissionsData(commRes);
     } catch (err) {
       console.error(err);
     } finally {
@@ -142,6 +146,7 @@ export const AdminDashboard: React.FC = () => {
     const tabParam = searchParams.get('tab');
     if (
       tabParam === 'overview' ||
+      tabParam === 'commissions' ||
       tabParam === 'verifications' ||
       tabParam === 'users' ||
       tabParam === 'disputes' ||
@@ -338,6 +343,13 @@ export const AdminDashboard: React.FC = () => {
                     alert: false,
                   },
                   {
+                    id: 'commissions',
+                    label: isBn ? 'কমিশন লেজার' : 'Commission Ledger',
+                    icon: FileText,
+                    count: commissionsData?.summary?.totalCount,
+                    alert: (commissionsData?.summary?.commissionDueCash ?? 0) > 0,
+                  },
+                  {
                     id: 'verifications',
                     label: t('tabVerifications'),
                     icon: ShieldCheck,
@@ -508,14 +520,14 @@ export const AdminDashboard: React.FC = () => {
                   {/* Metric 2: Platform Earnings */}
                   <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
                     <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
-                      <span>Platform Earnings</span>
+                      <span>Platform Commission</span>
                       <TakaIcon size="sm" className="text-amber-500" />
                     </div>
                     <div className="mt-3">
                       <div className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
                         ৳{(analytics.platformEarnings ?? analytics.platformRevenue ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-1">10% service commission</div>
+                      <div className="text-[11px] text-slate-400 mt-1">10% commission from completed jobs</div>
                     </div>
                   </div>
 
@@ -1012,6 +1024,160 @@ export const AdminDashboard: React.FC = () => {
                       </button>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* TAB: COMMISSION LEDGER */}
+            {activeTab === 'commissions' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      {isBn ? 'অ্যাডমিন কমিশন লেজার (১০%)' : 'Admin Commission Ledger (10%)'}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {isBn
+                        ? 'প্রতিটি সম্পন্ন কাজের ১০% প্ল্যাটফর্ম কমিশন ও নগদ পেমেন্ট বকেয়া হিসাব।'
+                        : 'Per-job 10% platform commission records, cash due settlements, and reversals.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchAdminData(false)}
+                    className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'মোট অর্জিত কমিশন' : 'Total Commission Earned'}
+                    </p>
+                    <p className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                      ৳{Number(commissionsData?.summary?.totalCommissionEarned ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Excludes reversed commissions (৳{Number(commissionsData?.summary?.commissionReversed ?? 0).toLocaleString('en-US')})
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'এই মাসের কমিশন' : 'Commission This Month'}
+                    </p>
+                    <p className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                      ৳{Number(commissionsData?.summary?.commissionThisMonth ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Current calendar month (Asia/Dhaka)
+                    </p>
+                  </div>
+                  <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'border-rose-500/40' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn ? 'বকেয়া কমিশন (নগদ)' : 'Commission Due (Cash)'}
+                    </p>
+                    <p className={`text-2xl font-bold font-mono mt-1 tabular-nums ${(commissionsData?.summary?.commissionDueCash ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                      ৳{Number(commissionsData?.summary?.commissionDueCash ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Owed by providers who collected cash
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {isBn ? 'কাজ অনুযায়ী কমিশন রেকর্ড' : 'Per-Job Commission Records'}
+                    </h3>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {(commissionsData?.records || []).length} records
+                    </span>
+                  </div>
+                  {(!commissionsData?.records || commissionsData.records.length === 0) ? (
+                    <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No commission records found yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
+                          <tr>
+                            <th className="py-2.5 px-3 font-semibold">Job ID</th>
+                            <th className="py-2.5 px-3 font-semibold">Provider</th>
+                            <th className="py-2.5 px-3 font-semibold">Customer</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Gross Quote</th>
+                            <th className="py-2.5 px-3 font-semibold text-center">Rate</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Commission</th>
+                            <th className="py-2.5 px-3 font-semibold">Date/Time</th>
+                            <th className="py-2.5 px-3 font-semibold">Status</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                          {commissionsData.records.map((rec: any) => {
+                            const statusCls =
+                              rec.status === 'DEDUCTED'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                : rec.status === 'DUE'
+                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
+                            return (
+                              <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white">
+                                  #{rec.bookingNumber || String(rec.bookingId).slice(0, 8)}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-700 dark:text-slate-200">{rec.providerName}</td>
+                                <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{rec.customerName}</td>
+                                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-white">
+                                  ৳{Math.round(Number(rec.grossAmount || 0)).toLocaleString('en-US')}
+                                </td>
+                                <td className="py-2.5 px-3 text-center text-slate-500">
+                                  {Math.round(Number(rec.commissionRate || 0.1) * 100)}%
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                                  ৳{Math.round(Number(rec.commissionAmount || 0)).toLocaleString('en-US')}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                  {formatNotificationDate(rec.createdAt, language)}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCls}`}>
+                                    {rec.status}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {rec.status === 'DUE' ? (
+                                    <button
+                                      type="button"
+                                      disabled={settlingCommissionId === rec.id}
+                                      onClick={async () => {
+                                        setSettlingCommissionId(rec.id);
+                                        try {
+                                          await adminService.settleCommission(rec.id);
+                                          await fetchAdminData(false);
+                                        } finally {
+                                          setSettlingCommissionId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                    >
+                                      {settlingCommissionId === rec.id ? 'Settling...' : 'Mark Settled'}
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">{rec.paymentMethod || '—'}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

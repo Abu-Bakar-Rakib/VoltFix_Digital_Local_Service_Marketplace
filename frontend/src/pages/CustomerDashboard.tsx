@@ -975,10 +975,10 @@ export const CustomerDashboard: React.FC = () => {
                                       </div>
                                       <div className="text-right shrink-0">
                                         <span className="text-base font-bold text-amber-600 dark:text-amber-400 tabular-nums block">
-                                          ৳{q.estimatedPrice}
+                                          ৳{Number(q.estimatedPrice).toLocaleString('en-US')}
                                         </span>
                                         <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                          +10% fee (৳{(Number(q.estimatedPrice) * 0.1).toFixed(0)}) = Total ৳{(Number(q.estimatedPrice) * 1.1).toFixed(0)}
+                                          {language === 'bn' ? 'প্ল্যাটফর্ম সার্ভিস চার্জ অন্তর্ভুক্ত' : 'Includes platform service charge'}
                                         </span>
                                       </div>
                                     </div>

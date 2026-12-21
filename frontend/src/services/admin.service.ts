@@ -80,4 +80,23 @@ export const adminService = {
     const res = await api.patch<ApiResponse<any>>(`/admin/categories/${id}`, { isActive });
     return res.data.data;
   },
+
+  async getCommissions(): Promise<{
+    summary: {
+      totalCommissionEarned: number;
+      commissionThisMonth: number;
+      commissionDueCash: number;
+      commissionReversed: number;
+      totalCount: number;
+    };
+    records: any[];
+  }> {
+    const res = await api.get<ApiResponse<any>>('/admin/commissions');
+    return res.data.data;
+  },
+
+  async settleCommission(id: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/commissions/${id}/settle`);
+    return res.data.data;
+  },
 };

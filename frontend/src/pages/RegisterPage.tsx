@@ -320,7 +320,9 @@ export const RegisterPage: React.FC = () => {
                       : 'Apply → Admin verifies NID/identity → Approval → Profile appears in search → Receive requests → Send quotes → Chat with customer → Complete job → Get reviews.'}
                   </p>
                   <p className="font-semibold text-amber-700 dark:text-amber-300">
-                    {isBn ? 'আপনি নিজেই আপনার ঘণ্টাভিত্তিক রেট নির্ধারণ করবেন।' : 'You set your own hourly rate.'}
+                    {isBn
+                      ? 'ভোল্টফিক্স সম্পন্ন কাজের উপর ১০% কমিশন নেয়। আপনি নিজেই আপনার মূল্য নির্ধারণ করবেন; যেমন ৳১,২০০ কোট করলে আপনি পাবেন ৳১,০৮০।'
+                      : 'VoltFix charges 10% commission on completed jobs. You set your price; if you quote ৳1,200, you receive ৳1,080.'}
                   </p>
                 </div>
               )}

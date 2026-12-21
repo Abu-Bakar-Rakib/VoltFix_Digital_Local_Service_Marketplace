@@ -565,9 +565,12 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   </div>
 
                   <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-white/[0.06]">
-                    <span className="font-bold text-slate-900 dark:text-white">Total Payable:</span>
+                    <div>
+                      <span className="font-bold text-slate-900 dark:text-white block">Total Payable:</span>
+                      <span className="text-[10px] text-slate-400">Includes platform service charge</span>
+                    </div>
                     <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
-                      ৳{basePrice}
+                      ৳{Number(basePrice).toLocaleString('en-US')}
                     </span>
                   </div>
                 </div>

@@ -85,3 +85,35 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"Payment ${self.amount} ({self.status}) for {self.booking.bookingNumber}"
+
+
+class CommissionStatus(models.TextChoices):
+    DEDUCTED = 'DEDUCTED', 'Deducted'
+    DUE = 'DUE', 'Due'
+    REVERSED = 'REVERSED', 'Reversed'
+
+
+class CommissionLedger(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='commissionEntries')
+    invoice = models.ForeignKey(Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name='commissionEntries')
+    payment = models.OneToOneField(Payment, on_delete=models.SET_NULL, null=True, blank=True, related_name='commissionEntry')
+    electrician = models.ForeignKey(ElectricianProfile, on_delete=models.RESTRICT, related_name='commissionEntries')
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, related_name='customerCommissionEntries')
+    grossAmount = models.FloatField()
+    commissionRate = models.FloatField(default=0.10)
+    commissionAmount = models.FloatField()
+    netPayout = models.FloatField()
+    paymentMethod = models.CharField(max_length=30, default='ONLINE')
+    status = models.CharField(max_length=20, choices=CommissionStatus.choices, default=CommissionStatus.DEDUCTED, db_index=True)
+    createdAt = models.DateTimeField(auto_now_add=True)
+    updatedAt = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'commission_ledger'
+        verbose_name = 'Commission Ledger Entry'
+        verbose_name_plural = 'Commission Ledger'
+        ordering = ['-createdAt']
+
+    def __str__(self):
+        return f"{self.booking.bookingNumber} · ৳{self.commissionAmount:.0f} ({self.status})"

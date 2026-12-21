@@ -359,6 +359,8 @@ def cancel_booking(request, id):
         changedBy=request.user,
         reason=reason
     )
+    from invoices.views import reverse_booking_commission
+    reverse_booking_commission(booking)
 
     from accounts.models import Notification
     recipient = booking.customer if is_electrician else (booking.electrician.user if is_customer and booking.electrician else None)

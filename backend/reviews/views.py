@@ -134,6 +134,12 @@ def admin_resolve_dispute(request, id):
     dispute.resolvedBy = request.user
     dispute.resolvedAt = timezone.now()
     dispute.save()
+
+    res_lower = (dispute.resolution or '').lower()
+    if action == 'REFUND' or 'refund' in res_lower or 'reverse' in res_lower:
+        from invoices.views import reverse_booking_commission
+        reverse_booking_commission(dispute.booking)
+
     return api_success(data=DisputeSerializer(dispute).data, message='Dispute resolved.')
 
 @api_view(['GET'])

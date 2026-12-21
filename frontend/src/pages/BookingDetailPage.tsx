@@ -13,7 +13,7 @@ import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
-import { getBookingAgreedAmount } from '../utils/bookingUtils';
+import { computeCommissionBreakdown, getBookingAgreedAmount } from '../utils/bookingUtils';
 import {
   formatAutoDiscardCountdown,
   getPendingAutoDiscardRemainingMs,
@@ -523,67 +523,93 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {latestCompletedPayment && (
-                  <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                    {latestCompletedPayment.acknowledgedAt ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs">
-                        <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>
-                            {latestCompletedPayment.metadata?.autoSettledToProvider
-                              ? isBn
-                                ? 'স্বয়ংক্রিয়ভাবে পেমেন্ট প্রেরিত হয়েছে'
-                                : 'Auto-Payout Sent to Your Account'
-                              : isBn
-                                ? 'পেমেন্ট গৃহীত হয়েছে'
-                                : 'Payment Acknowledged'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
-                          ৳
-                          {Number(
-                            latestCompletedPayment.metadata?.payoutAmount ??
-                            latestCompletedPayment.amount
-                          ).toFixed(2)}{' '}
-                          ({latestCompletedPayment.method}) •{' '}
-                          {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-2.5">
-                        <div className="flex items-start gap-2">
-                          <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                          <div className="text-xs">
-                            <p className="font-bold text-slate-900 dark:text-white">
-                              {isBn ? 'পেমেন্ট প্রাপ্ত হয়েছে:' : 'Payment Received:'} ৳{latestCompletedPayment.amount.toFixed(2)}
-                            </p>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                              {latestCompletedPayment.method}
-                              {latestCompletedPayment.transactionId ? ` • ${latestCompletedPayment.transactionId}` : ''}
-                            </p>
+                {latestCompletedPayment && (() => {
+                  const split = computeCommissionBreakdown(latestCompletedPayment.amount);
+                  const commissionAmt = Number(latestCompletedPayment.metadata?.commissionAmount ?? booking.invoice?.platformFee ?? split.commissionAmount);
+                  const netAmt = Number(latestCompletedPayment.metadata?.payoutAmount ?? booking.invoice?.netPayout ?? Math.max(0, Math.round(latestCompletedPayment.amount) - Math.round(commissionAmt)));
+                  const isCashMethod = ['CASH', 'COD'].includes(latestCompletedPayment.method);
+                  return (
+                    <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                      {latestCompletedPayment.acknowledgedAt ? (
+                        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs space-y-1.5">
+                          <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              {latestCompletedPayment.metadata?.autoSettledToProvider
+                                ? isBn
+                                  ? 'পেমেন্ট গৃহীত ও কমিশন কর্তন হয়েছে'
+                                  : 'Customer Payment & Commission Settled'
+                                : isBn
+                                  ? 'পেমেন্ট গৃহীত হয়েছে'
+                                  : 'Payment Acknowledged'}
+                            </span>
                           </div>
+                          <div className="space-y-0.5 text-[11px] pt-1 border-t border-emerald-200/70 dark:border-emerald-500/20">
+                            <div className="flex justify-between text-slate-700 dark:text-slate-200">
+                              <span>{isBn ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:'}</span>
+                              <span className="font-semibold">৳{Math.round(latestCompletedPayment.amount).toLocaleString('en-US')}</span>
+                            </div>
+                            <div className="flex justify-between text-rose-600 dark:text-rose-400">
+                              <span>{isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
+                              <span className="font-semibold">
+                                −৳{Math.round(commissionAmt).toLocaleString('en-US')}
+                                {isCashMethod ? (isBn ? ' (বকেয়া)' : ' (Due to admin)') : ''}
+                              </span>
+                            </div>
+                            <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-300 pt-0.5">
+                              <span>{isBn ? 'আপনার নিট আয়:' : 'Your net earning:'}</span>
+                              <span>৳{Math.round(netAmt).toLocaleString('en-US')}</span>
+                            </div>
+                          </div>
+                          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">
+                            ({latestCompletedPayment.method}) • {formatBdDateTime(latestCompletedPayment.acknowledgedAt)}
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          disabled={acknowledgingPayment}
-                          onClick={() => handleAcknowledgePayment(latestCompletedPayment.id)}
-                          className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>
-                            {acknowledgingPayment
-                              ? isBn
-                                ? 'নিশ্চিত করা হচ্ছে...'
-                                : 'Acknowledging...'
-                              : isBn
-                                ? 'পেমেন্ট প্রাপ্তি নিশ্চিত করুন'
-                                : 'Acknowledge Payment Received'}
-                          </span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      ) : (
+                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-2.5">
+                          <div className="flex items-start gap-2">
+                            <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                            <div className="text-xs flex-1 space-y-1">
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                {isBn ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:'} ৳{Math.round(latestCompletedPayment.amount).toLocaleString('en-US')}
+                              </p>
+                              <div className="text-[11px] space-y-0.5">
+                                <p className="text-rose-600 dark:text-rose-400">
+                                  {isBn ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'} −৳{Math.round(commissionAmt).toLocaleString('en-US')}
+                                  {isCashMethod ? (isBn ? ' (নগদ পেমেন্ট — অ্যাডমিন বকেয়া)' : ' (Cash — Commission due)') : ''}
+                                </p>
+                                <p className="font-bold text-emerald-700 dark:text-emerald-400">
+                                  {isBn ? 'আপনার নিট আয়:' : 'Your net earning:'} ৳{Math.round(netAmt).toLocaleString('en-US')}
+                                </p>
+                              </div>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                {latestCompletedPayment.method}
+                                {latestCompletedPayment.transactionId ? ` • ${latestCompletedPayment.transactionId}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={acknowledgingPayment}
+                            onClick={() => handleAcknowledgePayment(latestCompletedPayment.id)}
+                            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>
+                              {acknowledgingPayment
+                                ? isBn
+                                  ? 'নিশ্চিত করা হচ্ছে...'
+                                  : 'Acknowledging...'
+                                : isBn
+                                  ? 'পেমেন্ট প্রাপ্তি নিশ্চিত করুন'
+                                  : 'Acknowledge Payment Received'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {booking.status !== 'PENDING' && booking.status !== 'CANCELLED' && !isBookingPaid && !booking.review && (
                   <button

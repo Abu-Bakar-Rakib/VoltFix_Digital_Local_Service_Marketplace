@@ -513,7 +513,7 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(acc_res.status_code, 200)
         self.assertEqual(float(acc_res.json()['data']['estimatedPrice']), 1200.0)
 
-        # Provider creates invoice at 1200 -> fee 120, total 1320
+        # Provider creates invoice at 1200 -> customer total 1200, commission 120, netPayout 1080
         self.client.force_authenticate(user=self.provider_user)
         inv_res = self.client.post(
             f'/api/invoices/{open_id}',
@@ -524,4 +524,5 @@ class BookingBusinessLogicTests(TestCase):
         inv_data = inv_res.json()['data']
         self.assertEqual(float(inv_data['laborCost']), 1200.0)
         self.assertEqual(float(inv_data['platformFee']), 120.0)
-        self.assertEqual(float(inv_data['totalAmount']), 1320.0)
+        self.assertEqual(float(inv_data['totalAmount']), 1200.0)
+        self.assertEqual(float(inv_data['netPayout']), 1080.0)

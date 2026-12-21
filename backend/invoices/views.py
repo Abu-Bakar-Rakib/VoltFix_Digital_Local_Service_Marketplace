@@ -14,10 +14,62 @@ from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
-from .models import Invoice, InvoiceStatus, Payment, PaymentStatus
-from .serializers import InvoiceSerializer, PaymentSerializer
+from .models import Invoice, InvoiceStatus, Payment, PaymentStatus, CommissionLedger, CommissionStatus
+from .serializers import InvoiceSerializer, PaymentSerializer, CommissionLedgerSerializer
 from bookings.models import Booking, BookingStatus, BookingStatusHistory
 from accounts.models import Notification
+
+
+def get_commission_rate() -> float:
+    try:
+        return float(getattr(settings, 'PLATFORM_COMMISSION_RATE', 0.10))
+    except (TypeError, ValueError):
+        return 0.10
+
+
+def calculate_commission_split(gross_amount: float):
+    rate = get_commission_rate()
+    gross = round(float(gross_amount or 0.0), 2)
+    commission = float(round(gross * rate))
+    net_payout = round(gross - commission, 2)
+    return gross, commission, net_payout, rate
+
+
+def record_commission_entry(booking, invoice, payment, raw_method: str):
+    if not booking or not booking.electrician or not booking.customer:
+        return None
+    gross, commission, net_payout, rate = calculate_commission_split(payment.amount)
+    method_upper = str(raw_method or 'ONLINE').upper().strip()
+    is_cash = method_upper in ('COD', 'CASH')
+    entry_status = CommissionStatus.DUE if is_cash else CommissionStatus.DEDUCTED
+    entry, _ = CommissionLedger.objects.update_or_create(
+        payment=payment,
+        defaults={
+            'booking': booking,
+            'invoice': invoice,
+            'electrician': booking.electrician,
+            'customer': booking.customer,
+            'grossAmount': gross,
+            'commissionRate': rate,
+            'commissionAmount': commission,
+            'netPayout': net_payout,
+            'paymentMethod': method_upper,
+            'status': entry_status,
+        },
+    )
+    return entry
+
+
+def reverse_booking_commission(booking):
+    if not booking:
+        return 0
+    count = CommissionLedger.objects.filter(booking=booking).exclude(
+        status=CommissionStatus.REVERSED
+    ).update(status=CommissionStatus.REVERSED, updatedAt=timezone.now())
+    Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED).update(
+        status=PaymentStatus.REFUNDED, updatedAt=timezone.now()
+    )
+    return count
 
 def _create_invoice_impl(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
@@ -51,8 +103,8 @@ def _create_invoice_impl(request, bookingId):
         if labor_cost > 50000 or parts_cost > 50000 or tax > 50000:
             return api_error('Invoice amounts cannot exceed ৳50,000 per line.', code='INVALID_AMOUNT', status_code=400)
 
-        platform_fee = round((labor_cost + parts_cost) * 0.10, 2)
-        total_amount = round(labor_cost + parts_cost + tax + platform_fee, 2)
+        total_amount = round(labor_cost + parts_cost + tax, 2)
+        _, platform_fee, _, _ = calculate_commission_split(total_amount)
 
         items = data.get('items', [])
         if not isinstance(items, list):
@@ -209,8 +261,7 @@ def process_payment(request):
     invoice.save()
 
     amount = float(data.get('amount', invoice.totalAmount))
-    platform_fee = round(float(invoice.platformFee or (amount * 0.10)), 2)
-    net_payout = round(max(0.0, amount - platform_fee), 2)
+    _, platform_fee, net_payout, commission_rate = calculate_commission_split(amount)
     raw_method = str(data.get('method', 'COD')).upper().strip()
     auto_disbursed = raw_method not in ('COD', 'CASH') and provider_user is not None
 
@@ -248,8 +299,11 @@ def process_payment(request):
         'methodDisplay': method_display,
         'autoSettledToProvider': auto_disbursed,
         'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
+        'grossAmount': amount,
+        'commissionRate': commission_rate,
         'payoutAmount': net_payout,
         'platformFee': platform_fee,
+        'commissionAmount': platform_fee,
         'providerName': provider_user.name if provider_user else None,
         'providerPhone': provider_user.phone if provider_user else None,
         'payoutDisbursedAt': now.isoformat() if auto_disbursed else None,
@@ -268,6 +322,7 @@ def process_payment(request):
         acknowledgedAt=now if auto_disbursed else None,
         acknowledgedBy=provider_user if auto_disbursed else None,
     )
+    record_commission_entry(booking, invoice, payment, raw_method)
 
     # Advance booking status to COMPLETED if not already COMPLETED or CANCELLED
     original_status = booking.status
@@ -341,6 +396,7 @@ def process_payment(request):
                     'payoutStatus': 'SENT' if auto_disbursed else 'CASH_ON_SITE',
                     'payoutAmount': net_payout,
                     'platformFee': platform_fee,
+                    'commissionAmount': platform_fee,
                     'providerName': provider_user.name if provider_user else None,
                     'providerPhone': provider_user.phone if provider_user else None,
                 },
@@ -357,37 +413,56 @@ def get_earnings(request):
     if not profile:
         return api_error('Electrician profile not found', code='FORBIDDEN', status_code=403)
 
-    from django.db.models import Sum, Count, Q
-    paid_invoices = Invoice.objects.filter(
-        Q(electrician=profile) | Q(booking__electrician=profile),
-        status=InvoiceStatus.PAID
-    ).distinct()
+    from django.db.models import Sum, Q
+    all_entries = CommissionLedger.objects.filter(electrician=profile)
+    active_entries = all_entries.exclude(status=CommissionStatus.REVERSED)
 
-    completed_payments = Payment.objects.filter(
-        booking__electrician=profile,
-        status=PaymentStatus.COMPLETED
-    ).distinct()
-
-    total_gross = paid_invoices.aggregate(sum=Sum('totalAmount'))['sum'] or 0.0
-    if not total_gross and completed_payments.exists():
-        total_gross = completed_payments.aggregate(sum=Sum('amount'))['sum'] or 0.0
-
-    total_labor = paid_invoices.aggregate(sum=Sum('laborCost'))['sum'] or 0.0
-    total_parts = paid_invoices.aggregate(sum=Sum('partsCost'))['sum'] or 0.0
-    total_platform_fees = paid_invoices.aggregate(sum=Sum('platformFee'))['sum'] or 0.0
-
-    if (total_labor + total_parts) > 0:
-        total_net = round(total_labor + total_parts, 2)
+    if all_entries.exists():
+        total_gross = round(float(active_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
+        total_commission = round(float(active_entries.aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+        total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        commission_due = round(
+            float(active_entries.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+            2,
+        )
+        total_payouts_count = active_entries.count()
     else:
-        total_net = round(total_gross * 0.90, 2)
-
-    total_payouts_count = max(paid_invoices.count(), completed_payments.count())
+        paid_invoices = Invoice.objects.filter(
+            Q(electrician=profile) | Q(booking__electrician=profile),
+            status=InvoiceStatus.PAID,
+        ).distinct()
+        completed_payments = Payment.objects.filter(
+            booking__electrician=profile,
+            status=PaymentStatus.COMPLETED,
+        ).distinct()
+        total_gross = round(
+            float(
+                paid_invoices.aggregate(sum=Sum('totalAmount'))['sum']
+                or completed_payments.aggregate(sum=Sum('amount'))['sum']
+                or 0.0
+            ),
+            2,
+        )
+        _, total_commission, total_net, _ = calculate_commission_split(total_gross)
+        commission_due = round(
+            float(
+                sum(
+                    calculate_commission_split(p.amount)[1]
+                    for p in completed_payments.filter(method__in=['COD', 'CASH'])
+                )
+            ),
+            2,
+        )
+        total_payouts_count = max(paid_invoices.count(), completed_payments.count())
 
     return api_success(data={
         'totalNet': total_net,
-        'totalEarnings': total_gross,
+        'totalEarnings': total_net,
         'totalGross': total_gross,
-        'platformFee': round(total_platform_fees or (total_gross * 0.10), 2),
+        'platformFee': total_commission,
+        'totalCommission': total_commission,
+        'commissionDue': commission_due,
+        'commissionRate': get_commission_rate(),
         'availableBalance': total_net,
         'completedPayouts': total_payouts_count,
         'completedJobs': total_payouts_count,
@@ -459,9 +534,7 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
     if payment.status == PaymentStatus.COMPLETED:
         return payment
 
-    amount = float(payment.amount)
-    platform_fee = round(float((invoice.platformFee if invoice else None) or (amount * 0.10)), 2)
-    net_payout = round(max(0.0, amount - platform_fee), 2)
+    amount, platform_fee, net_payout, commission_rate = calculate_commission_split(payment.amount)
     channel_label = card_type.strip() if card_type else 'SSLCommerz Gateway'
     method_display = f'SSLCommerz ({channel_label})' if card_type else 'SSLCommerz Gateway'
 
@@ -484,6 +557,7 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
         'payoutStatus': 'SENT' if provider_user else 'PENDING',
         'payoutAmount': net_payout,
         'platformFee': platform_fee,
+        'commissionAmount': platform_fee,
         'providerName': provider_user.name if provider_user else None,
         'providerPhone': provider_user.phone if provider_user else None,
         'payoutDisbursedAt': now.isoformat() if provider_user else None,
@@ -495,6 +569,7 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
         payment.acknowledgedAt = now
         payment.acknowledgedBy = provider_user
     payment.save()
+    record_commission_entry(booking, invoice, payment, payment.method)
 
     original_status = booking.status
     if booking.status not in [BookingStatus.COMPLETED, BookingStatus.CANCELLED]:
@@ -833,3 +908,66 @@ def sslcommerz_ipn(request):
         payment.status = PaymentStatus.FAILED
         payment.save(update_fields=['status', 'updatedAt'])
     return api_success(message='IPN recorded.')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_commissions_view(request):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from django.db.models import Sum
+    entries = CommissionLedger.objects.select_related('booking', 'electrician__user', 'customer').all()
+    active = entries.exclude(status=CommissionStatus.REVERSED)
+
+    now = timezone.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    total_commission = round(float(active.aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+    deducted_commission = round(float(active.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+    due_commission = round(float(active.filter(status=CommissionStatus.DUE).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
+    this_month_commission = round(
+        float(active.filter(createdAt__gte=month_start).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+        2,
+    )
+    reversed_commission = round(
+        float(entries.filter(status=CommissionStatus.REVERSED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0),
+        2,
+    )
+    serialized_entries = CommissionLedgerSerializer(entries, many=True).data
+
+    return api_success(data={
+        'commissionRate': get_commission_rate(),
+        'totalCommission': total_commission,
+        'deductedCommission': deducted_commission,
+        'dueCommission': due_commission,
+        'thisMonthCommission': this_month_commission,
+        'reversedCommission': reversed_commission,
+        'summary': {
+            'totalCommissionEarned': total_commission,
+            'commissionThisMonth': this_month_commission,
+            'commissionDueCash': due_commission,
+            'commissionReversed': reversed_commission,
+            'totalCount': len(serialized_entries),
+        },
+        'entries': serialized_entries,
+        'records': serialized_entries,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_settle_commission_view(request, id):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    entry = CommissionLedger.objects.select_for_update().filter(id=id).first()
+    if not entry:
+        return api_error('Commission entry not found', code='NOT_FOUND', status_code=404)
+
+    if entry.status == CommissionStatus.DUE:
+        entry.status = CommissionStatus.DEDUCTED
+        entry.save(update_fields=['status', 'updatedAt'])
+
+    return api_success(data=CommissionLedgerSerializer(entry).data, message='Commission settled.')

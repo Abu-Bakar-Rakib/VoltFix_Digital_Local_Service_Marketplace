@@ -437,6 +437,10 @@ def admin_analytics_view(request):
 
     paid_payment_booking_ids = {p.booking_id for p in filtered_payments if p.booking_id}
     paid_payments_sum = sum(float(p.amount or 0.0) for p in filtered_payments)
+    from django.conf import settings as _settings
+    from invoices.models import CommissionLedger, CommissionStatus
+    comm_rate = float(getattr(_settings, 'PLATFORM_COMMISSION_RATE', 0.10))
+
     paid_invoices_sum = sum(float(inv.totalAmount or 0.0) for inv in filtered_invoices)
     extra_invoice_sum = sum(
         float(inv.totalAmount or 0.0)
@@ -444,7 +448,8 @@ def admin_analytics_view(request):
         if inv.booking_id not in paid_payment_booking_ids
     )
     total_revenue = round(max(paid_payments_sum + extra_invoice_sum, paid_invoices_sum), 2)
-    platform_earnings = round(total_revenue * 0.10, 2)
+    ledger_sum = CommissionLedger.objects.exclude(status=CommissionStatus.REVERSED).values_list('commissionAmount', flat=True)
+    platform_earnings = round(sum(float(x) for x in ledger_sum), 2) if ledger_sum else round(float(round(total_revenue * comm_rate)), 2)
 
     paid_count = len(filtered_payments) + sum(
         1 for inv in filtered_invoices if inv.booking_id not in paid_payment_booking_ids

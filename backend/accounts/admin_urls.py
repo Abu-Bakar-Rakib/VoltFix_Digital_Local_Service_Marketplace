@@ -1,9 +1,12 @@
 from django.urls import path
 from . import views
 from reviews import views as review_views
+from invoices import views as invoice_views
 
 urlpatterns = [
     path('analytics', views.admin_analytics_view),
+    path('commissions', invoice_views.admin_commissions_view),
+    path('commissions/<uuid:id>/settle', invoice_views.admin_settle_commission_view),
     path('users', views.admin_users_list),
     path('users/<uuid:id>/status', views.admin_toggle_user_status),
     path('verifications', review_views.admin_verifications_queue),

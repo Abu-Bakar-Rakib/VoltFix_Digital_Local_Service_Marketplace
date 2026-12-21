@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Invoice } from '../../types';
 import { invoiceService } from '../../services/invoice.service';
+import { computeCommissionBreakdown } from '../../utils/bookingUtils';
 import { generatePaymentPdf } from '../../utils/paymentPdf';
 import { handleBoundedNumberChange, MAX_SERVICE_AMOUNT } from '../../utils/numberInput';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -136,7 +137,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   if (!isOpen) return null;
 
-  const totalPayable = invoice ? invoice.totalAmount : Number((defaultAmount * 1.1).toFixed(2));
+  const totalPayable = invoice ? invoice.totalAmount : Number(Number(defaultAmount || 0).toFixed(2));
   const providerDisplayName = electricianName || invoice?.electrician?.user?.name || 'Service Provider';
   const providerDisplayPhone = electricianPhone || invoice?.electrician?.user?.phone;
 
@@ -533,14 +534,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <span>Parts & Materials</span>
                 <span className="font-semibold text-slate-900 dark:text-white">৳{invoice.partsCost.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                <span>Platform Fee</span>
-                <span>৳{invoice.platformFee.toFixed(2)}</span>
-              </div>
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-sm font-bold text-slate-900 dark:text-white">
-                <span>Total Amount:</span>
-                <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toFixed(2)}</span>
+                <span>{isElectrician ? (language === 'bn' ? 'গ্রাহক পরিশোধ করেছেন:' : 'Customer paid:') : (language === 'bn' ? 'মোট পরিশোধিত:' : 'Total Amount:')}</span>
+                <span className="text-emerald-600 dark:text-emerald-400 text-base">৳{invoice.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>
               </div>
+              {!isElectrician && (
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 text-right">
+                  {language === 'bn' ? 'প্ল্যাটফর্ম সার্ভিস চার্জ অন্তর্ভুক্ত' : 'Includes platform service charge'}
+                </div>
+              )}
+              {isElectrician && (() => {
+                const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10);
+                const commission = invoice.platformFee > 0 ? Math.round(invoice.platformFee) : split.commissionAmount;
+                const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
+                return (
+                  <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
+                    <div className="flex justify-between text-rose-600 dark:text-rose-400">
+                      <span>{language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
+                      <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-400">
+                      <span>{language === 'bn' ? 'আপনার নিট আয়:' : 'Your net earning:'}</span>
+                      <span>৳{netPayout.toLocaleString('en-US')}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -1075,32 +1094,37 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               />
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">
-                  {language === 'bn' ? 'মজুরি ও যন্ত্রাংশ (আপনি পাবেন):' : 'Subtotal (You receive):'}
-                </span>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  ৳{(laborCost + partsCost).toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">
-                  {language === 'bn' ? '১০% প্ল্যাটফর্ম ফি (গ্রাহক বহন করবেন):' : 'Platform fee (10%, paid by customer):'}
-                </span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  ৳{((laborCost + partsCost) * 0.1).toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {language === 'bn' ? 'গ্রাহকের মোট বিল:' : 'Customer Total Payable:'}
-                </span>
-                <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">
-                  ৳{((laborCost + partsCost) * 1.1).toFixed(2)}
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const split = computeCommissionBreakdown(laborCost + partsCost);
+              return (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {language === 'bn' ? 'গ্রাহকের মোট বিল:' : 'Customer pays:'}
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white text-sm">
+                      ৳{split.grossAmount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}
+                    </span>
+                    <span className="font-semibold text-rose-600 dark:text-rose-400">
+                      −৳{split.commissionAmount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {language === 'bn' ? 'আপনি পাবেন (নিট আয়):' : 'You receive:'}
+                    </span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                      ৳{split.netPayout.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end gap-3 pt-2">
               <button

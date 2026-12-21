@@ -121,6 +121,8 @@ export interface Invoice {
   partsCost: number;
   tax: number;
   platformFee: number;
+  commissionRate?: number;
+  netPayout?: number;
   totalAmount: number;
   items?: InvoiceItem[];
   notes?: string;
