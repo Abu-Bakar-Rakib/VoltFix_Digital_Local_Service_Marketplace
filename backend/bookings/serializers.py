@@ -37,6 +37,7 @@ class BookingSerializer(serializers.ModelSerializer):
     photos = BookingPhotoSerializer(many=True, read_only=True)
     quotes = QuoteSerializer(many=True, read_only=True)
     statusHistory = BookingStatusHistorySerializer(many=True, read_only=True)
+    lastMessage = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -46,9 +47,20 @@ class BookingSerializer(serializers.ModelSerializer):
             'isEmergency', 'problemDescription', 'scheduledAt', 'estimatedDurationMin', 'estimatedPrice',
             'addressStreet', 'addressCity', 'addressZip', 'addressLat', 'addressLng',
             'customerPhone', 'electricianPhone', 'cancellationReason', 'cancelledBy_id',
-            'photos', 'quotes', 'statusHistory', 'createdAt', 'updatedAt'
+            'photos', 'quotes', 'statusHistory', 'lastMessage', 'createdAt', 'updatedAt'
         ]
         read_only_fields = ['id', 'bookingNumber', 'createdAt', 'updatedAt']
+
+    def get_lastMessage(self, instance):
+        if hasattr(instance, 'messages'):
+            msg = instance.messages.select_related('sender').order_by('-createdAt').first()
+            if msg:
+                return {
+                    'content': msg.content,
+                    'createdAt': msg.createdAt.isoformat(),
+                    'senderName': msg.sender.name if msg.sender else '',
+                }
+        return None
 
     customerId = serializers.UUIDField(source='customer_id', read_only=True)
     electricianId = serializers.UUIDField(source='electrician_id', read_only=True)

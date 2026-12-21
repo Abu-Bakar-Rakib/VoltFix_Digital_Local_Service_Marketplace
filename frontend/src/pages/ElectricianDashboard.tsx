@@ -239,7 +239,7 @@ export const ElectricianDashboard: React.FC = () => {
     }
     const parsedPrice = Number(quotePrice);
     if (!quotePrice.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
-      setQuoteError(isBn ? '৳০-এর বেশি কোট মূল্য লিখুন।' : 'Enter a quote amount above ৳0');
+      setQuoteError(isBn ? '৳০-এর বেশি কোট মূল্য লিখুন।' : 'Enter a price above ৳0');
       return;
     }
     if (!confirmingQuote) {
@@ -1251,30 +1251,41 @@ export const ElectricianDashboard: React.FC = () => {
             {/* TAB 4: EARNINGS & INVOICES */}
             {activeTab === 'earnings' && (() => {
               const jobRows = bookings.filter((b) => b.status === 'COMPLETED' || Boolean(b.invoice));
-              const paidTotal = jobRows
-                .filter((b) => b.invoice?.status === 'PAID')
-                .reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b)), 0);
-              const pendingTotal = jobRows
-                .filter((b) => b.invoice?.status !== 'PAID')
-                .reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b)), 0);
+              const paidRows = jobRows.filter((b) => b.invoice?.status === 'PAID');
+              const awaitingPayRows = jobRows.filter((b) => b.invoice && b.invoice.status !== 'PAID');
+              const awaitingInvoiceRows = jobRows.filter((b) => b.status === 'COMPLETED' && !b.invoice);
+              const paidTotal = paidRows.reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b)), 0);
+              const pendingTotal = awaitingPayRows.reduce((acc, b) => acc + Number(b.invoice?.laborCost ?? 0), 0);
+              const awaitingInvoiceTotal = awaitingInvoiceRows.reduce((acc, b) => acc + getBookingAgreedAmount(b), 0);
               return (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-emerald-500/30">
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isBn ? 'পরিশোধিত আয় (Paid Payout)' : 'Paid Earnings'}
+                        {isBn ? 'পরিশোধিত আয় (Paid)' : 'Paid Out'}
                       </p>
                       <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
-                        ৳{(earnings?.totalNet ?? earnings?.totalEarnings ?? paidTotal).toFixed(2)}
+                        ৳{(earnings?.totalNet ?? earnings?.totalEarnings ?? paidTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{paidRows.length} paid jobs</p>
                     </div>
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-amber-500/30">
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isBn ? 'বকেয়া আয় (Pending)' : 'Pending Payout'}
+                        {isBn ? 'পেমেন্ট বাকি (ইনভয়েসকৃত)' : 'Awaiting Payment (Invoiced)'}
                       </p>
                       <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
-                        ৳{pendingTotal.toFixed(2)}
+                        ৳{pendingTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{awaitingPayRows.length} invoiced unpaid</p>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-300 dark:border-slate-700">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'ইনভয়েস বাকি (সম্পন্ন কাজ)' : 'Awaiting Invoice (Not Issued)'}
+                      </p>
+                      <p className="text-2xl font-bold text-slate-700 dark:text-slate-200 mt-1 tabular-nums">
+                        ৳{awaitingInvoiceTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{awaitingInvoiceRows.length} jobs need invoice</p>
                     </div>
                   </div>
 
@@ -1296,7 +1307,11 @@ export const ElectricianDashboard: React.FC = () => {
                         {jobRows.map((b) => {
                           const quoteAmt = Number(b.invoice?.laborCost ?? getBookingAgreedAmount(b));
                           const feeAmt = Number(b.invoice?.platformFee ?? (quoteAmt * 0.1));
-                          const statusLabel = b.invoice?.status === 'PAID' ? 'PAID' : b.invoice ? 'ISSUED (PENDING PAY)' : 'COMPLETED (NO INVOICE)';
+                          const statusLabel = b.invoice?.status === 'PAID'
+                            ? 'Paid out'
+                            : b.invoice
+                              ? 'Awaiting payment (invoiced)'
+                              : 'Awaiting invoice (issue invoice to collect)';
                           return (
                             <div key={b.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                               <div className="space-y-0.5">
@@ -1309,10 +1324,10 @@ export const ElectricianDashboard: React.FC = () => {
                               </div>
                               <div className="flex flex-wrap items-center gap-3">
                                 <span className="text-slate-600 dark:text-slate-300">
-                                  Quote ৳{quoteAmt.toFixed(0)} · Fee ৳{feeAmt.toFixed(0)} · <strong className="text-emerald-600 dark:text-emerald-400">You receive ৳{quoteAmt.toFixed(0)}</strong>
+                                  Quote ৳{quoteAmt.toLocaleString('en-US')} · Fee ৳{feeAmt.toLocaleString('en-US')} · <strong className="text-emerald-600 dark:text-emerald-400">You receive ৳{quoteAmt.toLocaleString('en-US')}</strong>
                                 </span>
                                 <Link to={`/bookings/${b.id}`} className="btn-secondary !py-1 !px-2.5 text-[11px]">
-                                  {isBn ? 'ইনভয়েস দেখুন' : 'View Invoice'}
+                                  {isBn ? 'ইনভয়েস দেখুন' : b.invoice ? 'View Invoice' : 'Issue Invoice'}
                                 </Link>
                               </div>
                             </div>
@@ -1336,7 +1351,7 @@ export const ElectricianDashboard: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">{selectedRequest.problemDescription}</p>
 
-              <form onSubmit={handleSubmitQuote} className="space-y-4 pt-2">
+              <form onSubmit={handleSubmitQuote} noValidate className="space-y-4 pt-2">
                 {quoteError && (
                   <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-medium">
                     {quoteError}
@@ -1356,8 +1371,11 @@ export const ElectricianDashboard: React.FC = () => {
                       setQuotePrice(e.target.value);
                       if (quoteError) setQuoteError(null);
                     }}
-                    className="input-base"
+                    className={`input-base ${quoteError ? '!border-rose-500 ring-1 ring-rose-500/40' : ''}`}
                   />
+                  {quoteError && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-medium">{quoteError}</p>
+                  )}
                 </div>
 
                 <div>

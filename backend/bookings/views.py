@@ -455,6 +455,7 @@ def quote_detail_view(request, bookingId, quoteId):
         quote.delete()
         return api_success(message='Quote withdrawn.')
 
+    old_price = float(quote.estimatedPrice)
     data = request.data
     if 'estimatedPrice' in data:
         try:
@@ -472,6 +473,18 @@ def quote_detail_view(request, bookingId, quoteId):
         except (TypeError, ValueError):
             pass
     quote.save()
+    quote.booking.save(update_fields=['updatedAt'])
+
+    if quote.booking.customer_id and quote.booking.customer_id != request.user.id and float(quote.estimatedPrice) != old_price:
+        Notification.objects.create(
+            user=quote.booking.customer,
+            title=f'Quote Updated for #{quote.booking.bookingNumber}',
+            message=f'{request.user.name} updated their quote from ৳{old_price:.0f} to ৳{quote.estimatedPrice:.0f}.',
+            type='QUOTE',
+            entityId=str(quote.booking_id),
+            entityType='BOOKING',
+        )
+
     return api_success(data=QuoteSerializer(quote, context={'request': request}).data, message='Quote updated.')
 
 @api_view(['POST'])

@@ -206,6 +206,7 @@ export interface Booking {
   updatedAt: string;
   photos?: BookingPhoto[];
   statusHistory?: BookingStatusHistory[];
+  lastMessage?: { content: string; createdAt: string; senderName: string } | null;
   invoice?: Invoice;
   payments?: Payment[];
   review?: Review;

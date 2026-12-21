@@ -27,6 +27,7 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { InfoPage } from './pages/InfoPage';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Lazy load secondary routes for code splitting
 const SearchPage = lazy(() => import('./pages/SearchPage').then(m => ({ default: m.SearchPage })));
@@ -84,6 +85,7 @@ export const App: React.FC = () => {
                         }
                       >
                         <ScrollToTop />
+                        <ErrorBoundary>
                         <Routes>
                           {/* Public routes */}
                           <Route path="/" element={<HomePage />} />
@@ -127,6 +129,7 @@ export const App: React.FC = () => {
                           {/* 404 Route */}
                           <Route path="*" element={<NotFoundPage />} />
                         </Routes>
+                        </ErrorBoundary>
                       </Suspense>
                     </main>
                     <Footer />

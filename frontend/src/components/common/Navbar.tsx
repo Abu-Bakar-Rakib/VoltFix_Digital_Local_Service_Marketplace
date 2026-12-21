@@ -240,6 +240,8 @@ export const Navbar: React.FC = () => {
                                   const unread = unreadByBooking[b.id] || 0;
                                   const counterpart = isElectrician ? b.customer : b.electrician?.user;
                                   const cpName = counterpart?.name || (isElectrician ? 'Customer' : 'Specialist');
+                                  const msgPreview = b.lastMessage?.content || b.problemDescription;
+                                  const msgTime = b.lastMessage?.createdAt || b.updatedAt || b.createdAt;
                                   return (
                                     <button
                                       key={b.id}
@@ -260,13 +262,13 @@ export const Navbar: React.FC = () => {
                                             {cpName}
                                           </p>
                                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[175px]">
-                                            #{b.bookingNumber} · {b.problemDescription}
+                                            {msgPreview}
                                           </p>
                                         </div>
                                       </div>
                                       <div className="text-right shrink-0 flex flex-col items-end gap-1">
                                         <span className="text-[10px] text-slate-400">
-                                          {formatBdTime(b.updatedAt || b.createdAt)}
+                                          {formatBdTime(msgTime)}
                                         </span>
                                         {unread > 0 && (
                                           <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
@@ -340,8 +342,12 @@ export const Navbar: React.FC = () => {
                                   key={n.id}
                                   onClick={() => {
                                     markNotificationRead(n.id);
-                                    if (n.entityType === 'BOOKING' && n.entityId) {
-                                      setNotifDropdownOpen(false);
+                                    setNotifDropdownOpen(false);
+                                    if (n.type === 'OPEN_REQUEST' && isElectrician) {
+                                      navigate('/electrician/dashboard?tab=bids');
+                                    } else if (n.type === 'QUOTE' && !isElectrician) {
+                                      navigate('/dashboard?tab=open-requests');
+                                    } else if (n.entityType === 'BOOKING' && n.entityId) {
                                       navigate(`/bookings/${n.entityId}`);
                                     }
                                   }}

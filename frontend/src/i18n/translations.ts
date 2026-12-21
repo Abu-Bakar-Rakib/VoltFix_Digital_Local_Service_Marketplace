@@ -172,7 +172,7 @@ export const translations = {
     messagePro: 'Message Pro',
     chat: 'Chat',
     pay: 'Pay',
-    payAmount: 'Pay {{amount}}',
+    payAmount: 'Pay ৳{{amount}}',
     trackLive: 'Track Live',
     manageJob: 'Manage Job',
     stepConfirmed: 'Confirmed',

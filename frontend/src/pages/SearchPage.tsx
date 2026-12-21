@@ -60,7 +60,7 @@ export const SearchPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'split' | 'map' | 'list'>('split');
 
   useEffect(() => {
-    electricianService.getCategories().then(setAllCategories).catch(() => {});
+    electricianService.getCategories().then(setAllCategories).catch(() => { });
   }, []);
 
   // Booking modal state
@@ -133,27 +133,24 @@ export const SearchPage: React.FC = () => {
   };
 
   const getTradeBadge = (elec: ElectricianProfile) => {
-    const primarySlug = elec.services?.[0]?.category?.slug;
-    if (primarySlug === 'plumbing-sanitary') {
-      return { label: t('tradePlumbing'), color: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20' };
-    }
-    if (primarySlug === 'ac-refrigeration') {
-      return { label: t('tradeAcHvac'), color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20' };
-    }
-    if (primarySlug === 'appliance-repair') {
-      return { label: t('tradeAppliance'), color: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/20' };
-    }
-    if (primarySlug === 'carpentry-woodwork') {
-      return { label: t('tradeCarpenter'), color: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20' };
-    }
-    if (primarySlug === 'painting-wall-care') {
-      return { label: t('tradeWallPaint'), color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20' };
-    }
-    if (primarySlug === 'house-cleaning') {
-      return { label: t('tradeCleaning'), color: 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/20' };
-    }
-    if (primarySlug === 'electrical-services') {
-      return { label: t('tradeElectrical'), color: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20' };
+    const primaryCat = elec.services?.[0]?.category;
+    const primarySlug = primaryCat?.slug;
+    if (primaryCat) {
+      const colorMap: Record<string, string> = {
+        'plumbing-sanitary': 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20',
+        'ac-refrigeration': 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20',
+        'appliance-repair': 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/20',
+        'carpentry-woodwork': 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
+        'painting-wall-care': 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
+        'house-cleaning': 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/20',
+        'pest-control': 'bg-lime-500/10 text-lime-700 dark:text-lime-400 border-lime-500/20',
+        'solar-inverter-setup': 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
+        'handyman-repairs': 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/20',
+      };
+      return {
+        label: getLocalizedCategoryName(primaryCat, language),
+        color: colorMap[primarySlug || ''] || 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
+      };
     }
 
     const s = (elec.skills || []).join(' ').toLowerCase();
@@ -210,7 +207,9 @@ export const SearchPage: React.FC = () => {
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-500 dark:group-hover:text-amber-400 transition-colors truncate">
                   {elec.user?.name}
                 </h3>
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-500 fill-blue-500/20 shrink-0" />
+                <span title={language === 'bn' ? 'অ্যাডমিন দ্বারা এনআইডি ও দক্ষতা যাচাইকৃত' : 'NID & credential verified by VoltFix admin'}>
+                  <ShieldCheck className="w-3.5 h-3.5 text-blue-500 fill-blue-500/20 shrink-0" />
+                </span>
                 <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border ${trade.color}`}>
                   {trade.label}
                 </span>
@@ -263,7 +262,8 @@ export const SearchPage: React.FC = () => {
             <span className="flex items-center gap-1 truncate">
               <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
               <span className="truncate">{elec.city}</span>
-              {typeof elec.distanceKm === 'number' && ` (~${elec.distanceKm.toFixed(1)} km)`}
+              {typeof elec.distanceKm === 'number' &&
+                (elec.distanceKm < 1 ? ' (<1 km)' : ` (~${elec.distanceKm.toFixed(1)} km)`)}
             </span>
             {elec.emergencyAvailable && (
               <span className="text-rose-500 dark:text-rose-400 font-medium flex items-center gap-1 shrink-0 text-[10px] bg-rose-500/10 px-1.5 py-0.5 rounded-md">
@@ -279,7 +279,7 @@ export const SearchPage: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
               className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
             >
-              View Profile
+              {language === 'bn' ? 'প্রোফাইল দেখুন' : 'View Profile'}
             </Link>
             <button
               onClick={() => handleInitiateBooking(elec)}

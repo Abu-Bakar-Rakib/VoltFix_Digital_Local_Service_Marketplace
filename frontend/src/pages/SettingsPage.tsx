@@ -49,7 +49,11 @@ export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
 
   const [name, setName] = useState(user?.name || '');
-  const [phone, setPhone] = useState(user?.phone || '+880 1711-223344');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [savedAddresses, setSavedAddresses] = useState<Array<{ id: string; label: string; street: string; city: string; isDefault?: boolean }>>([]);
+  const [newAddrLabel, setNewAddrLabel] = useState('');
+  const [newAddrStreet, setNewAddrStreet] = useState('');
+  const [newAddrCity, setNewAddrCity] = useState('Dhaka');
   const [email] = useState(user?.email || '');
   const [smsNotifications, setSmsNotifications] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(true);
@@ -102,10 +106,29 @@ export const SettingsPage: React.FC = () => {
   };
 
   useEffect(() => {
+    if (user?.id) {
+      try {
+        const raw = localStorage.getItem(`voltfix_saved_addresses_${user.id}`);
+        if (raw) setSavedAddresses(JSON.parse(raw));
+      } catch {
+        // ignore
+      }
+    }
     if (isElectrician) {
       loadProviderData();
     }
-  }, [isElectrician]);
+  }, [isElectrician, user?.id]);
+
+  const persistSavedAddresses = (next: Array<{ id: string; label: string; street: string; city: string; isDefault?: boolean }>) => {
+    setSavedAddresses(next);
+    if (user?.id) {
+      try {
+        localStorage.setItem(`voltfix_saved_addresses_${user.id}`, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   const getDashboardLink = () => {
     if (isAdmin) return '/admin';
@@ -739,6 +762,96 @@ export const SettingsPage: React.FC = () => {
                     className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-slate-300 dark:border-slate-600 shrink-0"
                   />
                 </label>
+
+                {/* Customer Saved Addresses Manager */}
+                {isCustomer && (
+                  <div className="py-4 space-y-3 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                        <span>{isBn ? 'সংরক্ষিত ঠিকানা (অনুরোধ ফর্মে অটো-ফিল হবে)' : 'Saved Addresses (prefills Request Service)'}</span>
+                      </p>
+                    </div>
+                    {savedAddresses.length > 0 && (
+                      <div className="space-y-2">
+                        {savedAddresses.map((addr) => (
+                          <div key={addr.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                            <div>
+                              <span className="font-bold text-slate-900 dark:text-white">{addr.label}</span>
+                              {addr.isDefault && <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">Default</span>}
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">{addr.street}, {addr.city}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {!addr.isDefault && (
+                                <button
+                                  type="button"
+                                  onClick={() => persistSavedAddresses(savedAddresses.map((a) => ({ ...a, isDefault: a.id === addr.id })))}
+                                  className="px-2 py-1 rounded-lg border border-amber-400/50 text-amber-600 text-[10px] font-semibold cursor-pointer"
+                                >
+                                  Set Default
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => persistSavedAddresses(savedAddresses.filter((a) => a.id !== addr.id))}
+                                className="p-1 text-rose-500 hover:bg-rose-500/10 rounded-lg cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Label (e.g. Home)"
+                        value={newAddrLabel}
+                        onChange={(e) => setNewAddrLabel(e.target.value)}
+                        className="input-base text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Street & Road"
+                        value={newAddrStreet}
+                        onChange={(e) => setNewAddrStreet(e.target.value)}
+                        className="input-base text-xs"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Area / City"
+                          value={newAddrCity}
+                          onChange={(e) => setNewAddrCity(e.target.value)}
+                          className="input-base text-xs flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newAddrStreet.trim()) return;
+                            const next = [
+                              ...savedAddresses.map((a) => savedAddresses.length === 0 ? { ...a, isDefault: false } : a),
+                              {
+                                id: String(Date.now()),
+                                label: newAddrLabel.trim() || 'Home',
+                                street: newAddrStreet.trim(),
+                                city: newAddrCity.trim() || 'Dhaka',
+                                isDefault: savedAddresses.length === 0,
+                              },
+                            ];
+                            persistSavedAddresses(next);
+                            setNewAddrLabel('');
+                            setNewAddrStreet('');
+                          }}
+                          className="btn-primary !py-1.5 !px-3 text-xs shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Account Roles & Access */}
                 <div className="pt-3 pb-1 flex flex-wrap items-center justify-between gap-3">

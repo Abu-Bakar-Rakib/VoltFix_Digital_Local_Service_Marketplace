@@ -11,6 +11,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { LocationPickerMap } from '../components/maps/LocationPickerMap';
 import { useChat } from '../contexts/ChatContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { formatBdDateTime, toBdIsoString, validateDdMmYyyy } from '../utils/dateTime';
 import {
@@ -44,6 +45,7 @@ import {
 } from 'lucide-react';
 
 export const CustomerDashboard: React.FC = () => {
+  const { user } = useAuth();
   const { unreadByBooking, openChat } = useChat();
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
@@ -121,14 +123,35 @@ export const CustomerDashboard: React.FC = () => {
     fetchBookings();
     fetchFavorites();
     electricianService.getCategories().then(setCategories).catch(() => { });
-    const interval = setInterval(() => fetchBookings(true), 10000);
+    if (user?.id) {
+      try {
+        const raw = localStorage.getItem(`voltfix_saved_addresses_${user.id}`);
+        if (raw) {
+          const list = JSON.parse(raw) as Array<{ id: string; label: string; street: string; city: string; isDefault?: boolean }>;
+          const def = list.find((a) => a.isDefault) || list[0];
+          if (def) {
+            if (!openStreet) setOpenStreet(def.street);
+            if (!openCity) setOpenCity(def.city);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+    const interval = setInterval(() => fetchBookings(true), 4000);
     const onFocus = () => fetchBookings(true);
     window.addEventListener('focus', onFocus);
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
     };
-  }, []);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user?.phone && !openPhone) {
+      setOpenPhone(user.phone);
+    }
+  }, [user?.phone]);
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -500,7 +523,7 @@ export const CustomerDashboard: React.FC = () => {
                         >
                           <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
                           <span>
-                            {t('payAmount', { amount: getBookingTotalWithFee(activeJob) })}
+                            {t('payAmount', { amount: Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US') })}
                           </span>
                         </button>
                       );
@@ -768,7 +791,7 @@ export const CustomerDashboard: React.FC = () => {
                                   }
                                 >
                                   <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
-                                  <span>{t('payAmount', { amount: getBookingTotalWithFee(b) })}</span>
+                                  <span>{t('payAmount', { amount: Math.round(getBookingTotalWithFee(b)).toLocaleString('en-US') })}</span>
                                 </button>
                               );
                             })()}
@@ -1184,9 +1207,9 @@ export const CustomerDashboard: React.FC = () => {
                       <span className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-amber-500" />
                         <span>
-                          {isBn ? 'লোকেশন পিন:' : 'Service Location:'}{' '}
-                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                            {openLat.toFixed(4)}, {openLng.toFixed(4)}
+                          {isBn ? 'সেবার এলাকা:' : 'Service Area:'}{' '}
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {openCity.trim() || (isBn ? 'ঢাকা, বাংলাদেশ' : 'Dhaka, Bangladesh')}
                           </span>
                         </span>
                       </span>

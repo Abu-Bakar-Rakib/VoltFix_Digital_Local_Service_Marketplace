@@ -9,6 +9,11 @@ class AiAssistantViewTests(APITestCase):
             slug='electrical',
             isActive=True,
         )
+        Category.objects.create(
+            name='Plumbing & Sanitary',
+            slug='plumbing-sanitary',
+            isActive=True,
+        )
 
     def test_empty_message_returns_400(self):
         res = self.client.post('/api/chat/assistant', {'message': '   '}, format='json')
@@ -53,3 +58,16 @@ class AiAssistantViewTests(APITestCase):
         data = res.json()['data']
         self.assertIn('only help with VoltFix', data['reply'])
         self.assertEqual(data.get('source'), 'assistant')
+
+    def test_plumbing_price_question_matches_plumbing_category(self):
+        res = self.client.post(
+            '/api/chat/assistant',
+            {'message': 'How much is plumbing?', 'language': 'en'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()['data']
+        self.assertIn('Plumbing', data['reply'])
+        self.assertIn('৳', data['reply'])
+        actions = data.get('actions', [])
+        self.assertTrue(any(a.get('to') == '/search?categoryId=plumbing-sanitary' for a in actions))
