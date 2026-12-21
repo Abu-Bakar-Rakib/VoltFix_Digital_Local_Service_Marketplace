@@ -265,14 +265,6 @@ export const CustomerDashboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0B0D14] text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-10 transition-colors">
       <div className="w-full space-y-6 max-w-7xl mx-auto">
-        {/* Quiet, Purposeful Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {t('customerDashboardTitle')}
-            </h1>
-          </div>
-        </div>
 
         {/* Two-Column Customer Workspace: Vertical Left Options Sidebar + Main Content */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
