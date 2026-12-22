@@ -1000,16 +1000,9 @@ export const AdminDashboard: React.FC = () => {
             {activeTab === 'commissions' && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      {isBn ? 'অ্যাডমিন কমিশন লেজার (১০%)' : 'Admin Commission Ledger (10%)'}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {isBn
-                        ? 'প্রতিটি সম্পন্ন কাজের ১০% প্ল্যাটফর্ম কমিশন ও নগদ পেমেন্ট বকেয়া হিসাব।'
-                        : 'Per-job 10% platform commission records, cash due payments, and reversals.'}
-                    </p>
-                  </div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    {isBn ? 'অ্যাডমিন কমিশন লেজার (১০%)' : 'Admin Commission Ledger (10%)'}
+                  </h2>
                   <button
                     type="button"
                     onClick={() => fetchAdminData(false)}
@@ -1063,23 +1056,23 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                   {(!commissionsData?.records || commissionsData.records.length === 0) ? (
                     <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                      No commission records found yet.
+                      {isBn ? 'এখনো কোনো কমিশন রেকর্ড পাওয়া যায়নি।' : 'No commission records found yet.'}
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                           <tr>
-                            <th className="py-2.5 px-3 font-semibold">Job ID</th>
-                            <th className="py-2.5 px-3 font-semibold">Provider</th>
-                            <th className="py-2.5 px-3 font-semibold">Customer</th>
-                            <th className="py-2.5 px-3 font-semibold text-right">Quote / Gross</th>
-                            <th className="py-2.5 px-3 font-semibold text-center">Rate</th>
-                            <th className="py-2.5 px-3 font-semibold text-right">Commission</th>
-                            <th className="py-2.5 px-3 font-semibold">Method</th>
-                            <th className="py-2.5 px-3 font-semibold">Date/Time</th>
-                            <th className="py-2.5 px-3 font-semibold">Status</th>
-                            <th className="py-2.5 px-3 font-semibold text-right">Action</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'কাজ #' : 'Job ID'}</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'প্রোভাইডার' : 'Provider'}</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'গ্রাহক' : 'Customer'}</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'কোট / মোট' : 'Quote / Gross'}</th>
+                            <th className="py-2.5 px-3 font-semibold text-center">{isBn ? 'হার' : 'Rate'}</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'কমিশন' : 'Commission'}</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'মাধ্যম' : 'Method'}</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'তারিখ ও সময়' : 'Date/Time'}</th>
+                            <th className="py-2.5 px-3 font-semibold">{isBn ? 'অবস্থা' : 'Status'}</th>
+                            <th className="py-2.5 px-3 font-semibold text-right">{isBn ? 'কার্যক্রম' : 'Action'}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -1094,23 +1087,26 @@ export const AdminDashboard: React.FC = () => {
                                     ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25'
                                     : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25';
                             const methodUpper = String(rec.paymentMethod || '').toUpperCase();
-                            const methodChannel = methodUpper === 'COD' || methodUpper === 'CASH' ? 'Cash' : 'Online';
+                            const methodChannel =
+                              methodUpper === 'COD' || methodUpper === 'CASH'
+                                ? (isBn ? 'নগদ' : 'Cash')
+                                : (isBn ? 'অনলাইন' : 'Online');
                             const statusText = rec.status === 'DEDUCTED'
-                              ? 'Deducted'
+                              ? (isBn ? 'কর্তনকৃত' : 'Deducted')
                               : isPaidRec
-                                ? 'Paid'
+                                ? (isBn ? 'পরিশোধিত' : 'Paid')
                                 : rec.status === 'DUE'
-                                  ? 'Due'
+                                  ? (isBn ? 'বকেয়া' : 'Due')
                                   : rec.status === 'WAIVED'
-                                    ? 'Waived'
-                                    : 'Reversed';
+                                    ? (isBn ? 'মওকুফ' : 'Waived')
+                                    : (isBn ? 'রিভার্সড' : 'Reversed');
                             return (
                               <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                                 <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                                   #{rec.bookingNumber || String(rec.bookingId).slice(0, 8)}
                                   {rec.isLegacy && (
                                     <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-sans font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                      Legacy fee model
+                                      {isBn ? 'পূর্ববর্তী ফি মডেল' : 'Legacy fee model'}
                                     </span>
                                   )}
                                 </td>
@@ -1132,7 +1128,7 @@ export const AdminDashboard: React.FC = () => {
                                   )}
                                   {rec.status === 'DUE' && Number(rec.paidAmount || 0) > 0 && (
                                     <span className="block text-[10px] font-normal text-slate-400">
-                                      Due ৳{Math.round(Number(rec.remainingDue ?? 0)).toLocaleString('en-US')}
+                                      {isBn ? 'বকেয়া' : 'Due'} ৳{Math.round(Number(rec.remainingDue ?? 0)).toLocaleString('en-US')}
                                     </span>
                                   )}
                                 </td>
@@ -1144,7 +1140,7 @@ export const AdminDashboard: React.FC = () => {
                                   {formatNotificationDate(rec.createdAt, language)}
                                   {isPaidRec && rec.paidAt && (
                                     <span className="block text-[10px] text-emerald-600 dark:text-emerald-400">
-                                      Paid: {formatNotificationDate(rec.paidAt, language)}
+                                      {isBn ? 'পরিশোধিত:' : 'Paid:'} {formatNotificationDate(rec.paidAt, language)}
                                     </span>
                                   )}
                                 </td>
@@ -1170,13 +1166,17 @@ export const AdminDashboard: React.FC = () => {
                                         }}
                                         className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
                                       >
-                                        {payingCommissionId === rec.id ? 'Saving...' : 'Mark Paid'}
+                                        {payingCommissionId === rec.id
+                                          ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...')
+                                          : (isBn ? 'পরিশোধিত' : 'Mark Paid')}
                                       </button>
                                       <button
                                         type="button"
                                         disabled={payingCommissionId === `waive-row-${rec.id}`}
                                         onClick={async () => {
-                                          const reason = window.prompt('Enter required audit reason to waive this commission row:');
+                                          const reason = window.prompt(
+                                            isBn ? 'এই কমিশন মওকুফ করার প্রয়োজনীয় অডিট কারণ লিখুন:' : 'Enter required audit reason to waive this commission row:'
+                                          );
                                           if (!reason || !reason.trim()) return;
                                           setPayingCommissionId(`waive-row-${rec.id}`);
                                           try {
@@ -1188,7 +1188,7 @@ export const AdminDashboard: React.FC = () => {
                                         }}
                                         className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-[10px] font-bold cursor-pointer disabled:opacity-50"
                                       >
-                                        Waive
+                                        {isBn ? 'মওকুফ' : 'Waive'}
                                       </button>
                                     </div>
                                   ) : (

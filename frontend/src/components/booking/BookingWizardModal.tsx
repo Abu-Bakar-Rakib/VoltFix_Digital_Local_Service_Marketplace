@@ -287,56 +287,9 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
           )}
 
           <form id="booking-wizard-form" onSubmit={handleSubmit(onSubmit)}>
-            {/* STEP 1: Service Selection */}
+            {/* STEP 1: Urgency Selection */}
             {step === 1 && (
               <div className="space-y-3 animate-in fade-in py-1">
-                {electrician.services && electrician.services.length > 0 ? (
-                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                    {electrician.services.map((srv) => {
-                      const isSelected = selectedServiceId === srv.id;
-                      return (
-                        <div
-                          key={srv.id}
-                          onClick={() => setValue('serviceId', srv.id)}
-                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${isSelected
-                            ? 'bg-amber-500/[0.08] border-amber-500 ring-1 ring-amber-500/30'
-                            : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
-                            }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                                {srv.title}
-                              </h4>
-                              {srv.description && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                                  {srv.description}
-                                </p>
-                              )}
-                            </div>
-                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400 shrink-0 ml-3">
-                              ৳{srv.basePrice}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 dark:bg-amber-500/10 text-center space-y-2.5">
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      This specialist has no direct-booking services yet — request quotes instead.
-                    </p>
-                    <a
-                      href="/dashboard?tab=new-request"
-                      className="btn-primary !py-1.5 !px-4 text-xs inline-flex items-center gap-1.5"
-                    >
-                      <span>Request Service</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                )}
-
                 {/* Emergency: Just text and one button */}
                 <div
                   onClick={() => setValue('isEmergency', !isEmergency)}
@@ -610,22 +563,14 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
 
           <div>
             {step === 1 && (
-              <div className="flex items-center gap-2.5">
-                {!selectedServiceId && (
-                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                    Please select a service
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={!selectedServiceId}
-                  onClick={() => setStep(2)}
-                  className="btn-primary !py-1.5 !px-4 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span>Next Step</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-950" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="btn-primary !py-1.5 !px-4 text-xs font-bold"
+              >
+                <span>Next Step</span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-950" />
+              </button>
             )}
 
             {step === 2 && (
