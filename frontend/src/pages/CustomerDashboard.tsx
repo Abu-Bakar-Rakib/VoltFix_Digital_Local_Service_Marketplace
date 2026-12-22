@@ -238,7 +238,7 @@ export const CustomerDashboard: React.FC = () => {
       await bookingService.acceptQuote(bookingId, quoteId);
       setAcceptNotice({
         type: 'success',
-        message: 'Quote accepted successfully! Specialist has been assigned to your service.',
+        message: 'Quote accepted successfully! Job moved to My Jobs.',
       });
       await fetchBookings();
       setTimeout(() => setAcceptNotice(null), 5000);
@@ -259,13 +259,13 @@ export const CustomerDashboard: React.FC = () => {
       (b.status === 'COMPLETED' && b.invoice?.status !== 'PAID')
   );
 
-  // Present tasks include ongoing work + completed jobs awaiting payment;
-  // paid completed jobs and cancelled jobs move to Previous Activity.
-  const activeBookings = bookings.filter(
-    (b) =>
-      !['COMPLETED', 'CANCELLED'].includes(b.status) ||
-      (b.status === 'COMPLETED' && b.invoice?.status !== 'PAID')
-  );
+  // Present tasks exclude unaccepted customer requests (OPEN_REQUEST while PENDING);
+  // those appear exclusively in the Quotes/Requests tab until a quote is accepted.
+  const activeBookings = bookings.filter((b) => {
+    if (b.type === 'OPEN_REQUEST' && b.status === 'PENDING') return false;
+    if (!['COMPLETED', 'CANCELLED'].includes(b.status)) return true;
+    return b.status === 'COMPLETED' && b.invoice?.status !== 'PAID';
+  });
   const previousBookings = sortPreviousActivityStack(
     bookings.filter(
       (b) => b.status === 'CANCELLED' || (b.status === 'COMPLETED' && b.invoice?.status === 'PAID')
@@ -280,7 +280,7 @@ export const CustomerDashboard: React.FC = () => {
   );
 
   const openRequestsList = bookings.filter(
-    (b) => b.type === 'OPEN_REQUEST' && !['COMPLETED', 'CANCELLED'].includes(b.status)
+    (b) => b.type === 'OPEN_REQUEST' && b.status === 'PENDING'
   );
   const totalReceivedQuotes = openRequestsList.reduce(
     (acc, b) => acc + (b.quotes?.length || 0),

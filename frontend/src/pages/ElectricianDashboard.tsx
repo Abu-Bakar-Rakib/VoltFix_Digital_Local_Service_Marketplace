@@ -348,19 +348,21 @@ export const ElectricianDashboard: React.FC = () => {
 
   const startOfToday = getBdStartOfToday();
 
-  const activeBookings = bookings.filter((b) => {
-    if (['COMPLETED', 'CANCELLED'].includes(b.status)) return false;
-    if (b.status === 'PENDING' && b.scheduledAt) {
+  const activeBookings = bookings.filter(
+    (b) => ['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS'].includes(b.status)
+  );
+
+  const previousBookings = sortPreviousActivityStack(
+    bookings.filter((b) => ['COMPLETED', 'CANCELLED'].includes(b.status))
+  );
+  const pendingBookings = bookings.filter((b) => {
+    if (b.status !== 'PENDING') return false;
+    if (b.scheduledAt) {
       const scheduled = new Date(b.scheduledAt);
       if (!isNaN(scheduled.getTime()) && scheduled < startOfToday) return false;
     }
     return true;
   });
-
-  const previousBookings = sortPreviousActivityStack(
-    bookings.filter((b) => ['COMPLETED', 'CANCELLED'].includes(b.status))
-  );
-  const pendingBookings = activeBookings.filter((b) => b.status === 'PENDING');
 
   const mapState = useCustomerWorkMap({
     providerLocation: [profile?.latitude || 23.8103, profile?.longitude || 90.4125],
@@ -631,7 +633,7 @@ export const ElectricianDashboard: React.FC = () => {
                 </span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    Total {bookings.length}
+                    Total {bookings.filter((b) => b.status !== 'PENDING').length}
                   </span>
                   <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
                     · Active {activeBookings.length}
@@ -683,8 +685,8 @@ export const ElectricianDashboard: React.FC = () => {
                       id: 'bids' as const,
                       label: isBn ? 'নতুন অনুরোধসমূহ' : 'New Requests',
                       icon: Send,
-                      count: openRequests.length,
-                      alert: openRequests.length > 0,
+                      count: pendingBookings.length + openRequests.length,
+                      alert: pendingBookings.length + openRequests.length > 0,
                     },
                     {
                       id: 'previous-activity' as const,
@@ -765,105 +767,6 @@ export const ElectricianDashboard: React.FC = () => {
 
           {/* Right Main Workspace */}
           <div className={`${activeTab === 'map' ? 'lg:col-span-8' : 'lg:col-span-9'} relative z-10 space-y-6 min-w-0`}>
-
-            {/* Live New Booking Request Notification Banner (visible across all tabs) */}
-            {pendingBookings.length > 0 && (
-              <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-500/10 border border-amber-300/80 dark:border-amber-500/30 p-4 shadow-xs space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
-                      <Bell className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                        {isBn
-                          ? `${pendingBookings.length}টি নতুন বুকিং অনুরোধ এসেছে`
-                          : `${pendingBookings.length} New Booking Request${pendingBookings.length > 1 ? 's' : ''}`}
-                      </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        {isBn
-                          ? '১ ঘণ্টার মধ্যে গ্রহণ বা বাতিল না করলে অনুরোধটি স্বয়ংক্রিয়ভাবে বাতিল হয়ে যাবে'
-                          : 'Respond within 1 hour before unanswered direct requests auto-expire'}
-                      </p>
-                    </div>
-                  </div>
-                  {activeTab !== 'jobs' && (
-                    <button
-                      type="button"
-                      onClick={() => selectTab('jobs')}
-                      className="text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
-                    >
-                      {isBn ? 'সব দেখুন' : 'View in Assigned Jobs'}
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  {pendingBookings.slice(0, 3).map((b) => {
-                    const remainingMs = getPendingAutoDiscardRemainingMs(b);
-                    return (
-                      <div
-                        key={b.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#0D1322] border border-amber-200/80 dark:border-white/[0.08]"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {b.customer?.name || (isBn ? 'নতুন গ্রাহক' : 'Customer')}
-                            </span>
-                            {b.isEmergency && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
-                                24/7
-                              </span>
-                            )}
-                            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                              #{b.bookingNumber}
-                            </span>
-                            {remainingMs !== null && remainingMs > 0 && (
-                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                                • {formatAutoDiscardCountdown(remainingMs, isBn)}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                            {b.service?.title ? `${b.service.title} — ` : ''}
-                            {b.problemDescription || (isBn ? 'সার্ভিস অনুরোধ' : 'Service request')}
-                            {b.addressCity ? ` · ${b.addressCity}` : ''}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={isSuspended}
-                            onClick={() => handleAcceptBooking(b.id)}
-                            title={isSuspended ? 'Account suspended — pay commission due to accept new jobs' : undefined}
-                            className={isSuspended
-                              ? 'px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 text-xs font-semibold cursor-not-allowed opacity-60'
-                              : 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer'}
-                          >
-                            {isBn ? 'গ্রহণ করুন' : 'Accept'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openRejectModal(b)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-semibold transition-colors cursor-pointer"
-                          >
-                            {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
-                          </button>
-                          <Link
-                            to={`/bookings/${b.id}`}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 transition-colors"
-                          >
-                            {isBn ? 'বিস্তারিত' : 'Details'}
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
 
             {/* TAB 1: ASSIGNED JOBS */}
             {activeTab === 'jobs' && (
@@ -1048,16 +951,115 @@ export const ElectricianDashboard: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 2: OPEN BIDS BOARD */}
+            {/* TAB 2: NEW REQUESTS (Direct Booking Requests + Open Customer Requests) */}
             {activeTab === 'bids' && (
-              <div className="space-y-4">
-                {openRequests.length === 0 ? (
+              <div className="space-y-5">
+                {pendingBookings.length > 0 && (
+                  <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-500/10 border border-amber-300/80 dark:border-amber-500/30 p-4 shadow-xs space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                          <Bell className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                            {isBn
+                              ? `${pendingBookings.length}টি সরাসরি বুকিং অনুরোধ`
+                              : `${pendingBookings.length} Direct Booking Request${pendingBookings.length > 1 ? 's' : ''}`}
+                          </p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            {isBn
+                              ? 'গ্রহণ করলে কাজটি Assigned Jobs-এ যুক্ত হবে; প্রত্যাখ্যান করলে অনুরোধটি তালিকা থেকে সরে যাবে'
+                              : 'Accept to move the job to Assigned Jobs, or reject to remove it from New Requests'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {pendingBookings.map((b) => {
+                        const remainingMs = getPendingAutoDiscardRemainingMs(b);
+                        return (
+                          <div
+                            key={b.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-[#0D1322] border border-amber-200/80 dark:border-white/[0.08]"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {b.customer?.name || (isBn ? 'নতুন গ্রাহক' : 'Customer')}
+                                </span>
+                                {b.isEmergency && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
+                                    24/7
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                                  #{b.bookingNumber}
+                                </span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  · {formatBdDateTime(b.scheduledAt)}
+                                </span>
+                                {remainingMs !== null && remainingMs > 0 && (
+                                  <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                                    • {formatAutoDiscardCountdown(remainingMs, isBn)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-700 dark:text-slate-200 font-medium">
+                                {b.service?.title ? `${b.service.title} — ` : ''}
+                                {b.problemDescription || (isBn ? 'সার্ভিস অনুরোধ' : 'Service request')}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                                <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{b.addressCity || 'Dhaka'}</span>
+                                <span>·</span>
+                                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                  ৳{Math.round(getBookingAgreedAmount(b)).toLocaleString('en-US')}
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isSuspended}
+                                onClick={() => handleAcceptBooking(b.id)}
+                                title={isSuspended ? 'Account suspended — pay commission due to accept new jobs' : undefined}
+                                className={isSuspended
+                                  ? 'px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 text-xs font-semibold cursor-not-allowed opacity-60'
+                                  : 'px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer'}
+                              >
+                                {isBn ? 'গ্রহণ করুন' : 'Accept'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openRejectModal(b)}
+                                className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
+                              </button>
+                              <Link
+                                to={`/bookings/${b.id}`}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 transition-colors"
+                              >
+                                {isBn ? 'বিস্তারিত' : 'Details'}
+                              </Link>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {pendingBookings.length === 0 && openRequests.length === 0 ? (
                   <div className="p-12 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] text-center text-xs text-slate-500 dark:text-slate-400">
                     <Clock className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-60" />
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{t('noOpenRequestsTitle')}</p>
                     <p className="mt-1">{t('noOpenRequestsDesc')}</p>
                   </div>
-                ) : (
+                ) : openRequests.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {openRequests.map((req) => {
                       const myQuote = findProviderQuote(req, profile?.id);
