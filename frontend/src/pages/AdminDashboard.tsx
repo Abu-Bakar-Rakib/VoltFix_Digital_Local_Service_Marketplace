@@ -428,14 +428,9 @@ export const AdminDashboard: React.FC = () => {
               <div className="space-y-5">
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                        {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
-                      </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isBn ? 'লাইভ আয়, কমিশন, বুকিং এবং ব্যবহারকারীর পরিসংখ্যান।' : 'Live revenue, commission, booking volume, and user metrics.'}
-                      </p>
-                    </div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
+                    </h2>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
