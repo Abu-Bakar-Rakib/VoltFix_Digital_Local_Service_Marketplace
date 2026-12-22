@@ -10,6 +10,12 @@ jobs:
   backend-test:
     name: Backend Django Tests
     runs-on: ubuntu-latest
+    env:
+      DJANGO_SECRET_KEY: ci-only-test-secret-not-used-anywhere-else
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      SECURE_SSL_REDIRECT: "False"
+      ALLOW_SANDBOX_PAYMENTS: "False"
 
     steps:
       - name: Checkout Repository

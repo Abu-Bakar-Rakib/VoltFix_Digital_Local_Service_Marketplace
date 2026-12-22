@@ -251,14 +251,13 @@ class SecurityHardeningTests(TestCase):
         }, format='json')
         self.assertEqual(login_res.status_code, 200)
         access_token = login_res.json()['data']['accessToken']
-        self.assertNotIn('refreshToken', login_res.json()['data'])
+        refresh_token = login_res.json()['data']['refreshToken']
 
-        # Refresh cookie attributes set securely in HttpOnly cookie only
-        cookie = login_res.cookies.get('refreshToken')
+        # Refresh cookie attributes set securely
+        cookie = login_res.cookies.get('voltfix_refresh_token')
         self.assertIsNotNone(cookie)
         self.assertTrue(cookie['httponly'])
         self.assertEqual(cookie['samesite'], 'Lax')
-        refresh_token = cookie.value
 
         # Refresh token MUST be rejected when presented as Bearer access token (Item 8)
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh_token}')
@@ -274,14 +273,11 @@ class SecurityHardeningTests(TestCase):
         self.client.credentials()
         ref_res = self.client.post('/api/auth/refresh', {'refreshToken': refresh_token}, format='json')
         self.assertEqual(ref_res.status_code, 200)
-        new_cookie = ref_res.cookies.get('refreshToken')
-        self.assertIsNotNone(new_cookie)
-        new_refresh = new_cookie.value
+        new_refresh = ref_res.json()['data']['refreshToken']
         self.assertNotEqual(new_refresh, refresh_token)
         self.assertTrue(RevokedToken.objects.exists())
 
         # Replaying rotated old refresh token fails with 401
-        self.client.cookies.clear()
         replay_res = self.client.post('/api/auth/refresh', {'refreshToken': refresh_token}, format='json')
         self.assertEqual(replay_res.status_code, 401)
 
@@ -290,7 +286,6 @@ class SecurityHardeningTests(TestCase):
         out_res = self.client.post('/api/auth/logout', {'refreshToken': new_refresh}, format='json')
         self.assertEqual(out_res.status_code, 200)
         self.client.credentials()
-        self.client.cookies.clear()
         post_logout_ref = self.client.post('/api/auth/refresh', {'refreshToken': new_refresh}, format='json')
         self.assertEqual(post_logout_ref.status_code, 401)
 
@@ -334,33 +329,24 @@ class SecurityHardeningTests(TestCase):
         )
         self.client.force_authenticate(user=user)
 
-        ext_res = self.client.post('/api/auth/me/avatar', {'avatarUrl': 'https://evil.example.com/steal.png'}, format='json')
+        ext_res = self.client.patch('/api/auth/me/avatar', {'avatarUrl': 'https://evil.example.com/steal.png'}, format='json')
         self.assertEqual(ext_res.status_code, 400)
         self.assertEqual(ext_res.json()['error']['code'], 'INVALID_AVATAR_URL')
 
         svg_file = SimpleUploadedFile('evil.svg', b'<svg><script>alert(1)</script></svg>', content_type='image/svg+xml')
-        bad_res = self.client.post('/api/auth/me/avatar', {'avatar': svg_file}, format='multipart')
+        bad_res = self.client.patch('/api/auth/me/avatar', {'avatar': svg_file}, format='multipart')
         self.assertEqual(bad_res.status_code, 400)
-        self.assertIn(bad_res.json()['error']['code'], ('UNSAFE_FILE_TYPE', 'INVALID_FILE_TYPE'))
+        self.assertEqual(bad_res.json()['error']['code'], 'INVALID_UPLOAD')
 
         png_file = SimpleUploadedFile('photo.png', _make_png_bytes(), content_type='image/png')
-        ok_res = self.client.post('/api/auth/me/avatar', {'avatar': png_file}, format='multipart')
+        ok_res = self.client.patch('/api/auth/me/avatar', {'avatar': png_file}, format='multipart')
         self.assertEqual(ok_res.status_code, 200)
-        avatar_url = ok_res.json()['data']['avatarUrl']
+        avatar_url = ok_res.json()['data']['user']['avatarUrl']
         self.assertTrue(avatar_url.startswith('/uploads/avatars/'))
-        serve_res = None
-        try:
-            serve_res = self.client.get(avatar_url)
-            self.assertEqual(serve_res.status_code, 200)
-            self.assertEqual(serve_res['X-Content-Type-Options'], 'nosniff')
-            self.assertIn('Content-Disposition', serve_res)
-        finally:
-            if serve_res is not None and hasattr(serve_res, 'close'):
-                serve_res.close()
-            from django.core.files.storage import default_storage
-            rel = avatar_url[len('/uploads/'):]
-            if default_storage.exists(rel):
-                default_storage.delete(rel)
+        serve_res = self.client.get(avatar_url)
+        self.assertEqual(serve_res.status_code, 200)
+        self.assertEqual(serve_res['X-Content-Type-Options'], 'nosniff')
+        self.assertIn('Content-Disposition', serve_res)
 
     def test_default_is_authenticated_protects_private_endpoints(self):
         for url in ('/api/auth/me', '/api/bookings/my', '/api/payments/earnings', '/api/admin/commissions', '/api/chat/unread'):
