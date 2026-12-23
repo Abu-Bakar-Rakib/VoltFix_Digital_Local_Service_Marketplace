@@ -540,35 +540,6 @@ export const AdminDashboard: React.FC = () => {
               </div>
             )}
 
-            {activeTab === 'users' && (
-              <div className="flex items-center justify-end gap-2">
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Search user, email or phone..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadCsv(
-                      'voltfix-users.csv',
-                      ['Name', 'Email', 'Phone', 'Role', 'Active', 'Created At'],
-                      filteredUsers.map((u) => [u.name, u.email, u.phone || '', u.role, u.isActive, u.createdAt || ''])
-                    )
-                  }
-                  className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export</span>
-                </button>
-              </div>
-            )}
-
             {/* TAB 1: Verification Queue */}
             {activeTab === 'verifications' && (
               <div className="space-y-4">
@@ -676,7 +647,7 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB 2: User Access Directory */}
             {activeTab === 'users' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
                       User Directory
@@ -684,6 +655,32 @@ export const AdminDashboard: React.FC = () => {
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       View and manage registered customers, certified trade specialists, and admin accounts.
                     </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="relative w-full sm:w-72">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder="Search user, email or phone..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          'voltfix-users.csv',
+                          ['Name', 'Email', 'Phone', 'Role', 'Active', 'Created At'],
+                          filteredUsers.map((u) => [u.name, u.email, u.phone || '', u.role, u.isActive, u.createdAt || ''])
+                        )
+                      }
+                      className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export</span>
+                    </button>
                   </div>
                 </div>
 
