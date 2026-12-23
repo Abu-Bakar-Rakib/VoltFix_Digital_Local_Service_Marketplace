@@ -245,7 +245,10 @@ export const CustomerDashboard: React.FC = () => {
     } catch (err: any) {
       console.error(err);
       const errMsg =
-        err.response?.data?.message || err.message || 'Failed to accept quote. Please try again.';
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        err.message ||
+        'Failed to accept quote. Please try again.';
       setAcceptNotice({ type: 'error', message: errMsg });
     } finally {
       setAcceptingQuoteId(null);

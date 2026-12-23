@@ -47,6 +47,15 @@ export interface Service {
   isActive: boolean;
 }
 
+export interface BookedSlot {
+  start: string;
+  end: string;
+  date: string;
+  displayDate: string;
+  timeRange: string;
+  durationMin: number;
+}
+
 export interface ElectricianProfile {
   id: string;
   userId: string;
@@ -84,6 +93,7 @@ export interface ElectricianProfile {
     endTime: string;
     isActive: boolean;
   }[];
+  bookedSlots?: BookedSlot[];
   reviews?: Review[];
   distanceKm?: number;
   documents?: {

@@ -593,3 +593,266 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(confirmed_res.status_code, 200)
         self.assertEqual(confirmed_res.json()['data']['addressStreet'], 'House 14, Road 7, Dhanmondi')
         self.assertEqual(confirmed_res.json()['data']['customerPhone'], '+8801711999888')
+
+    def test_scheduled_booking_locks_slot_blocks_double_booking_and_frees_on_completion(self):
+        from datetime import timedelta
+        from accounts.models import Notification
+
+        second_customer = User.objects.create_user(
+            email='customer2_bk@test.com',
+            password='Password@123',
+            name='Second Customer',
+            role='CUSTOMER',
+            phone='+8801711000099',
+        )
+        tomorrow_ten = (timezone.now() + timedelta(days=1)).replace(hour=4, minute=0, second=0, microsecond=0)  # 10:00 AM BD
+        overlapping_slot = tomorrow_ten + timedelta(minutes=45)
+        free_slot = tomorrow_ten + timedelta(hours=4)
+
+        # Customer 1 books tomorrow 10:00 AM (PENDING)
+        self.client.force_authenticate(user=self.customer)
+        create_res = self.client.post(
+            '/api/bookings/direct',
+            {
+                'electricianId': str(self.provider.id),
+                'problemDescription': 'Tomorrow morning main panel upgrade',
+                'scheduledAt': tomorrow_ten.isoformat(),
+                'estimatedDurationMin': 60,
+                'addressStreet': 'Road 5, Banani',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, 201)
+        b1_id = create_res.json()['data']['id']
+
+        # While still PENDING, slot is not locked yet
+        slots_before = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots')
+        self.assertEqual(slots_before.status_code, 200)
+        self.assertEqual(slots_before.json()['data'], [])
+
+        # Provider accepts -> schedule slot locks + public booked-slots updated (no customer PII leaked)
+        self.client.force_authenticate(user=self.provider_user)
+        accept_res = self.client.patch(
+            f'/api/bookings/{b1_id}/status',
+            {'status': 'ACCEPTED', 'reason': 'Accepted'},
+            format='json',
+        )
+        self.assertEqual(accept_res.status_code, 200)
+
+        slots_after = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots').json()['data']
+        self.assertEqual(len(slots_after), 1)
+        self.assertNotIn('Booking Customer', str(slots_after[0]))
+
+        pub_profile = self.client.get(f'/api/electricians/{self.provider.id}').json()['data']
+        self.assertEqual(len(pub_profile.get('bookedSlots', [])), 1)
+
+        # Customer 2 tries exact or overlapping time -> blocked with 409 SCHEDULE_CONFLICT
+        self.client.force_authenticate(user=second_customer)
+        conflict_res = self.client.post(
+            '/api/bookings/direct',
+            {
+                'electricianId': str(self.provider.id),
+                'problemDescription': 'Same time AC wiring check',
+                'scheduledAt': overlapping_slot.isoformat(),
+                'estimatedDurationMin': 60,
+                'addressStreet': 'Road 9, Gulshan',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(conflict_res.status_code, 409)
+        self.assertEqual(conflict_res.json()['error']['code'], 'SCHEDULE_CONFLICT')
+        self.assertIn('not available', conflict_res.json()['error']['message'].lower())
+
+        # Provider also cannot quote on an open request overlapping their locked time
+        open_same_res = self.client.post(
+            '/api/bookings/open-request',
+            {
+                'problemDescription': 'Overlapping open request',
+                'scheduledAt': tomorrow_ten.isoformat(),
+                'addressStreet': 'Road 9, Gulshan',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(open_same_res.status_code, 201)
+        open_same_id = open_same_res.json()['data']['id']
+
+        self.client.force_authenticate(user=self.provider_user)
+        blocked_quote = self.client.post(
+            f'/api/quotes/{open_same_id}',
+            {'estimatedPrice': 500, 'note': 'Trying overlapping time'},
+            format='json',
+        )
+        self.assertEqual(blocked_quote.status_code, 409)
+        self.assertEqual(blocked_quote.json()['error']['code'], 'SCHEDULE_CONFLICT')
+
+        # Non-overlapping time on the same day succeeds
+        self.client.force_authenticate(user=second_customer)
+        ok_res = self.client.post(
+            '/api/bookings/direct',
+            {
+                'electricianId': str(self.provider.id),
+                'problemDescription': 'Afternoon breaker check',
+                'scheduledAt': free_slot.isoformat(),
+                'estimatedDurationMin': 60,
+                'addressStreet': 'Road 9, Gulshan',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        self.assertEqual(ok_res.status_code, 201)
+
+        # Completing booking 1 frees the 10:00 AM slot again
+        self.client.force_authenticate(user=self.provider_user)
+        self.client.patch(f'/api/bookings/{b1_id}/status', {'status': 'COMPLETED'}, format='json')
+        slots_cleared = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots').json()['data']
+        self.assertEqual(slots_cleared, [])
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.customer,
+                entityId=b1_id,
+                message__icontains='locked',
+            ).exists()
+        )
+
+    def test_quote_accept_and_direct_accept_reject_double_booking_conflicts(self):
+        from datetime import timedelta
+
+        second_customer = User.objects.create_user(
+            email='customer3_bk@test.com',
+            password='Password@123',
+            name='Third Customer',
+            role='CUSTOMER',
+            phone='+8801711000088',
+        )
+        slot_dt = timezone.now() + timedelta(days=2)
+
+        # Open request posted -> provider quotes cleanly
+        self.client.force_authenticate(user=self.customer)
+        open_res = self.client.post(
+            '/api/bookings/open-request',
+            {
+                'problemDescription': 'Two days later wiring job',
+                'scheduledAt': slot_dt.isoformat(),
+                'addressStreet': 'Road 1, Banani',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        open_id = open_res.json()['data']['id']
+
+        self.client.force_authenticate(user=self.provider_user)
+        q_res = self.client.post(
+            f'/api/quotes/{open_id}',
+            {'estimatedPrice': 600, 'note': 'Available in 2 days'},
+            format='json',
+        )
+        self.assertEqual(q_res.status_code, 201)
+        quote_id = q_res.json()['data']['id']
+
+        # Before quote is accepted, customer 2 books & provider accepts the exact same slot
+        self.client.force_authenticate(user=second_customer)
+        direct_res = self.client.post(
+            '/api/bookings/direct',
+            {
+                'electricianId': str(self.provider.id),
+                'problemDescription': 'Same slot competing direct job',
+                'scheduledAt': slot_dt.isoformat(),
+                'addressStreet': 'Road 3, Uttara',
+                'addressCity': 'Dhaka',
+            },
+            format='json',
+        )
+        direct_id = direct_res.json()['data']['id']
+
+        self.client.force_authenticate(user=self.provider_user)
+        acc_direct = self.client.patch(
+            f'/api/bookings/{direct_id}/status',
+            {'status': 'ACCEPTED'},
+            format='json',
+        )
+        self.assertEqual(acc_direct.status_code, 200)
+
+        # Customer 1 now tries to accept provider's stale quote -> blocked with 409 SCHEDULE_CONFLICT
+        self.client.force_authenticate(user=self.customer)
+        acc_quote = self.client.post(f'/api/quotes/{open_id}/accept/{quote_id}', {}, format='json')
+        self.assertEqual(acc_quote.status_code, 409)
+        self.assertEqual(acc_quote.json()['error']['code'], 'SCHEDULE_CONFLICT')
+
+    def test_scheduled_booking_reminders_dispatch_once_when_service_time_nears_or_starts(self):
+        from datetime import timedelta
+        from accounts.models import Notification
+
+        now = timezone.now()
+        old_created = now - timedelta(days=1)
+
+        upcoming_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            status=BookingStatus.ACCEPTED,
+            problemDescription='Upcoming scheduled panel check',
+            scheduledAt=now + timedelta(minutes=35),
+            addressStreet='Road 4, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone=self.customer.phone,
+        )
+        due_booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            status=BookingStatus.ACCEPTED,
+            problemDescription='Scheduled work starting now',
+            scheduledAt=now - timedelta(minutes=2),
+            addressStreet='Road 8, Dhanmondi',
+            addressCity='Dhaka',
+            addressLat=23.7461,
+            addressLng=90.3742,
+            customerPhone=self.customer.phone,
+        )
+        Booking.objects.filter(id__in=[upcoming_booking.id, due_booking.id]).update(createdAt=old_created)
+
+        self.client.force_authenticate(user=self.provider_user)
+        notif_res = self.client.get('/api/notifications/')
+        self.assertEqual(notif_res.status_code, 200)
+
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='SCHEDULE_REMINDER_PRE',
+                entityId=str(upcoming_booking.id),
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='SCHEDULE_REMINDER_DUE',
+                entityId=str(due_booking.id),
+            ).count(),
+            1,
+        )
+
+        # Polling notifications again must NOT create duplicate reminders
+        self.client.get('/api/notifications/')
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='SCHEDULE_REMINDER_PRE',
+                entityId=str(upcoming_booking.id),
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.provider_user,
+                type='SCHEDULE_REMINDER_DUE',
+                entityId=str(due_booking.id),
+            ).count(),
+            1,
+        )

@@ -1,5 +1,5 @@
 import { api } from './api';
-import { ApiResponse, ElectricianProfile, Category, Service } from '../types';
+import { ApiResponse, BookedSlot, ElectricianProfile, Category, Service } from '../types';
 
 export const electricianService = {
   async search(params: any): Promise<{ electricians: ElectricianProfile[]; total: number }> {
@@ -17,6 +17,11 @@ export const electricianService = {
 
   async getProfile(id: string): Promise<ElectricianProfile> {
     const res = await api.get<ApiResponse<ElectricianProfile>>(`/electricians/${id}`);
+    return res.data.data;
+  },
+
+  async getBookedSlots(id: string): Promise<BookedSlot[]> {
+    const res = await api.get<ApiResponse<BookedSlot[]>>(`/electricians/${id}/booked-slots`);
     return res.data.data;
   },
 

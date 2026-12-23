@@ -4,6 +4,7 @@ import { ApiResponse, Booking, Quote } from '../types';
 export const bookingService = {
   async createDirectBooking(data: any): Promise<Booking> {
     const res = await api.post<ApiResponse<Booking>>('/bookings/direct', data);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 
@@ -29,6 +30,7 @@ export const bookingService = {
 
   async updateStatus(id: string, status: string, reason?: string): Promise<Booking> {
     const res = await api.patch<ApiResponse<Booking>>(`/bookings/${id}/status`, { status, reason });
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 
@@ -39,6 +41,7 @@ export const bookingService = {
 
   async submitQuote(bookingId: string, data: any): Promise<Quote> {
     const res = await api.post<ApiResponse<Quote>>(`/quotes/${bookingId}`, data);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 
@@ -53,6 +56,7 @@ export const bookingService = {
 
   async acceptQuote(bookingId: string, quoteId: string): Promise<Booking> {
     const res = await api.post<ApiResponse<Booking>>(`/quotes/${bookingId}/accept/${quoteId}`);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 

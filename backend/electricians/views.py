@@ -43,14 +43,29 @@ def get_profile_by_id(request, id):
     reviews = Review.objects.filter(electrician=profile).select_related('customer').order_by('-createdAt')[:10]
     data['reviews'] = ReviewSerializer(reviews, many=True).data
 
+    from bookings.scheduling import get_provider_booked_slots
+    data['bookedSlots'] = get_provider_booked_slots(profile)
+
     return api_success(data=data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def get_provider_booked_slots_view(request, id):
+    profile = ElectricianProfile.objects.filter(id=id).first()
+    if not profile:
+        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+    from bookings.scheduling import get_provider_booked_slots
+    return api_success(data=get_provider_booked_slots(profile))
 
 @api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def my_profile_view(request):
     from invoices.views import sync_provider_due_and_suspension
+    from bookings.scheduling import dispatch_scheduled_job_reminders
     profile, _ = ElectricianProfile.objects.get_or_create(user=request.user)
     sync_provider_due_and_suspension(profile, actor=request.user)
+    dispatch_scheduled_job_reminders(user=request.user)
     profile.refresh_from_db()
     if request.method == 'GET':
         return api_success(data=ElectricianProfileSerializer(profile).data)

@@ -15,6 +15,7 @@ urlpatterns = [
     path('favorites', views.favorites_list_view),
     path('favorites/', views.favorites_list_view),
     path('<uuid:id>/favorite', views.toggle_favorite_view),
+    path('<uuid:id>/booked-slots', views.get_provider_booked_slots_view),
     path('<uuid:id>', views.get_profile_by_id),
     path('<uuid:id>/', views.get_profile_by_id),
 ]

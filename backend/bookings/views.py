@@ -7,6 +7,14 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
 from .models import Booking, BookingStatus, BookingType, BookingPhoto, BookingStatusHistory, Quote, QuoteStatus
 from .serializers import BookingSerializer, QuoteSerializer
+from .scheduling import (
+    BD_TZ,
+    _format_bd_time,
+    dispatch_scheduled_job_reminders,
+    find_provider_schedule_conflict,
+    format_conflict_details,
+    format_conflict_message,
+)
 from electricians.models import ElectricianProfile, Service
 from accounts.models import Notification
 
@@ -81,6 +89,7 @@ def _parse_scheduled_at(raw_value):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def create_direct_booking(request):
     data = request.data
     electrician_id = data.get('electricianId')
@@ -89,8 +98,12 @@ def create_direct_booking(request):
     if not scheduled_at:
         return api_error('Valid scheduledAt datetime is required', code='INVALID_INPUT', status_code=400)
     problem_desc = data.get('problemDescription', '')
+    try:
+        duration_min = max(30, int(data.get('estimatedDurationMin') or 60))
+    except (TypeError, ValueError):
+        duration_min = 60
 
-    electrician = ElectricianProfile.objects.filter(id=electrician_id).first()
+    electrician = ElectricianProfile.objects.select_for_update().filter(id=electrician_id).first()
     if not electrician:
         return api_error('Electrician not found', code='NOT_FOUND', status_code=404)
     from invoices.views import enforce_expired_due_grace_periods
@@ -98,6 +111,15 @@ def create_direct_booking(request):
     electrician.refresh_from_db()
     if electrician.isSuspended:
         return api_error('This specialist is temporarily unavailable for new bookings.', code='PROVIDER_SUSPENDED', status_code=400)
+
+    conflict = find_provider_schedule_conflict(electrician, scheduled_at, duration_min)
+    if conflict:
+        return api_error(
+            format_conflict_message(conflict, for_provider=False),
+            code='SCHEDULE_CONFLICT',
+            status_code=409,
+            details=format_conflict_details(conflict),
+        )
 
     service = Service.objects.filter(id=service_id).first() if service_id else None
 
@@ -111,7 +133,7 @@ def create_direct_booking(request):
         isEmergency=data.get('isEmergency', False),
         problemDescription=problem_desc,
         scheduledAt=scheduled_at,
-        estimatedDurationMin=int(data.get('estimatedDurationMin', 60)),
+        estimatedDurationMin=duration_min,
         estimatedPrice=float(service.basePrice) if service else float(electrician.hourlyRate or 0),
         addressStreet=data.get('addressStreet', 'Dhaka'),
         addressCity=data.get('addressCity', 'Dhaka'),
@@ -226,6 +248,7 @@ def create_open_request(request):
 @permission_classes([IsAuthenticated])
 def my_bookings_list(request):
     expire_stale_pending_bookings()
+    dispatch_scheduled_job_reminders(user=request.user)
     user = request.user
     if user.role == 'ELECTRICIAN':
         profile = getattr(user, 'electricianProfile', None)
@@ -264,6 +287,7 @@ def booking_detail_view(request, id):
     if not (is_customer or is_electrician or is_admin):
         return api_error('You do not have permission to view this booking.', code='FORBIDDEN', status_code=403)
 
+    dispatch_scheduled_job_reminders(user=request.user, bookings=[booking])
     return api_success(data=BookingSerializer(booking, context={'request': request}).data)
 
 @api_view(['PATCH'])
@@ -324,6 +348,22 @@ def update_booking_status(request, id):
             status_code=403,
         )
 
+    if booking.status == BookingStatus.PENDING and to_status == BookingStatus.ACCEPTED and booking.electrician:
+        locked_provider = ElectricianProfile.objects.select_for_update().filter(id=booking.electrician_id).first()
+        conflict = find_provider_schedule_conflict(
+            locked_provider,
+            booking.scheduledAt,
+            booking.estimatedDurationMin,
+            exclude_booking_id=booking.id,
+        )
+        if conflict:
+            return api_error(
+                format_conflict_message(conflict, for_provider=bool(is_electrician)),
+                code='SCHEDULE_CONFLICT',
+                status_code=409,
+                details=format_conflict_details(conflict),
+            )
+
     from_status = booking.status
     booking.status = to_status
     booking.save()
@@ -339,10 +379,16 @@ def update_booking_status(request, id):
     from accounts.models import Notification
     recipient = booking.electrician.user if is_customer and booking.electrician else booking.customer
     if recipient and recipient.id != request.user.id:
+        if from_status == BookingStatus.PENDING and to_status == BookingStatus.ACCEPTED and booking.scheduledAt:
+            s_bd = booking.scheduledAt.astimezone(BD_TZ)
+            sched_txt = f"{s_bd.strftime('%d %b %Y')}, {_format_bd_time(booking.scheduledAt)}"
+            notif_msg = f'Booking confirmed for {sched_txt}. Specialist schedule has been updated and locked for your service.'
+        else:
+            notif_msg = f'Booking status changed from {from_status} to {to_status}.'
         Notification.objects.create(
             user=recipient,
             title=f'Booking #{booking.bookingNumber} {to_status.replace("_", " ").title()}',
-            message=f'Booking status changed from {from_status} to {to_status}.',
+            message=notif_msg,
             type='BOOKING_STATUS',
             entityId=str(booking.id),
             entityType='BOOKING',
@@ -444,6 +490,25 @@ def submit_quote(request, bookingId):
 
     if booking.type != BookingType.OPEN_REQUEST or booking.status != BookingStatus.PENDING:
         return api_error('This request is no longer accepting quotes.', code='BOOKING_CLOSED', status_code=400)
+
+    try:
+        duration_min = max(30, int(request.data.get('estimatedDurationMin') or booking.estimatedDurationMin or 60))
+    except (TypeError, ValueError):
+        duration_min = max(30, int(booking.estimatedDurationMin or 60))
+    locked_provider = ElectricianProfile.objects.select_for_update().filter(id=profile.id).first()
+    conflict = find_provider_schedule_conflict(
+        locked_provider,
+        booking.scheduledAt,
+        duration_min,
+        exclude_booking_id=booking.id,
+    )
+    if conflict:
+        return api_error(
+            format_conflict_message(conflict, for_provider=True),
+            code='SCHEDULE_CONFLICT',
+            status_code=409,
+            details=format_conflict_details(conflict),
+        )
 
     if Quote.objects.filter(booking=booking, electrician=profile).exists():
         return api_error('Quote already sent for this request.', code='QUOTE_ALREADY_SENT', status_code=409)
@@ -558,6 +623,22 @@ def accept_quote(request, bookingId, quoteId):
     if not quote:
         return api_error('Quote not found for this booking', code='NOT_FOUND', status_code=404)
 
+    target_provider = ElectricianProfile.objects.select_for_update().filter(id=quote.electrician_id).first()
+    duration_min = max(30, int(quote.estimatedDurationMin or booking.estimatedDurationMin or 60))
+    conflict = find_provider_schedule_conflict(
+        target_provider,
+        booking.scheduledAt,
+        duration_min,
+        exclude_booking_id=booking.id,
+    )
+    if conflict:
+        return api_error(
+            format_conflict_message(conflict, for_provider=False),
+            code='SCHEDULE_CONFLICT',
+            status_code=409,
+            details=format_conflict_details(conflict),
+        )
+
     original_status = booking.status
     quote.status = QuoteStatus.ACCEPTED
     quote.save()
@@ -571,6 +652,7 @@ def accept_quote(request, bookingId, quoteId):
     # Assign electrician to booking, lock agreed price & advance status
     booking.electrician = quote.electrician
     booking.estimatedPrice = quote.estimatedPrice
+    booking.estimatedDurationMin = duration_min
     booking.status = BookingStatus.ACCEPTED
     if quote.electrician and hasattr(quote.electrician, 'user') and quote.electrician.user:
         booking.electricianPhone = quote.electrician.user.phone or ''

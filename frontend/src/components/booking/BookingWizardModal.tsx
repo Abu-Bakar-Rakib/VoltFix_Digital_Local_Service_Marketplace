@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ElectricianProfile, Service } from '../../types';
+import { BookedSlot, ElectricianProfile, Service } from '../../types';
 import { bookingService } from '../../services/booking.service';
+import { electricianService } from '../../services/electrician.service';
 import { getBdDateInputValue, getBdDisplayDateValue, toBdIsoString, validateDdMmYyyy } from '../../utils/dateTime';
 import { LocationPickerMap } from '../maps/LocationPickerMap';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -73,7 +74,20 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const [step, setStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const { t } = useLanguage();
+  const [bookedSlots, setBookedSlots] = useState<BookedSlot[]>(electrician.bookedSlots || []);
+  const { t, language } = useLanguage();
+  const isBn = language === 'bn';
+
+  useEffect(() => {
+    if (!isOpen || !electrician?.id) return;
+    setBookedSlots(electrician.bookedSlots || []);
+    electricianService
+      .getBookedSlots?.(electrician.id)
+      ?.then((slots) => {
+        if (Array.isArray(slots)) setBookedSlots(slots);
+      })
+      .catch(() => {});
+  }, [isOpen, electrician?.id, electrician?.bookedSlots]);
 
   const defaultDateStr = getBdDateInputValue(0);
 
@@ -116,6 +130,32 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
 
   const selectedService = electrician.services?.find((s) => s.id === selectedServiceId);
   const basePrice = selectedService?.basePrice || electrician.hourlyRate || 200;
+  const durationMin = Math.max(30, Number(selectedService?.estimatedDurationMin || 60));
+
+  const parsedSelectedDate = useMemo(() => validateDdMmYyyy(scheduledDate || ''), [scheduledDate]);
+  const slotsForSelectedDate = useMemo(() => {
+    if (!parsedSelectedDate.valid || !parsedSelectedDate.iso) return [];
+    return bookedSlots.filter((s) => s.date === parsedSelectedDate.iso);
+  }, [bookedSlots, parsedSelectedDate]);
+
+  const scheduleConflict = useMemo(() => {
+    if (!parsedSelectedDate.valid || !scheduledTime || bookedSlots.length === 0) return null;
+    try {
+      const startIso = toBdIsoString(scheduledDate, scheduledTime);
+      const startMs = Date.parse(startIso);
+      if (Number.isNaN(startMs)) return null;
+      const endMs = startMs + (durationMin + 30) * 60_000;
+      return (
+        bookedSlots.find((s) => {
+          const sMs = Date.parse(s.start);
+          const eMs = Date.parse(s.end);
+          return !Number.isNaN(sMs) && !Number.isNaN(eMs) && sMs < endMs && eMs > startMs;
+        }) || null
+      );
+    } catch {
+      return null;
+    }
+  }, [bookedSlots, parsedSelectedDate, scheduledDate, scheduledTime, durationMin]);
 
   const handleNextFromStep2 = async () => {
     const valid = await trigger('problemDescription');
@@ -466,6 +506,43 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   </div>
                 </div>
 
+                {slotsForSelectedDate.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1.5">
+                    <p className="font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        {isBn
+                          ? `${scheduledDate} তারিখে প্রোভাইডারের আগে থেকে বুক করা সময়:`
+                          : `Already scheduled on ${scheduledDate}:`}
+                      </span>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {slotsForSelectedDate.map((s) => (
+                        <span
+                          key={s.start}
+                          className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 border border-amber-500/30 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+                        >
+                          {s.timeRange}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {scheduleConflict && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                    <span>
+                      {isBn
+                        ? `এই সময়ে প্রোভাইডার ব্যস্ত আছেন (${scheduleConflict.displayDate}, ${scheduleConflict.timeRange})। অনুগ্রহ করে অন্য সময় বা অন্য প্রোভাইডার বেছে নিন।`
+                        : `Specialist unavailable at this time — already has a confirmed schedule on ${scheduleConflict.displayDate} (${scheduleConflict.timeRange}). Please choose another time or specialist.`}
+                    </span>
+                  </div>
+                )}
+
                 {/* Concise Summary Box */}
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/[0.08] space-y-2 text-xs">
                   <div className="flex justify-between">
@@ -602,8 +679,8 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   const form = document.getElementById('booking-wizard-form') as HTMLFormElement;
                   if (form) form.requestSubmit();
                 }}
-                disabled={isSubmitting}
-                className="btn-primary !py-2 !px-5 text-xs font-bold"
+                disabled={isSubmitting || Boolean(scheduleConflict)}
+                className="btn-primary !py-2 !px-5 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <span>Submitting...</span>

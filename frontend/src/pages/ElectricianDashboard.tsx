@@ -43,7 +43,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
-import { formatBdDateTime, formatNotificationDate, getBdStartOfToday } from '../utils/dateTime';
+import { formatBdDateTime, formatBdTime, formatNotificationDate, getBdStartOfToday } from '../utils/dateTime';
 import {
   computeCommissionBreakdown,
   findProviderQuote,
@@ -340,6 +340,7 @@ export const ElectricianDashboard: React.FC = () => {
         err?.response?.data?.message ||
         'Failed to submit quote. Please try again.';
       setQuoteError(errMsg);
+      setConfirmingQuote(false);
       fetchData(true);
     } finally {
       setSubmittingQuote(false);
@@ -771,6 +772,75 @@ export const ElectricianDashboard: React.FC = () => {
             {/* TAB 1: ASSIGNED JOBS */}
             {activeTab === 'jobs' && (
               <div className="space-y-4">
+                {activeBookings.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
+                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                          {isBn ? 'আপনার নিশ্চিত শিডিউল' : 'Confirmed Schedule'}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {isBn
+                          ? 'এই সময়গুলোতে নতুন বুকিং ব্লক থাকবে'
+                          : 'Time slots locked against overlapping bookings'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {[...activeBookings]
+                        .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+                        .map((sb) => {
+                          const startMs = new Date(sb.scheduledAt).getTime();
+                          const durMs = Math.max(30, sb.estimatedDurationMin || 60) * 60_000;
+                          const endDate = new Date(startMs + durMs + 30 * 60_000);
+                          const diffMins = Math.round((startMs - Date.now()) / 60_000);
+                          const isDueNow = sb.status === 'ACCEPTED' && diffMins <= 60;
+                          return (
+                            <div
+                              key={`sched-${sb.id}`}
+                              className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${isDueNow
+                                  ? 'bg-amber-500/10 border-amber-500/40'
+                                  : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-white/[0.06]'
+                                }`}
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                    #{sb.bookingNumber}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
+                                    {sb.customer?.name}
+                                  </span>
+                                  {isDueNow ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
+                                      {diffMins <= 0
+                                        ? (isBn ? 'এখনই শুরু করুন' : 'Due Now')
+                                        : (isBn ? `${diffMins}মি বাকি` : `In ${diffMins}m`)}
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-semibold">
+                                      {isBn ? 'লকড স্লট' : 'Slot Locked'}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                  {formatNotificationDate(sb.scheduledAt, language)} – {formatBdTime(endDate)} · {sb.addressCity || 'Dhaka'}
+                                </p>
+                              </div>
+                              <Link
+                                to={`/bookings/${sb.id}`}
+                                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 shrink-0"
+                              >
+                                {isBn ? 'দেখুন' : 'Open'}
+                              </Link>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
                 {activeBookings.length === 0 ? (
                   <div className="p-12 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] text-center text-xs text-slate-500 dark:text-slate-400">
                     <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2 opacity-80" />

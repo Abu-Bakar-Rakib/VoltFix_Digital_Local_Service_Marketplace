@@ -398,6 +398,8 @@ def my_avatar_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def notifications_list(request):
+    from bookings.scheduling import dispatch_scheduled_job_reminders
+    dispatch_scheduled_job_reminders(user=request.user)
     notifications = Notification.objects.filter(user=request.user).exclude(type='CHAT_MESSAGE')
     return api_success(data=NotificationSerializer(notifications, many=True).data)
 
