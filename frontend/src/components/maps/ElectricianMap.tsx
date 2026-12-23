@@ -395,16 +395,24 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
 
                 <div className="flex items-center justify-between text-xs py-1.5 border-y border-slate-100 mb-2">
                   <div className="flex items-center gap-1 text-amber-500 font-bold">
-                    <Star className="w-3.5 h-3.5 fill-current" />
-                    <span>{elec.ratingAverage.toFixed(1)}</span>
-                    <span className="text-slate-400 font-normal">({elec.reviewCount})</span>
+                    {elec.reviewCount && elec.reviewCount > 0 ? (
+                      <>
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span>{Number(elec.ratingAverage || 0).toFixed(1)}</span>
+                        <span className="text-slate-400 font-normal">({elec.reviewCount})</span>
+                      </>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 font-semibold text-[10px]">
+                        {isBn ? 'নতুন' : 'New'}
+                      </span>
+                    )}
                   </div>
                   <span className="font-extrabold text-slate-900">৳{elec.hourlyRate}{t('hourlyRate')}</span>
                 </div>
 
                 {typeof elec.distanceKm === 'number' && (
                   <p className="text-[11px] text-slate-500 mb-2">
-                    📍 {elec.distanceKm.toFixed(1)} km {t('fromSearchCenter')}
+                    📍 {elec.distanceKm < 1 ? (isBn ? '<১ কিমি' : '<1 km') : `${elec.distanceKm.toFixed(1)} km`} {t('fromSearchCenter')}
                   </p>
                 )}
 

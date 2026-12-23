@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { LanguageProvider } from '../contexts/LanguageContext';
@@ -336,6 +336,85 @@ describe('Search-Related Functionality', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('nav-result').textContent).toBe('/search?query=leak&categoryId=c15');
+    });
+  });
+
+  it('links HomePage carousel service cards by canonical category slug in English and Bangla', async () => {
+    render(
+      <LanguageProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <HomePage />
+          </MemoryRouter>
+        </AuthProvider>
+      </LanguageProvider>
+    );
+
+    const cleaningLinks = screen.getAllByRole('link', { name: /Deep Home Cleaning/i });
+    expect(cleaningLinks[0]).toHaveAttribute('href', '/search?categoryId=house-cleaning');
+
+    const wiringLinks = screen.getAllByRole('link', { name: /Electrical Wiring/i });
+    expect(wiringLinks[0]).toHaveAttribute('href', '/search?categoryId=electrical-services');
+
+    cleanup();
+    localStorage.setItem('voltfix_language', 'bn');
+    render(
+      <LanguageProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <HomePage />
+          </MemoryRouter>
+        </AuthProvider>
+      </LanguageProvider>
+    );
+    const bnPlumbingLinks = screen.getAllByRole('link', { name: /প্লাম্বিং ও স্যানিটারি/i });
+    expect(bnPlumbingLinks[0]).toHaveAttribute('href', '/search?categoryId=plumbing-sanitary');
+  });
+
+  it('preserves query alongside categoryId from URL and resets List view empty & single-result parity + Load More', async () => {
+    vi.mocked(electricianService.search)
+      .mockResolvedValueOnce({ electricians: [SAMPLE_PROS[1]], total: 1 })
+      .mockResolvedValueOnce({ electricians: [], total: 0 })
+      .mockResolvedValueOnce({ electricians: SAMPLE_PROS, total: 3 })
+      .mockResolvedValueOnce({
+        electricians: [
+          {
+            ...SAMPLE_PROS[0],
+            id: 'pro-3',
+            user: { ...SAMPLE_PROS[0].user!, id: 'u3', name: 'Tanvir Ahmed' },
+          },
+        ],
+        total: 3,
+      });
+
+    renderSearch('/search?query=leak&categoryId=plumbing-sanitary');
+
+    await waitFor(() =>
+      expect(electricianService.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'leak', categoryId: 'plumbing-sanitary' })
+      )
+    );
+
+    // Switch to List View and verify singular label + Showing X of Y parity
+    fireEvent.click(screen.getByTitle('List'));
+    await waitFor(() => {
+      expect(screen.getByText('Found 1 verified specialist within 25km')).toBeInTheDocument();
+      expect(screen.getByText('Showing 1 of 1 specialists')).toBeInTheDocument();
+    });
+
+    // Empty search in List View must render Reset Search Filters button
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'nomatch999' } });
+    await waitFor(() => expect(screen.getByText('No Specialists Found')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Search Filters' }));
+
+    // Pagination Load More loads page 2 and updates Showing X of Y
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Load More Specialists \(2 of 3\)/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Load More Specialists \(2 of 3\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Showing 3 of 3 specialists')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Tanvir Ahmed' })).toBeInTheDocument();
     });
   });
 });

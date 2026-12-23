@@ -182,6 +182,71 @@ def _call_gemini_assistant(message, language, categories, specialist_count):
     return None
 
 
+def _match_price_category(q_lower, categories):
+    import re
+    tokens = [w for w in re.findall(r'[a-z0-9]+|[\u0980-\u09ff]+', q_lower) if w]
+    generic_words = {'repair', 'repairs', 'service', 'services', 'fix', 'fixes', 'work', 'cost', 'price', 'rate', 'much', 'does'}
+    synonym_slugs = {
+        'ac': 'ac-refrigeration',
+        'hvac': 'ac-refrigeration',
+        'fridge': 'ac-refrigeration',
+        'refrigerator': 'ac-refrigeration',
+        'plumb': 'plumbing-sanitary',
+        'plumber': 'plumbing-sanitary',
+        'plumbing': 'plumbing-sanitary',
+        'pipe': 'plumbing-sanitary',
+        'electric': 'electrical-services',
+        'electrical': 'electrical-services',
+        'electrician': 'electrical-services',
+        'wiring': 'electrical-services',
+        'tv': 'appliance-repair',
+        'appliance': 'appliance-repair',
+        'washer': 'appliance-repair',
+        'geyser': 'appliance-repair',
+        'carpenter': 'carpentry-woodwork',
+        'carpentry': 'carpentry-woodwork',
+        'paint': 'painting-wall-care',
+        'painting': 'painting-wall-care',
+        'clean': 'house-cleaning',
+        'cleaning': 'house-cleaning',
+        'pest': 'pest-control',
+        'solar': 'solar-inverter-setup',
+        'inverter': 'solar-inverter-setup',
+        'প্লাম্বিং': 'plumbing-sanitary',
+        'এসি': 'ac-refrigeration',
+        'ইলেকট্রিক': 'electrical-services',
+        'ইলেকট্রিশিয়ান': 'electrical-services',
+        'কাঠমিস্ত্রি': 'carpentry-woodwork',
+        'পেইন্টিং': 'painting-wall-care',
+        'ক্লিনিং': 'house-cleaning',
+        'সোলার': 'solar-inverter-setup',
+    }
+    for tok in tokens:
+        target_slug = synonym_slugs.get(tok)
+        if target_slug:
+            match = next((c for c in categories if c.get('slug') == target_slug), None)
+            if match:
+                return match
+
+    best_cat = None
+    best_score = 0
+    for cat in categories:
+        cat_text = f"{cat.get('name', '')} {cat.get('slug', '')}".lower()
+        cat_words = set(re.findall(r'[a-z0-9]+', cat_text))
+        score = 0
+        for tok in tokens:
+            if len(tok) < 2:
+                continue
+            if tok in cat_words:
+                score += 1 if tok in generic_words else 5
+            elif len(tok) > 3 and tok in cat_text:
+                score += 1 if tok in generic_words else 3
+        if score > best_score:
+            best_score = score
+            best_cat = cat
+    return best_cat
+
+
 def _fallback_assistant_reply(message, language, categories, specialist_count):
     q = message.lower()
     is_bn = language == 'bn'
@@ -205,10 +270,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
         from electricians.models import ElectricianProfile, Service
         from django.db.models import Min, Max
 
-        matched_cat = next(
-            (c for c in categories if any(w in c['name'].lower() for w in q.replace('?', '').split() if len(w) > 3)),
-            None,
-        )
+        matched_cat = _match_price_category(q, categories)
         prof_qs = ElectricianProfile.objects.filter(verificationStatus='APPROVED', hourlyRate__gt=0)
         srv_qs = Service.objects.filter(isActive=True, basePrice__gt=0)
         if matched_cat:

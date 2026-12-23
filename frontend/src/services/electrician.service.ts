@@ -6,7 +6,7 @@ export const electricianService = {
     const res = await api.get<ApiResponse<ElectricianProfile[]>>('/search', { params });
     return {
       electricians: res.data.data,
-      total: res.data.meta?.total || res.data.data.length,
+      total: res.data.meta?.total ?? res.data.data.length,
     };
   },
 

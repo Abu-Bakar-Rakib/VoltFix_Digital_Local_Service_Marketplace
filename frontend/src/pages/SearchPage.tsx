@@ -53,10 +53,13 @@ export const SearchPage: React.FC = () => {
   const [sort, setSort] = useState(searchParams.get('sort') || 'distance_asc');
 
   // Data state
+  const PAGE_SIZE = 25;
   const [allCategories, setAllCategories] = useState<Category[]>([]);
   const [electricians, setElectricians] = useState<ElectricianProfile[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [viewMode, setViewMode] = useState<'split' | 'map' | 'list'>('split');
 
   useEffect(() => {
@@ -77,28 +80,50 @@ export const SearchPage: React.FC = () => {
     setBookingElectrician(elec);
   };
 
-  // Sync URL categoryId (supports both UUID and slug, e.g. from footer links)
+  // Sync URL params (supports Home search query+categoryId, footer category/emergency links, and navbar resets)
   useEffect(() => {
-    const urlCat = searchParams.get('categoryId');
-    if (urlCat) {
-      setCategoryId(urlCat);
-      setQuery('');
-      setEmergencyOnly(false);
-      setRadius(25);
-    } else if (searchParams.get('emergencyOnly') === 'true') {
-      setEmergencyOnly(true);
+    const urlCat = searchParams.get('categoryId') || '';
+    const urlQuery = searchParams.get('query') || '';
+    const urlEmergency = searchParams.get('emergencyOnly') === 'true';
+    const urlRadius = searchParams.get('radius');
+    const urlLat = searchParams.get('lat');
+    const urlLng = searchParams.get('lng');
+    const urlMinRating = searchParams.get('minRating');
+    const urlSort = searchParams.get('sort') || 'distance_asc';
+
+    setCategoryId(urlCat);
+    setQuery(urlQuery);
+    setEmergencyOnly(urlEmergency);
+    setRadius(urlRadius ? parseInt(urlRadius, 10) || 25 : 25);
+    if (urlLat && urlLng) {
+      const pLat = parseFloat(urlLat);
+      const pLng = parseFloat(urlLng);
+      if (!Number.isNaN(pLat) && !Number.isNaN(pLng)) {
+        setLat(pLat);
+        setLng(pLng);
+      }
     }
+    setMinRating(urlMinRating ? parseFloat(urlMinRating) : undefined);
+    setSort(urlSort);
+    setPage(1);
   }, [searchParams]);
 
   // Fetch search results
   useEffect(() => {
-    setLoading(true);
+    const isLoadMore = page > 1;
+    if (isLoadMore) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
+
     const params: any = {
       lat,
       lng,
       radius,
       sort,
-      limit: 50,
+      page,
+      limit: PAGE_SIZE,
     };
     if (query) params.query = query;
     if (categoryId) params.categoryId = categoryId;
@@ -108,7 +133,11 @@ export const SearchPage: React.FC = () => {
     electricianService
       .search(params)
       .then((res) => {
-        setElectricians(res.electricians);
+        setElectricians((prev) => {
+          if (!isLoadMore) return res.electricians;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...res.electricians.filter((p) => !seen.has(p.id))];
+        });
         setTotal(res.total);
       })
       .catch((err) => {
@@ -116,8 +145,9 @@ export const SearchPage: React.FC = () => {
       })
       .finally(() => {
         setLoading(false);
+        setLoadingMore(false);
       });
-  }, [lat, lng, radius, categoryId, minRating, emergencyOnly, sort, query]);
+  }, [lat, lng, radius, categoryId, minRating, emergencyOnly, sort, query, page]);
 
   const [isDeviceLocationFixed, setIsDeviceLocationFixed] = useState<boolean>(false);
   const [showManualLocation, setShowManualLocation] = useState<boolean>(false);
@@ -125,6 +155,7 @@ export const SearchPage: React.FC = () => {
   const handleMapLocationChange = (newLat: number, newLng: number) => {
     setLat(newLat);
     setLng(newLng);
+    setPage(1);
   };
 
   const handleBookingSuccess = (bookingId: string) => {
@@ -293,6 +324,68 @@ export const SearchPage: React.FC = () => {
     );
   };
 
+  const handleResetFilters = () => {
+    setRadius(25);
+    setEmergencyOnly(false);
+    setCategoryId('');
+    setMinRating(undefined);
+    setQuery('');
+    setSort('distance_asc');
+    setPage(1);
+    if (searchParams.toString()) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const renderResultsHeader = () => (
+    <div className="flex items-center justify-between mb-4 gap-2">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        {t(total === 1 ? 'foundElectricianSingle' : 'foundElectricians', { count: total, radius })}
+      </p>
+      {!loading && total > 0 && (
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+          {language === 'bn'
+            ? `দেখানো হচ্ছে ${electricians.length} / ${total}`
+            : `Showing ${electricians.length} of ${total} specialists`}
+        </span>
+      )}
+    </div>
+  );
+
+  const renderEmptyResults = () => (
+    <EmptyState
+      title={t('noElectriciansFound')}
+      description={t('noElectriciansDesc')}
+      action={
+        <button
+          type="button"
+          onClick={handleResetFilters}
+          className="px-5 py-2.5 rounded-xl bg-volt-600 text-white font-bold text-xs hover:bg-volt-500 shadow-sm cursor-pointer"
+        >
+          {t('resetFilters')}
+        </button>
+      }
+    />
+  );
+
+  const renderLoadMoreButton = () => {
+    if (loading || electricians.length === 0 || electricians.length >= total) return null;
+    return (
+      <div className="pt-2 flex justify-center">
+        <button
+          type="button"
+          disabled={loadingMore}
+          onClick={() => setPage((p) => p + 1)}
+          className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          {loadingMore
+            ? (language === 'bn' ? 'আরও লোড হচ্ছে...' : 'Loading more...')
+            : (language === 'bn' ? `আরও দেখুন (${electricians.length}/${total})` : `Load More Specialists (${electricians.length} of ${total})`)}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       {/* Top Search & Filter Bar */}
@@ -304,7 +397,10 @@ export const SearchPage: React.FC = () => {
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <TypewriterSearchInput
                 value={query}
-                onChange={setQuery}
+                onChange={(val) => {
+                  setQuery(val);
+                  setPage(1);
+                }}
                 language={language}
                 fallbackPlaceholder={t('searchPlaceholder')}
                 className="w-full h-10 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700/80 pl-10 pr-9 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:bg-white dark:focus:bg-slate-950 transition-all"
@@ -312,7 +408,10 @@ export const SearchPage: React.FC = () => {
               {query && (
                 <button
                   type="button"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('');
+                    setPage(1);
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
                   aria-label="Clear search"
                 >
@@ -327,7 +426,10 @@ export const SearchPage: React.FC = () => {
               <div className="relative shrink-0">
                 <select
                   value={radius}
-                  onChange={(e) => setRadius(parseInt(e.target.value, 10))}
+                  onChange={(e) => {
+                    setRadius(parseInt(e.target.value, 10));
+                    setPage(1);
+                  }}
                   className="h-10 pl-8 pr-7 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer appearance-none transition-all"
                   title="Search radius"
                 >
@@ -348,7 +450,10 @@ export const SearchPage: React.FC = () => {
               <div className="relative shrink-0">
                 <select
                   value={sort}
-                  onChange={(e) => setSort(e.target.value)}
+                  onChange={(e) => {
+                    setSort(e.target.value);
+                    setPage(1);
+                  }}
                   className="h-10 pl-8 pr-7 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer appearance-none transition-all"
                 >
                   <option value="distance_asc">{t('sortDistance')}</option>
@@ -372,6 +477,7 @@ export const SearchPage: React.FC = () => {
                   setLat(newLat);
                   setLng(newLng);
                   setIsDeviceLocationFixed(true);
+                  setPage(1);
                 }}
                 buttonClassName={`h-10 px-3 rounded-xl text-xs font-semibold shrink-0 border ${isDeviceLocationFixed
                   ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -383,7 +489,10 @@ export const SearchPage: React.FC = () => {
               {/* Emergency Toggle */}
               <button
                 type="button"
-                onClick={() => setEmergencyOnly(!emergencyOnly)}
+                onClick={() => {
+                  setEmergencyOnly(!emergencyOnly);
+                  setPage(1);
+                }}
                 className={`h-10 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer border ${emergencyOnly
                   ? 'bg-rose-500 border-rose-500 text-white shadow-xs'
                   : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-rose-400 hover:text-rose-600 dark:hover:text-rose-400'
@@ -452,6 +561,7 @@ export const SearchPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setCategoryId(item.id);
+                    setPage(1);
                     if (item.id === '') {
                       setQuery('');
                     }
@@ -476,42 +586,16 @@ export const SearchPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Electrician Results List */}
             <div className="lg:col-span-5 xl:col-span-4 flex flex-col order-2 lg:order-1">
-              <div className="flex items-center justify-between mb-4">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t(total === 1 ? 'foundElectricianSingle' : 'foundElectricians', { count: total, radius })}
-                </p>
-                {!loading && total > 0 && (
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {language === 'bn'
-                      ? `দেখানো হচ্ছে ${electricians.length} / ${total}`
-                      : `Showing ${electricians.length} of ${total} specialists`}
-                  </span>
-                )}
-              </div>
+              {renderResultsHeader()}
 
               {loading ? (
                 <LoadingSpinner label={t('searchingElectricians')} className="my-16" />
               ) : electricians.length === 0 ? (
-                <EmptyState
-                  title={t('noElectriciansFound')}
-                  description={t('noElectriciansDesc')}
-                  action={
-                    <button
-                      onClick={() => {
-                        setRadius(50);
-                        setEmergencyOnly(false);
-                        setCategoryId('');
-                        setQuery('');
-                      }}
-                      className="px-5 py-2.5 rounded-xl bg-volt-600 text-white font-bold text-xs hover:bg-volt-500 shadow-sm"
-                    >
-                      {t('resetFilters')}
-                    </button>
-                  }
-                />
+                renderEmptyResults()
               ) : (
                 <div className="space-y-4 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto lg:pr-1">
                   {electricians.map(renderElectricianCard)}
+                  {renderLoadMoreButton()}
                 </div>
               )}
             </div>
@@ -587,22 +671,16 @@ export const SearchPage: React.FC = () => {
         {/* VIEW 3: List Only View */}
         {viewMode === 'list' && (
           <div className="max-w-4xl mx-auto flex flex-col">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t('foundElectricians', { count: total, radius })}
-              </p>
-            </div>
+            {renderResultsHeader()}
 
             {loading ? (
               <LoadingSpinner label={t('searchingElectricians')} className="my-16" />
             ) : electricians.length === 0 ? (
-              <EmptyState
-                title={t('noElectriciansFound')}
-                description={t('noElectriciansDesc')}
-              />
+              renderEmptyResults()
             ) : (
               <div className="space-y-4">
                 {electricians.map(renderElectricianCard)}
+                {renderLoadMoreButton()}
               </div>
             )}
           </div>

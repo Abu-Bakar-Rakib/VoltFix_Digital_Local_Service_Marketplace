@@ -438,8 +438,8 @@ export const HomePage: React.FC = () => {
             onMouseLeave={handleMouseLeave}
             className="flex gap-3.5 overflow-x-auto pb-2 select-none cursor-grab active:cursor-grabbing [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-            {[
-              ...[
+            {(() => {
+              const baseTrades = [
                 {
                   slug: 'electrical-services',
                   name: language === 'bn' ? 'ইলেকট্রিক্যাল ওয়্যারিং' : 'Electrical Wiring',
@@ -521,96 +521,22 @@ export const HomePage: React.FC = () => {
                   hoverBorder: 'hover:border-rose-500/60',
                   isEmergency: true,
                 },
-              ],
-              ...[
-                {
-                  slug: 'electrical-services-dup',
-                  name: language === 'bn' ? 'ইলেকট্রিক্যাল ওয়্যারিং' : 'Electrical Wiring',
-                  desc: language === 'bn' ? 'ব্রেকার, ওয়্যারিং ও শর্ট সার্কিট' : 'Breakers, wiring & short circuits',
-                  icon: Zap,
-                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
-                  topBorder: 'border-t-amber-500',
-                  iconStyle: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 group-hover:bg-amber-500 group-hover:text-slate-950',
-                  hoverBorder: 'hover:border-amber-500/50',
-                },
-                {
-                  slug: 'plumbing-sanitary-dup',
-                  name: language === 'bn' ? 'প্লাম্বিং ও স্যানিটারি' : 'Plumbing & Sanitary',
-                  desc: language === 'bn' ? 'পাইপ লিক, ট্যাপ ও মোটর পাম্প' : 'Pipe leaks, taps & water pumps',
-                  icon: Droplets,
-                  price: language === 'bn' ? '৳৩০০ থেকে' : 'from ৳300',
-                  topBorder: 'border-t-sky-500',
-                  iconStyle: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 group-hover:bg-sky-500 group-hover:text-white',
-                  hoverBorder: 'hover:border-sky-500/50',
-                },
-                {
-                  slug: 'ac-refrigeration-dup',
-                  name: language === 'bn' ? 'এসি ও রেফ্রিজারেশন' : 'AC & Refrigeration',
-                  desc: language === 'bn' ? 'জেট ওয়াশ সার্ভিসিং ও গ্যাস রিফিল' : 'Jet wash servicing & gas refill',
-                  icon: Wind,
-                  price: language === 'bn' ? '৳৫০০ থেকে' : 'from ৳500',
-                  topBorder: 'border-t-cyan-500',
-                  iconStyle: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20 group-hover:bg-cyan-500 group-hover:text-slate-950',
-                  hoverBorder: 'hover:border-cyan-500/50',
-                },
-                {
-                  slug: 'appliance-repair-dup',
-                  name: language === 'bn' ? 'হোম অ্যাপ্লায়েন্স মেরামত' : 'Appliance Repair',
-                  desc: language === 'bn' ? 'ওয়াশিং মেশিন, ওভেন ও গিজার' : 'Washing machine, oven & geysers',
-                  icon: Tv,
-                  price: language === 'bn' ? '৳৩৫০ থেকে' : 'from ৳350',
-                  topBorder: 'border-t-indigo-500',
-                  iconStyle: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 group-hover:bg-indigo-500 group-hover:text-white',
-                  hoverBorder: 'hover:border-indigo-500/50',
-                },
-                {
-                  slug: 'carpentry-woodwork-dup',
-                  name: language === 'bn' ? 'কার্পেন্ট্রি ও কাঠমিস্ত্রি' : 'Carpentry & Woodwork',
-                  desc: language === 'bn' ? 'তালা, কব্জা, ড্রয়ার ও আসবাব' : 'Locks, hinges, doors & furniture',
-                  icon: Hammer,
-                  price: language === 'bn' ? '৳৪০০ থেকে' : 'from ৳400',
-                  topBorder: 'border-t-orange-500',
-                  iconStyle: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20 group-hover:bg-orange-500 group-hover:text-white',
-                  hoverBorder: 'hover:border-orange-500/50',
-                },
-                {
-                  slug: 'painting-wall-care-dup',
-                  name: language === 'bn' ? 'পেইন্টিং ও ড্যাম প্রুফ' : 'Painting & Wall Care',
-                  desc: language === 'bn' ? 'ওয়াল পুটি, কালার ও ওয়াটারপ্রুফ' : 'Wall putty, paints & waterproofing',
-                  icon: Paintbrush,
-                  price: language === 'bn' ? '৳৬০০ থেকে' : 'from ৳600',
-                  topBorder: 'border-t-pink-500',
-                  iconStyle: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/20 group-hover:bg-pink-500 group-hover:text-white',
-                  hoverBorder: 'hover:border-pink-500/50',
-                },
-                {
-                  slug: 'house-cleaning-dup',
-                  name: language === 'bn' ? 'ডিপ হোম ক্লিনিং' : 'Deep Home Cleaning',
-                  desc: language === 'bn' ? 'ফুল ফ্ল্যাট ও কিচেন ডিপ ক্লিন' : 'Full apartment & kitchen cleaning',
-                  icon: Sparkles,
-                  price: language === 'bn' ? '৳১,২০০ থেকে' : 'from ৳1,200',
-                  topBorder: 'border-t-emerald-500',
-                  iconStyle: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-slate-950',
-                  hoverBorder: 'hover:border-emerald-500/50',
-                },
-                {
-                  slug: 'emergency-repairs-dup',
-                  name: language === 'bn' ? '২৪/৭ জরুরি রিপেয়ার' : '24/7 Emergency Repairs',
-                  desc: language === 'bn' ? '৩০ মিনিটে অগ্রাধিকার ডিসপ্যাচ' : 'Priority rapid dispatch in 30m',
-                  icon: AlertTriangle,
-                  price: language === 'bn' ? '৳৪৫০ থেকে' : 'from ৳450',
-                  topBorder: 'border-t-rose-500',
-                  iconStyle: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25 group-hover:bg-rose-500 group-hover:text-white',
-                  hoverBorder: 'hover:border-rose-500/60',
-                  isEmergency: true,
-                },
-              ],
-            ].map((trade) => {
-              const IconComp = trade.icon;
-              return (
-                <Link
-                  key={trade.slug}
-                  to={isAdmin ? '/admin?tab=categories' : isElectrician ? '/electrician/dashboard?tab=bids' : `/search?${trade.isEmergency ? 'emergencyOnly=true' : `query=${encodeURIComponent(trade.name)}`}`}
+              ];
+              return [
+                ...baseTrades.map((trade) => ({ ...trade, renderKey: trade.slug })),
+                ...baseTrades.map((trade) => ({ ...trade, renderKey: `${trade.slug}-dup` })),
+              ].map((trade) => {
+                const IconComp = trade.icon;
+                return (
+                  <Link
+                    key={trade.renderKey}
+                    to={
+                      isAdmin
+                        ? '/admin?tab=categories'
+                        : isElectrician
+                          ? '/electrician/dashboard?tab=bids'
+                          : `/search?${trade.isEmergency ? 'emergencyOnly=true' : `categoryId=${encodeURIComponent(trade.slug)}`}`
+                    }
                   draggable={false}
                   onClick={(e) => {
                     if (dragDistanceRef.current > 6) {
@@ -644,9 +570,10 @@ export const HomePage: React.FC = () => {
                       <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:translate-x-0.5 transition-transform" />
                     </div>
                   </div>
-                </Link>
-              );
-            })}
+                  </Link>
+                );
+              });
+            })()}
           </div>
         </div>
       </section>
@@ -811,7 +738,7 @@ export const HomePage: React.FC = () => {
                       {step.desc}
                     </p>
                   )}
-                </Link>
+                  </Link>
               );
             })}
           </div>

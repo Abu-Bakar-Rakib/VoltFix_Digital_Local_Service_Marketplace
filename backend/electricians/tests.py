@@ -179,6 +179,13 @@ class ElectricianAPITests(TestCase):
             skills=['TV Wall Mounting'],
             category=cat_app,
         )
+        self._create_provider(
+            'tvs@test.com',
+            'Zahidul Appliance',
+            bio='Repairs washing machines and smart TVs',
+            skills=['Washing Machine Repair'],
+            category=cat_app,
+        )
 
         ac_res = self.client.get('/api/search/?query=AC')
         self.assertEqual(ac_res.status_code, 200)
@@ -187,8 +194,8 @@ class ElectricianAPITests(TestCase):
 
         tv_res = self.client.get('/api/search/?query=TV')
         self.assertEqual(tv_res.status_code, 200)
-        tv_names = [row['user']['name'] for row in tv_res.data['data']]
-        self.assertEqual(tv_names, ['Delwar Appliance'])
+        tv_names = {row['user']['name'] for row in tv_res.data['data']}
+        self.assertEqual(tv_names, {'Delwar Appliance', 'Zahidul Appliance'})
 
         plumb_res = self.client.get('/api/search/?query=plumbing')
         self.assertEqual(plumb_res.status_code, 200)
@@ -315,6 +322,8 @@ class ElectricianAPITests(TestCase):
         ids_p2 = {r['id'] for r in p2.data['data']}
         self.assertEqual(len(ids_p1 & ids_p2), 0)
 
-        fallback = self.client.get('/api/search/?lat=invalid&lng=invalid&radius=bad')
+        fallback = self.client.get('/api/search/?lat=invalid&lng=invalid&radius=bad&page=abc&limit=xyz&minRating=nan&minPrice=bad&maxPrice=inf')
         self.assertEqual(fallback.status_code, 200)
         self.assertEqual(fallback.data['meta']['total'], 4)
+        self.assertEqual(fallback.data['meta']['page'], 1)
+        self.assertEqual(fallback.data['meta']['limit'], 12)

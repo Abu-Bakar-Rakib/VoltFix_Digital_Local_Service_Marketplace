@@ -189,28 +189,44 @@ def upload_document_view(request):
     )
     return api_success(data=VerificationDocumentSerializer(doc).data, message='Document submitted for review.', status_code=201)
 
+def _parse_float(value, default=None):
+    if value in (None, ''):
+        return default
+    try:
+        parsed = float(value)
+        return parsed if math.isfinite(parsed) else default
+    except (ValueError, TypeError):
+        return default
+
+
+def _parse_int(value, default=1):
+    if value in (None, ''):
+        return default
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return default
+
+
 # Geospatial Search View
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def search_view(request):
     params = request.query_params
-    try:
-        lat = float(params.get('lat', 23.8103))
-        lng = float(params.get('lng', 90.4125))
-        radius_km = float(params.get('radius', 25.0))
-    except (ValueError, TypeError):
-        lat, lng, radius_km = 23.8103, 90.4125, 25.0
+    lat = _parse_float(params.get('lat'), 23.8103)
+    lng = _parse_float(params.get('lng'), 90.4125)
+    radius_km = max(0.0, _parse_float(params.get('radius'), 25.0))
 
     category_id = params.get('categoryId')
-    min_rating = float(params.get('minRating')) if params.get('minRating') else None
-    min_price = float(params.get('minPrice')) if params.get('minPrice') else None
-    max_price = float(params.get('maxPrice')) if params.get('maxPrice') else None
+    min_rating = _parse_float(params.get('minRating'))
+    min_price = _parse_float(params.get('minPrice'))
+    max_price = _parse_float(params.get('maxPrice'))
     emergency_only = params.get('emergencyOnly') in ('true', '1', True)
     available_now = params.get('availableNow') in ('true', '1', True)
     query = params.get('query', '').strip().lower()
     sort = params.get('sort', 'distance_asc')
-    page = max(1, int(params.get('page', 1)))
-    limit = max(1, min(50, int(params.get('limit', 12))))
+    page = max(1, _parse_int(params.get('page'), 1))
+    limit = max(1, min(50, _parse_int(params.get('limit'), 12)))
 
     # Enforce any expired 24-hour commission due grace deadlines before listing providers
     from invoices.views import enforce_expired_due_grace_periods
@@ -252,7 +268,7 @@ def search_view(request):
             if query:
                 def _matches(text: str) -> bool:
                     if len(query) <= 3:
-                        return bool(re.search(rf'\b{re.escape(query)}\b', text))
+                        return bool(re.search(rf'\b{re.escape(query)}s?\b', text))
                     return query in text
 
                 user_name = profile.user.name.lower()

@@ -78,6 +78,20 @@ class AiAssistantViewTests(APITestCase):
         actions = data.get('actions', [])
         self.assertTrue(any(a.get('to') == '/search?categoryId=plumbing-sanitary' for a in actions))
 
+    def test_ac_repair_price_question_matches_ac_not_emergency(self):
+        Category.objects.create(name='24/7 Emergency Repairs', slug='emergency-repairs', isActive=True)
+        Category.objects.create(name='AC & Refrigeration (HVAC)', slug='ac-refrigeration', isActive=True)
+        res = self.client.post(
+            '/api/chat/assistant',
+            {'message': 'How much is AC repair?', 'language': 'en'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()['data']
+        self.assertIn('AC & Refrigeration', data['reply'])
+        actions = data.get('actions', [])
+        self.assertTrue(any(a.get('to') == '/search?categoryId=ac-refrigeration' for a in actions))
+
     def test_ai_assistant_rate_limits_anonymous_requests_after_5_per_minute(self):
         for i in range(5):
             ok_res = self.client.post(
