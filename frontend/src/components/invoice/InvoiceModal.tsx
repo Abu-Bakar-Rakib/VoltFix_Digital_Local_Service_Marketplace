@@ -1075,26 +1075,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {language === 'bn' ? 'ঘণ্টা রেট:' : 'Hourly Rate:'} ৳{effectiveHourlyRate.toLocaleString('en-US')}/hr
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      {language === 'bn' ? 'কত ঘণ্টা কাজ করেছেন?' : 'Hours Worked'}
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={240}
-                      step="0.5"
-                      value={hoursInput}
-                      onChange={(e) => handleHoursChange(e.target.value)}
-                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {language === 'bn'
-                      ? 'ঘণ্টা লিখলে রেট অনুযায়ী শ্রম খরচ হিসাব হবে, অথবা নিচে সরাসরি কাজের পরিমাণ অনুযায়ী মোট শ্রম খরচ বসাতে পারবেন।'
-                      : 'Entering hours calculates labor from your hourly rate, or enter any custom final work amount below.'}
-                  </p>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    {language === 'bn' ? 'কত ঘণ্টা কাজ করেছেন?' : 'Hours Worked'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={240}
+                    step="0.5"
+                    value={hoursInput}
+                    onChange={(e) => handleHoursChange(e.target.value)}
+                    className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
+                  />
                 </div>
               </div>
             )}
