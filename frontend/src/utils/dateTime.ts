@@ -56,13 +56,13 @@ export const formatTime24To12h = (timeStr?: string): string => {
 };
 
 /** Get YYYY-MM-DD in Bangladesh timezone (GMT+6), optionally offset by days. */
-export const getBdDateInputValue = (offsetDays = 0): string => {
+export const getBdDateInputValue = (offsetDays = 0, referenceDate: Date = new Date()): string => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: BD_TIMEZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date());
+  }).formatToParts(referenceDate);
 
   const year = Number(parts.find((p) => p.type === 'year')?.value);
   const month = Number(parts.find((p) => p.type === 'month')?.value);
@@ -189,8 +189,12 @@ export const fromBdDateTimeLocalInput = (localStr: string): string => {
 };
 
 /** Start of today (00:00:00+06:00) in Bangladesh timezone. */
-export const getBdStartOfToday = (): Date =>
-  new Date(`${getBdDateInputValue(0)}T00:00:00${BD_OFFSET}`);
+export const getBdStartOfToday = (referenceDate: Date = new Date()): Date =>
+  new Date(`${getBdDateInputValue(0, referenceDate)}T00:00:00${BD_OFFSET}`);
+
+/** Start of tomorrow (00:00:00+06:00) in Bangladesh timezone. */
+export const getBdStartOfTomorrow = (referenceDate: Date = new Date()): Date =>
+  new Date(`${getBdDateInputValue(1, referenceDate)}T00:00:00${BD_OFFSET}`);
 
 /** Current weekday index (0=Sun ... 6=Sat) in Bangladesh timezone. */
 export const getBdDayOfWeek = (): number => {

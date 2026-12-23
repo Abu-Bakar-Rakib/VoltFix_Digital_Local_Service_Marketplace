@@ -5,6 +5,7 @@ import {
   getBookingAgreedAmount,
   getBookingTotalWithFee,
   getDirectBookingRate,
+  getFutureConfirmedScheduleBookings,
   isBidBooking,
 } from '../utils/bookingUtils';
 import { Booking } from '../types';
@@ -74,5 +75,21 @@ describe('Commission Model Helpers', () => {
     expect(isBidBooking(directBooking)).toBe(false);
     expect(isBidBooking(bidBooking)).toBe(true);
     expect(getDirectBookingRate(directBooking)).toBe(200);
+  });
+
+  it('includes only future-day accepted jobs in Confirmed Schedule, excluding present-day jobs', () => {
+    // 2026-12-23 17:00 Asia/Dhaka === 2026-12-23T11:00:00Z
+    const refNow = new Date('2026-12-23T11:00:00.000Z');
+    const items = [
+      { id: 'today-now', status: 'ACCEPTED', scheduledAt: '2026-12-23T18:00:00+06:00' },
+      { id: 'today-late', status: 'ACCEPTED', scheduledAt: '2026-12-23T23:59:00+06:00' },
+      { id: 'tomorrow-morning', status: 'ACCEPTED', scheduledAt: '2026-12-24T10:30:00+06:00' },
+      { id: 'next-week', status: 'ACCEPTED', scheduledAt: '2026-12-26T15:00:00+06:00' },
+      { id: 'tomorrow-cancelled', status: 'CANCELLED', scheduledAt: '2026-12-24T12:00:00+06:00' },
+      { id: 'tomorrow-pending', status: 'PENDING', scheduledAt: '2026-12-24T14:00:00+06:00' },
+    ] as Booking[];
+
+    const result = getFutureConfirmedScheduleBookings(items, refNow);
+    expect(result.map((b) => b.id)).toEqual(['tomorrow-morning', 'next-week']);
   });
 });

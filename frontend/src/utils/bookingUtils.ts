@@ -1,4 +1,5 @@
 import { Booking, Quote } from '../types';
+import { getBdStartOfTomorrow } from './dateTime';
 
 export const PENDING_DIRECT_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -170,4 +171,26 @@ export const getBookingTotalWithFee = (booking: Booking): number => {
     return Number(booking.invoice.totalAmount);
   }
   return Math.round(getBookingAgreedAmount(booking));
+};
+
+/**
+ * Return accepted/active bookings scheduled strictly on future calendar days
+ * (tomorrow or later in Asia/Dhaka), excluding present-day work.
+ */
+export const getFutureConfirmedScheduleBookings = <
+  T extends Pick<Booking, 'status' | 'scheduledAt'>
+>(
+  bookings: T[],
+  referenceDate?: Date
+): T[] => {
+  const tomorrowMs = getBdStartOfTomorrow(referenceDate).getTime();
+  return bookings
+    .filter((b) => {
+      if (!['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS'].includes(b.status) || !b.scheduledAt) {
+        return false;
+      }
+      const scheduledMs = new Date(b.scheduledAt).getTime();
+      return !Number.isNaN(scheduledMs) && scheduledMs >= tomorrowMs;
+    })
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 };
