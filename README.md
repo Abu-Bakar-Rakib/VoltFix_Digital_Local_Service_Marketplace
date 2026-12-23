@@ -9,7 +9,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg)](https://www.typescriptlang.org)
 [![Admin Panel](https://img.shields.io/badge/Django_Admin-Active-0C4B33.svg)](http://localhost:8000/admin/)
 
-> **VoltFix** is a full-stack **digital local service marketplace** connecting homeowners and businesses with verified, background-checked local specialists across all household and commercial trades — including electrical, plumbing, AC & HVAC, carpentry, appliance repair, painting, cleaning, pest control, and general handyman services. Built with a **Django 5.2 & Django REST Framework backend** and **React + TypeScript frontend**, it features real-time geospatial search, interactive Leaflet/Google mapping, conflict-free transactional booking, itemized digital invoicing, dispute mediation, and role-based administration.
+> **VoltFix** is a full-stack **digital local service marketplace** connecting homeowners and businesses with verified local specialists across **17 household & commercial categories** — including electrical, plumbing, AC & HVAC, carpentry, appliance repair, painting, cleaning, pest control, solar/inverter, EV charger installation, and 24/7 emergency handyman services. Built with a **Django 5.2 & Django REST Framework backend** and **React 18 + TypeScript frontend**, it features Haversine geospatial search, interactive Leaflet/Google mapping, atomic double-booking & schedule conflict prevention, provider-managed direct hourly billing vs. fixed open-request quotes, **10% platform commission & cash due governance (`24h` grace + `৳500` auto-suspension)**, itemized invoicing, real-time chat & calendar-grouped notifications, and role-based administration.
 
 ---
 
@@ -22,8 +22,8 @@
 6. [Roles & Permissions](#-roles--permissions)
 7. [Key Functional Highlights](#-key-functional-highlights)
 8. [API Specification](#-api-specification)
-9. [Real-Time Socket.io Gateway](#-real-time-socketio-gateway)
-10. [Seed Test Accounts](#-seed-test-accounts)
+9. [Real-Time & Live Sync](#-real-time--live-sync)
+10. [Seed Test Accounts & Admin Setup](#-seed-test-accounts--admin-setup)
 11. [Architecture & System Diagrams (`diagram/`)](#-architecture--system-diagrams-diagram)
 12. [UI & Screenshots Walkthrough](#-ui--screenshots-walkthrough)
 13. [Local Development & Setup](#-local-development--setup)
@@ -41,13 +41,13 @@ Finding reliable, certified household and office repair specialists in emergency
 - **Privacy Risks:** Customer contact numbers and home addresses are often leaked before a booking is confirmed or accepted.
 
 **VoltFix solves these challenges** through an end-to-end digital local service marketplace featuring:
-1. **Admin NID & License Verification (`PENDING` ➔ `APPROVED` ➔ `REJECTED`)** before a service provider can log in or appear in search results.
-2. **Geospatial Proximity Search (`ST_Distance_Sphere`)** with bounding-box prefiltering for sub-second lookups.
-3. **Double-Booking Prevention** using atomic database transactions and interval overlap checks.
-4. **Conditional Privacy Masking:** Exact street addresses and telephone numbers remain strictly hidden until the booking status advances to `ACCEPTED`.
-5. **Itemized Digital Invoices:** Labor and parts breakdowns requiring explicit customer sign-off before payment execution.
-6. **Per-Booking Real-Time Chat & Live Notifications:** Zero platform leakage with photo sharing, read receipts, and live socket alerts.
-7. **Homepage AI Assistant Bot (`POST /api/chat/assistant`):** Bilingual (`EN`/`BN`) floating robot assistant on the landing page with live category/specialist context, quick-action navigation, and optional Gemini (`GEMINI_API_KEY`) support.
+1. **Admin NID & License Verification (`PENDING` ➔ `APPROVED` ➔ `REJECTED`)** with optional application photo (initials avatar default) before a service provider can log in or appear in search results.
+2. **Geospatial Proximity Search (Bounding-Box + Haversine)** with word-boundary, category-aware matching across all 17 trade categories.
+3. **Double-Booking & Schedule Conflict Prevention** using atomic database transactions, interval overlap checks, and a dedicated provider **Confirmed Schedule** for future-day jobs.
+4. **Conditional Privacy Masking:** Public profiles and search cards expose area/city only (no documents, email, phone, or exact coordinates), and booking street addresses/phone numbers remain strictly masked until the booking advances to `ACCEPTED`.
+5. **Direct Hourly Billing vs. Bid Quotes & 10% Commission Ledger:** Customers pay the agreed quote (or provider-set post-work bill on direct hourly jobs) with zero added customer surcharge; online payments deduct 10% platform commission automatically, while cash jobs track **Commission Due** with a `24h` grace period and `৳500` auto-suspension safeguard.
+6. **Per-Booking Chat, Calendar-Day Notifications & Bilingual UX (`EN`/`বাংলা`):** Photo sharing, read receipts, `Today / Yesterday / Date` (`Asia/Dhaka`) notification grouping, and outside-click safe popups.
+7. **Homepage AI Assistant Bot (`POST /api/chat/assistant`):** Bilingual (`EN`/`বাংলা`) floating assistant answering category rate queries (`৳min–৳max/hr`) from live specialist data with direct `/search` deep-links, plus optional Gemini (`GEMINI_API_KEY`) support.
 
 ---
 
@@ -81,7 +81,7 @@ graph TD
     end
 
     subgraph Data ["Data & Storage Layer"]
-        Database[("Relational Database (SQLite / MySQL Engine, 19 Models)")]
+        Database[("Relational Database (SQLite / Relational Schema, 23 Models)")]
         Cloudinary[("Cloudinary / Local Media Uploads Storage")]
     end
 
@@ -119,25 +119,25 @@ flowchart LR
     Admin(["🛡️ Admin"])
 
     subgraph Platform ["VoltFix Marketplace Platform"]
-        UC1["Register & Sign In (Email + Password)"]
-        UC2["Search & Filter Verified Specialists / Map"]
-        UC3["Create Direct Booking or Open Bid Request"]
-        UC4["Track Live Arrival & Job Progress"]
-        UC5["Review & Pay Itemized Invoices"]
+        UC1["Register & Sign In (Email + Password, min 8 chars)"]
+        UC2["Search 17 Categories, Paginated List & Map"]
+        UC3["Book Direct (Hourly) or Post Open Bid Request"]
+        UC4["Track Scheduled Status / Route Preview & Work Timer"]
+        UC5["Review & Pay Final Invoice (Online / Cash)"]
         UC6["Real-Time Chat & Read-Only History"]
         UC7["Rate, Review & File Disputes"]
-        UC8["View Previous Activity (Completed / Cancelled)"]
+        UC8["View Previous Activity & Saved Specialists"]
 
-        UC9["Register with NID, Photo & Trade License"]
+        UC9["Apply with Category, Skills, NID & Optional Photo"]
         UC10["Sign In (Email + Password + NID after Approval)"]
-        UC11["View Current-Day Jobs on Interactive Map"]
-        UC12["Accept / Bid / Advance Status / Cancel Job"]
-        UC13["Create Invoices & Acknowledge Payments"]
+        UC11["Manage Confirmed Schedule (Future) & Job Map"]
+        UC12["Accept / Quote (Edit/Withdraw) / Advance Status"]
+        UC13["Bill Worked Hours, Issue Invoices & Pay Cash Due"]
 
-        UC14["Monitor Platform Revenue & Analytics Overview"]
+        UC14["Monitor Analytics & 10% Commission Ledger"]
         UC15["Inspect & Approve/Reject Provider NID & License"]
-        UC16["Manage Verified User Directory & Suspend/Activate"]
-        UC17["Resolve Customer/Provider Disputes & Audit Logs"]
+        UC16["Manage Verified Users & Due Suspensions"]
+        UC17["Resolve Disputes, Categories & Audit Logs"]
         UC18["Manage Profile Avatar & Django Admin Portal"]
     end
 
@@ -170,42 +170,44 @@ flowchart LR
 
 ## 🖥️ Platform Panels (Customer, Service Provider & Admin)
 
-### 1. Customer Panel (`/dashboard`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
-- **Service Discovery, Manual Location & Favorites:** Search verified specialists across all household & commercial trades by category, rating, hourly rate, and geospatial radius, bookmark trusted pros via **Save / Saved** (`GET /api/electricians/favorites`), or post an **Open Request** (with an inline **Set Location** map picker) for competitive quotes. Every map panel also includes a **Set Location** (`MapPin`) selector (area presets, click/drag pin, and Lat/Lng entry) as a fallback whenever device GPS is unavailable.
-- **Compact Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, **Weekly Hours** (`Today` highlight in `Asia/Dhaka` time), and **Customer Reviews** from verified completed jobs.
-- **Live Order Tracking, Work Timer & Invoice-Gated Payments:** Track job progress (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`) via a compact horizontal/mobile vertical `JobProgressTracker`, watch the live **Work Timer** (`IN_PROGRESS` ➔ frozen total duration on `COMPLETED`, controllable only by the provider), view a minimized **Live Arrival Tracker** (collapsible map with **Call** and **Chat** actions right beside the counterpart name when minimized, and automatic hide on `COMPLETED`), and receive instant dispatch/rejection alerts (**Instant Dispatch Alerts** shown once after booking without re-triggering on refresh, plus **Rejected by Specialist** notice cards right in **Present Tasks**). Unaccepted direct bookings show a **1-hour response window** countdown and are **automatically discarded** for both customer and provider if the provider neither accepts nor rejects within 1 hour. **Chat** remains disabled until accepted, **Cancel** locks once work starts (`IN_PROGRESS`), and **Pay** stays disabled until the provider marks the job `COMPLETED` **and** issues an invoice (`৳0` zero-charge invoices supported; internal provider payout figures stay hidden from customer payment/receipt views). Once paid, provider invoice editing locks and disappears automatically, and customers can leave a normal review with no preselected star rating.
-- **Inline Previous Activity & Read-Only Chat History:** Switch to the inline **Previous Activity** tab inside `/dashboard` (or visit `/previous-activity`) to browse settled completed and cancelled/rejected orders and open **Chat History** in read-only mode.
-- **Account Settings & Password Reset:** Update full name and phone number persistently via `PATCH /api/auth/me`, reset passwords via signed tokens (`/api/auth/forgot-password` & `/api/auth/reset-password`), and manage Theme and English/বাংলা Language toggles (plus SMS Message, Email Notification, and **Account Roles & Access** for non-admin accounts) in one unified **Preferences** card.
+### 1. Customer Panel (`/dashboard`, `/search`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
+- **Service Discovery Across 17 Categories & Map Fallback:** Search verified specialists across all 17 categories using horizontally scrollable pills, word-boundary matching (e.g., `AC`, `TV`, `CCTV`), **"Showing X of Y specialists"** pagination (`Load More`), rating/radius/price sorting, **Save / Saved** favorites (`GET /api/electricians/favorites`), or post an **Open Request** (with Category selector, optional Budget, `dd/mm/yyyy` calendar validation, and Saved Address / profile phone prefill). Maps include **Set Location** presets and a **fixed center pin** fallback whenever device GPS is unavailable.
+- **Privacy-Safe Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **"New"** badge when `0` reviews (computed strictly from verified reviews), area/city-only location (no street/house exposure), live Online status, **Book Specialist** / **Save**, **Weekly Hours** (`Asia/Dhaka`), and **Customer Reviews**.
+- **Booking Wizard & Live Tracking (`/bookings/:id`):** Step 1 requires explicit service selection (`Next` blocked until selected); Step 3 omits hardcoded defaults and uses only the user's Saved Addresses / phone; Step 4 validates `dd/mm/yyyy` schedules against booked provider slots and displays `Base Rate` cleanly. On `/bookings/:id`, future/scheduled bookings show an honest **Scheduled** state until the provider taps **On The Way** (switching to a clearly labeled **Sample preview** route view), paired with `JobProgressTracker`, **Work Timer**, 1-hour auto-discard countdown (`PENDING` direct requests), live status/quote polling, and **invoice-gated payments** via **SSLCommerz** (bKash/Nagad/Rocket/Card sandbox in dev) or **Cash (`COD`)** with clean total-only customer receipts (no internal provider payout exposed).
+- **Previous Activity, Calendar Notifications & AI Assistant:** Inline **Previous Activity** tab & `/previous-activity` page with read-only chat history and `Book Again`, conversation-list messaging with last-message previews, **Today / Yesterday / `18 Dec 2026`** (`Asia/Dhaka`, **আজ / গতকাল** in বাংলা) notification grouping, static footer pages (`/about`, `/terms`, `/privacy`, `/help`), and the viewport-safe **VoltFix AI Assistant** returning real category hourly price ranges.
 
 ### 2. Service Provider Panel (`/electrician/dashboard`, `/bookings/:id`, `/settings`)
 - **Verified Onboarding & Triple-Factor Login:**
-  - Registration requires **NID number**, a **profile picture**, and optional **Trade License / Certification** (`ElectricianProfile` and `VerificationDocument` start in `PENDING` status; `User.isVerified = False`).
-  - Providers cannot sign in until an **Admin** approves their application; thereafter, login requires **Email + Password + registered NID number**.
-- **Focused Provider Workspace & Collapsible Overview Stats:** Toggle **Overview Stats** in the top bar (Total Earnings, Customer Rating, Assigned Jobs, Hourly Rate) and navigate cleanly across **Assigned Jobs** (showing provider-to-customer distance in km, **Accept Job** + **Reject** reason modal for `PENDING` jobs, and locked **Chat** prior to acceptance), **Open Bids Board**, inline **Previous Activity** (with `All`/`Completed`/`Cancelled` filters and search), and **Job Map**.
-- **Current-Day Interactive Job Map & Nearby Distance Controls:** Displays **today's** (`Asia/Dhaka`) active assigned jobs and open bid requests with a pulsing emerald **Your location** marker matching the customer panel, an on-map **GPS** button (actual device location), and mouse-wheel zoom (`scrollWheelZoom`). Whenever location permission is unavailable or denied, a **fixed center pin** overlay lets the provider zoom/pan with their mouse and click **Set** to pin their exact position. The **Nearby Jobs** panel lets providers quickly set and save their service distance (`5 km`, `10 km`, `15 km`, `25 km`, `50 km`) and filter matching jobs.
-- **Unified Account Settings (`/settings#rates`):** Hourly rate, service radius, bio, **Service Catalog** (`FIXED`, `HOURLY`, `INSPECTION`), **Weekly Working Days & Hours** (presets + individual `Sun`–`Sat` toggles), and **Time-Off** scheduling are all managed together under **Account Settings**.
-- **Job Management, Live Timer & Billing:** Advance dispatch status (`ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`) with automatic start/stop **Work Timer**, **Accept** / **Reject** `PENDING` requests within the **1-hour window** (unanswered requests automatically discard from both queues after 1 hour: `BOOKING_EXPIRED`) or **Cancel** prior to `IN_PROGRESS`, issue or update itemized invoices (including `৳0` invoices before payment; hidden and locked once payment is settled), file disputes if needed, and acknowledge customer payments.
+  - Application at `/register?role=ELECTRICIAN` includes a required **Primary Category** selector (17 categories), Skills, hourly rate validation (`>= ৳100/hr`), **optional profile photo** (initials avatar default), NID, and a transparent **"How it works for specialists"** guide stating the **10% commission** policy—with full top error summary and field-level validation (no silent submit).
+  - Providers require **Admin approval** before login, then sign in with **Email + Password + registered NID number**.
+- **Provider Options Sidebar & Schedule Separation:**
+  - **Assigned Jobs:** Shows active accepted/in-progress jobs (`Rate ৳X/hr · Bill after work` for direct jobs, `Quoted ৳X` for bids — **no premature `"You receive"` / net earnings on accept**; final net earning shows only after completion and payment).
+  - **Confirmed Schedule:** Dedicated tab positioned directly before `New Requests`, strictly displaying **future-day accepted bookings (tomorrow onwards in `Asia/Dhaka`)** with locked time slots so overlapping bookings are blocked automatically while keeping present-day jobs cleanly in **Assigned Jobs**.
+  - **New Requests:** Direct pending booking requests (with 1-hour accept/reject timer) and Open Bid Requests (empty-start quote input, inline `> ৳0` validation, commission preview, confirm dialog, plus **Edit** & **Withdraw** before customer acceptance).
+  - **Previous Activity & Job Map:** Newest-first completed/cancelled job history (`WorkDurationTimer` + invoice totals) and interactive **Job Map** (`5`–`50 km` radius filtering, GPS + fixed center pin).
+- **Wallet, Commission Due & Direct Billing (`InvoiceModal`):**
+  - **Wallet & Earnings:** Displays **Total Balance** (net), **Commission Due (Cash)**, breakdown rows (`Deducted`/`Due`/`Paid`/`Waived`/`Reversed`), `24h` grace countdown & suspension banners, and **Pay Due** via **Total Balance** or personal **bKash / Nagad / Rocket / SSLCommerz** (supporting partial oldest-first payoff).
+  - **Direct Hourly vs. Bid Billing:** For completed **Direct Bookings**, providers manage final billing after clicking **Mark Job Completed** by entering **Hours Worked** (calculated from their hourly rate) or custom Labor/Parts amounts without any "agreed quote" lock; **Open Request Bids** keep separate accepted-quote verification.
 
 ### 3. Admin Panel (`/admin` & Django Admin `/admin/`)
 - **Vertical Left Modules Sidebar:**
-  - **Overview:** Live KPI cards for **Total Revenue**, **Platform Earnings** (10% commission), **Total Bookings**, and **Registered Users**, plus an interactive **Business Analytics** suite (`AdminBusinessAnalytics`) featuring **Daily (`7D`/`14D`/`30D`)**, **Month-wise (`Jan`–`Dec`)**, and **Year-wise** selectors/charts, **Revenue vs. Bookings** toggle, clickable month/year filtering that updates every visual, **Booking Funnel** donut chart, **Payment Channels** & **Top Service Categories** breakdowns, **Business Health** metrics (`Completion Rate`, `Avg Order Value`, `Action Queue`), **Refresh**, and **Export CSV**.
-  - **Verification Queue:** Inspect pending service provider applicants with their **profile photo**, **NID number**, **Trade License / Certification**, city, experience, and skills — then **Approve** or **Deny** with a rejection reason. Approving syncs `ElectricianProfile`, `VerificationDocument`, `User.isVerified = True`, and sends an in-app notification.
-  - **User Directory:** Search, **Export CSV**, and manage **verified/approved** customers, service providers, and admins (`Suspend Access` / `Activate`). Unverified/pending providers remain strictly in the Verification Queue until approved.
-  - **Dispute Desk:** Review and resolve or reject customer/provider booking disputes with resolution notes.
-  - **Categories:** Create new household/commercial service categories and toggle active/inactive availability (`/api/admin/categories`).
-  - **Audit Logs:** Inspect chronological system and admin action logs.
-- **Tools & Portal:** Upload an admin avatar file or set a photo URL (`/api/admin/avatar`), click the header avatar to preview it full-size, or launch the **Django Admin Portal** (`http://localhost:8000/admin/`).
+  - **Overview:** Live KPI cards (**Total Revenue**, **Platform Earnings** 10% commission, **Total Bookings**, **Registered Users**) + interactive **Business Analytics** (`AdminBusinessAnalytics`) with **Daily (`7D`/`14D`/`30D`)**, **Month-wise (`Jan`–`Dec`)**, and **Year-wise** selectors, **Revenue vs. Bookings** toggle, clickable drill-downs, **Booking Funnel**, **Payment Channels**, **Top Categories**, **Business Health**, and **Export CSV**.
+  - **Commission Ledger:** Dedicated admin ledger reconciling **Commission Collected (Online)**, **Commission Due Outstanding (Cash)**, **Total Collected**, and **Commission This Month (`Asia/Dhaka`)**, plus per-job commission rows (`Deducted` / `Due` / `Paid` / `Waived` / `Reversed`), legacy-job markers, and **Provider Commission Due & Suspended Accounts** with audited manual **Mark Paid** / **Waive** actions.
+  - **Verification Queue:** Inspect pending applicants' profile photo, NID number, Trade License, skills, primary category, and hourly rate — then **Approve** or **Deny** with reason.
+  - **User Directory, Dispute Desk, Categories & Audit Logs:** Manage verified users (`Suspend`/`Activate`), resolve disputes, create/toggle all **17** service categories, and review immutable chronological `AuditLog` entries.
+- **Tools & Portal:** Upload admin avatar (`jpg`/`png`/`webp`), preview full-size avatar, or open **Django Admin** (`http://localhost:8000/admin/`).
 
 ---
 
 ## 🗄️ Database Schema & ER Diagram
 
-The Django backend normalizes the platform across **19 core relational models**:
+The Django backend normalizes the platform across **23 core relational models**:
 
 ```mermaid
 erDiagram
     User ||--o| ElectricianProfile : "owns profile"
     User ||--o{ Address : "saves"
+    User ||--o{ RevokedToken : "blacklists"
     User ||--o{ Booking : "creates as customer"
     User ||--o{ Review : "writes"
     User ||--o{ Message : "sends"
@@ -221,6 +223,7 @@ erDiagram
     ElectricianProfile ||--o{ TimeOff : "blocks"
     ElectricianProfile ||--o{ Booking : "assigned to"
     ElectricianProfile ||--o{ Quote : "submits"
+    ElectricianProfile ||--o{ CommissionLedger : "tracked in"
 
     Category ||--o{ Service : "categorizes"
 
@@ -228,11 +231,13 @@ erDiagram
     Booking ||--o{ BookingStatusHistory : "tracks"
     Booking ||--o{ Quote : "receives"
     Booking ||--o| Invoice : "billed by"
+    Booking ||--o{ CommissionLedger : "accounts for"
     Booking ||--o| Review : "rated via"
     Booking ||--o{ Message : "discusses in"
     Booking ||--o{ Dispute : "disputed in"
 
     Invoice ||--o{ Payment : "settled via"
+    Payment ||--o| CommissionLedger : "creates"
 
     User {
         uuid id PK
@@ -258,9 +263,22 @@ erDiagram
         string city
         boolean isOnline
         enum verificationStatus "PENDING | APPROVED | REJECTED"
+        boolean isSuspended
+        datetime dueGraceDeadline
         float hourlyRate
         float ratingAverage
         int reviewCount
+    }
+
+    CommissionLedger {
+        uuid id PK
+        uuid bookingId FK
+        uuid paymentId FK
+        float grossAmount
+        float commissionRate
+        float commissionAmount
+        float netPayout
+        enum status "DEDUCTED | DUE | SETTLED | WAIVED | REVERSED"
     }
 
     VerificationDocument {
@@ -342,26 +360,27 @@ erDiagram
 
 ## ⚡ Key Functional Highlights
 
-### 1. Geospatial Electrician Discovery (`ST_Distance_Sphere`)
-- **Bounding Box Pre-filtering:** Computes a minimum/maximum latitude and longitude bounding box based on the search center and radius in kilometers before computing exact spherical distance.
-- **Accurate Distance Sorting:** Employs MySQL `ST_Distance_Sphere(POINT(lng, lat), POINT(e_lng, e_lat))` (with automatic Haversine mathematical fallback in offline mode) to yield distance in kilometers with zero query degradation.
+### 1. Geospatial Specialist Discovery (Bounding-Box + Haversine)
+- **Bounding Box Pre-filtering:** Computes a minimum/maximum latitude and longitude bounding box based on the search center and radius in kilometers (`electricians/geo.py`).
+- **Accurate Distance Sorting:** Computes spherical Haversine distance (`calculate_distance_km`), supports `"Showing X of Y specialists"` pagination (`Load More`), word-boundary category search (so queries like `AC`, `TV`, or `CCTV` match cleanly), and `"<1 km away"` formatting.
 
-### 2. Double-Booking Prevention & Status Lifecycle
-- **Conflict Checking:** Before a booking is accepted or created, the system checks for any overlapping booking where `scheduledAt` falls within `(existing.scheduledAt - new.duration)` and `(existing.scheduledAt + existing.duration)` under active statuses (`PENDING`, `ACCEPTED`, `ON_THE_WAY`, `IN_PROGRESS`).
+### 2. Double-Booking Prevention & Schedule Lifecycle
+- **Future Slot Locking & Conflict Checking:** Before creating a booking (`POST /api/bookings/direct` / `/open-request`) or accepting one (`ACCEPTED`), atomic `select_for_update()` transactions verify no overlapping active job (`ACCEPTED`, `ON_THE_WAY`, `IN_PROGRESS`) conflicts with `(scheduledAt - buffer)` through `(scheduledAt + duration + 30m buffer)`. Providers view locked future slots in their dedicated **Confirmed Schedule** tab (strictly tomorrow onwards in `Asia/Dhaka`).
 - **Atomic State Transitions:**
   $$\text{PENDING} \longrightarrow \text{ACCEPTED} \longrightarrow \text{ON\_THE\_WAY} \longrightarrow \text{IN\_PROGRESS} \longrightarrow \text{COMPLETED}$$
   *(With branch states: `CANCELLED` — including automatic 1-hour timeout discard for unanswered `DIRECT` bookings — and `DISPUTED`)*.
 - **1-Hour Unaccepted Booking Auto-Discard:** Any `DIRECT` booking remaining `PENDING` for 1 hour without provider acceptance or rejection is automatically discarded (`CANCELLED`, `cancelledBy = None`), removed from both customer and provider active queues, logged in `BookingStatusHistory`, notified to both users, and blocked from late acceptance (`BOOKING_EXPIRED`).
-- **Audited History:** Every transition generates a persistent `BookingStatusHistory` record with actor ID, source status, destination status, timestamp, and optional reason.
+- **Honest Progress & Reminders:** Future jobs show a calm **Scheduled** notice until the provider taps **On The Way** (unlocking the **Sample preview** route map), and upcoming scheduled bookings trigger automated reminders (`dispatch_scheduled_job_reminders`).
 
 ### 3. Conditional Privacy Safeguard
-- In compliance with privacy standards, a customer's specific street address, apartment unit, and telephone number are completely masked (`***-***-XXXX` and `Area visible upon booking acceptance`) until the electrician officially accepts the booking.
+- **Public Surfaces:** Search cards, public specialist profiles, and hero showcase cards display **area/city only** (no NID/license documents, email, phone number, house/road street address, or exact coordinates).
+- **Booking Privacy:** Exact street address, phone numbers, and precise coordinates are masked on `/api/bookings/:id` until the booking advances to an active confirmed state (`ACCEPTED` or later) **and** the viewer is a participant or Admin.
 
 ### 4. Interactive 4-Step Booking Wizard
-1. **Service Selection:** Choose from category-filtered services (inspection, hourly wiring, emergency breaker fix) with transparent pricing.
-2. **Problem Details & Photos:** Detailed problem notes with multi-photo upload support.
-3. **Location, Map Pin Drop & Address Auto-Fill:** Select a saved address or set coordinates via map click, pin drag, **Set Location** presets, or GPS — automatically reverse-geocoding the **Street Address** and **City / Area** (via OpenStreetMap Nominatim) while keeping inputs freely editable.
-4. **Schedule & Priority:** Select scheduled date/time slot, toggle **Normal** vs. **⚡ 24/7 Emergency Dispatch**, review total breakdown, and confirm.
+1. **Service Selection:** Requires explicit selection from the provider's active service catalog (`Next` stays disabled with guidance until chosen, or offers a fallback to Request Service if catalog is empty).
+2. **Problem Details & Photos:** Detailed problem notes with validated multi-photo upload (`jpg`/`png`/`webp`, max `5 MB`).
+3. **Location, Map Pin Drop & Address Auto-Fill:** Prefills only from the logged-in user's Saved Addresses or profile phone (zero fake placeholder data) and supports OpenStreetMap Nominatim reverse-geocoding via map click, pin drag, presets, or GPS.
+4. **Schedule & Priority:** Validates `dd/mm/yyyy` calendar date (`Asia/Dhaka`), blocks conflicting provider time slots live, toggles **Normal** vs. **⚡ 24/7 Emergency Dispatch**, and displays the specialist's `Base Rate` without a premature fixed total on hourly direct jobs.
 
 ### 5. Dual-Engine Interactive Mapping & Fixed Center Pin Fallback
 - **Zero-Config OpenStreetMap / Leaflet:** Fully operational out-of-the-box with free OpenStreetMap tiles, zero API key requirements, responsive mobile heights, and mouse-wheel zoom (`scrollWheelZoom`).
@@ -383,77 +402,85 @@ erDiagram
 - **Persistent Choice:** Automatically remembers your preferred theme in `localStorage` and honors system `prefers-color-scheme`.
 - **Refined Aesthetics:** Dark mode provides high-contrast neon volt accents over deep slate surfaces, while Light mode delivers clean, crisp typography with elegant glassmorphism.
 
+### 9. 10% Commission Model, Cash Due Governance & Direct Hourly Billing
+- **Zero Customer Fee Markup:** Customers pay the agreed quote (`OPEN_REQUEST`) or provider-billed final work total (`DIRECT`) without any added platform surcharge (`1.0×` customer total).
+- **Direct Hourly vs. Bid Separation:** Accepting a direct booking does not credit or preview `"You receive"` earnings prematurely. After completing a direct job, the provider enters **Hours Worked** (`hours × hourlyRate`) or custom labor/parts amounts in `InvoiceModal`; net earnings finalize only after customer payment.
+- **Online vs. Cash Commission:** `PLATFORM_COMMISSION_RATE = 0.10` (`10%`) is deducted automatically on completed online/SSLCommerz payments (90% net payout to provider wallet), while Cash (`CASH` / `COD`) payments add 10% to **Commission Due (Cash)** in `CommissionLedger`.
+- **24h Grace Period & Auto-Suspension:** Reaching `COMMISSION_DUE_LIMIT` (`৳500`; warning at `৳400`) triggers an automated notification and a **`24`-hour (`DUE_GRACE_HOURS = 24`)** countdown. Unsettled balances `>= ৳500` past the deadline auto-suspend search visibility, job acceptance, and quoting while keeping wallet access, active chat, and **Pay Due** (from **Total Balance** or personal bKash/Nagad/Rocket) open for immediate auto-reactivation once paid below `৳500`.
+
 ---
 
 ## 📡 API Specification
 
-Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhost:8000/api/docs`.
+All backend REST endpoints are served under `/api/*` (check `/api/health` for server readiness).
 
-### Authentication (`/api/auth`)
+### Authentication & Notifications (`/api/auth`, `/api/notifications`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Register customer or service provider (NID + profile photo + optional trade license) | No |
-| `POST` | `/api/auth/login` | Authenticate with email/password (plus NID number & admin approval for providers) | No |
-| `POST` | `/api/auth/refresh-token` | Exchange refresh token for fresh access token | Cookie |
-| `POST` | `/api/auth/logout` | Invalidate current refresh token and clear cookie | Cookie |
-| `GET` / `PATCH` | `/api/auth/me` | Fetch or update currently authenticated user's name and phone | Bearer |
-| `POST` | `/api/auth/forgot-password` | Request password reset token | No |
-| `POST` | `/api/auth/reset-password` | Reset password using verified token | No |
+| `POST` | `/api/auth/register` | Register `CUSTOMER` or `ELECTRICIAN` (admin role escalation blocked; optional provider photo) | No |
+| `POST` | `/api/auth/login` | Authenticate with email/password (plus NID & admin approval for providers; `5/min` throttled) | No |
+| `POST` | `/api/auth/refresh` | Rotate HttpOnly refresh token and issue fresh 30-min access JWT | Cookie |
+| `POST` | `/api/auth/logout` | Blacklist refresh token (`RevokedToken`) and clear cookie | Authenticated |
+| `GET` / `PATCH` | `/api/auth/me` | Fetch or update currently authenticated user's profile (`PATCH` / `/api/auth/me/avatar`) | Bearer |
+| `POST` | `/api/auth/forgot-password` & `/reset-password` | Request email/console password reset link and confirm token reset | No |
+| `GET` / `POST` | `/api/notifications/` & `/read-all` | List user notifications (including `24h` due warnings & job reminders) or mark read | Bearer |
 
 ### Admin Console (`/api/admin`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/admin/analytics` | Fetch platform KPIs plus Daily/Month-wise/Year-wise series, funnel breakdown, payment mix & top categories (supports `?view=&year=&month=`) | Admin |
+| `GET` | `/api/admin/analytics` | Live KPIs plus Daily/Month-wise/Year-wise trends, funnel breakdown, payment mix & top categories | Admin |
+| `GET` / `POST` | `/api/admin/commissions` & `/mark-paid` | Reconcile 10% online commission, cash due outstanding, reversals, and manual mark-paid / waive actions | Admin |
 | `GET` | `/api/admin/verifications` | List pending service provider applications with NID & trade license documents | Admin |
 | `POST` | `/api/admin/verifications/:profileId` | Approve or reject a provider application (syncs `isVerified` & documents) | Admin |
-| `GET` | `/api/admin/users` | List verified/approved directory users | Admin |
-| `PATCH` | `/api/admin/users/:id/status` | Activate or suspend a user account | Admin |
-| `GET` | `/api/admin/disputes` | List booking disputes | Admin |
-| `POST` | `/api/admin/disputes/:id/resolve` | Resolve or reject a dispute with notes | Admin |
-| `GET` | `/api/admin/audit-logs` | Fetch recent administrative audit logs | Admin |
-| `POST` | `/api/admin/avatar` | Upload admin avatar file or set avatar URL | Admin |
-| `GET` / `POST` | `/api/admin/categories` | List all service categories or create a new category | Admin |
-| `PATCH` | `/api/admin/categories/:id` | Update category details or toggle active status | Admin |
+| `GET` / `PATCH` | `/api/admin/users` & `/:id/status` | List verified/approved directory users and activate or suspend accounts | Admin |
+| `GET` / `POST` | `/api/admin/disputes` & `/:id/resolve` | List and resolve/reject booking disputes with notes | Admin |
+| `GET` | `/api/admin/audit-logs` | Fetch recent chronological administrative audit logs | Admin |
+| `POST` | `/api/admin/avatar` | Upload validated admin avatar file (`jpg`/`png`/`webp`) | Admin |
+| `GET` / `POST` / `PATCH` | `/api/admin/categories` & `/:id` | List, create, update, or toggle availability across service categories | Admin |
 
 ### Search & Profiles (`/api/electricians`, `/api/search`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/search` | Search verified specialists with geo-radius, category, rating, price, and sorting | No |
-| `GET` | `/api/electricians/:id` | Fetch specialist public profile, services, and reviews | No |
+| `GET` | `/api/search` | Search verified, non-suspended specialists with Haversine radius, word-boundary query, category, rating, and sorting | No |
+| `GET` | `/api/electricians/:id` & `/:id/booked-slots` | Fetch sanitized public profile (`area/city` only, reviews, catalog) and locked future time slots | No |
 | `GET` | `/api/electricians/favorites` | List customer's saved favorite specialists | Customer |
 | `POST` / `DELETE` | `/api/electricians/:id/favorite` | Save or remove a specialist from favorites | Customer |
-| `PATCH` | `/api/electricians/me/profile` | Update specialist bio, radius, coordinates, experience | Electrician |
-| `POST` | `/api/electricians/me/services` | Add a new service to catalog (`FIXED`, `HOURLY`, `INSPECTION`) | Electrician |
-| `PATCH` / `DELETE` | `/api/electricians/me/services/:id` | Update or remove a service | Electrician |
-| `POST` | `/api/electricians/me/availability` | Update weekly recurring availability slots | Electrician |
-| `POST` | `/api/electricians/me/time-off` | Register unavailable time-off dates | Electrician |
-| `POST` | `/api/electricians/me/toggle-online` | Toggle specialist availability online/offline | Electrician |
-| `POST` | `/api/electricians/me/documents` | Upload trade certification or photo ID for admin review | Electrician |
+| `GET` / `PATCH` | `/api/electricians/me/profile` | View/update specialist profile (also syncs due grace/suspension & scheduled reminders) | Electrician |
+| `POST` / `PATCH` / `DELETE` | `/api/electricians/me/services` & `/:id` | Manage provider service catalog (`FIXED`, `HOURLY`, `INSPECTION`) | Electrician |
+| `POST` | `/api/electricians/me/availability` & `/me/time-off` | Update weekly recurring availability slots and time-off dates | Electrician |
+| `POST` | `/api/electricians/me/toggle-online` | Toggle specialist online/offline status | Electrician |
+| `POST` | `/api/electricians/me/documents` | Upload validated NID or trade certification documents for admin review | Electrician |
 
-### Bookings & Lifecycle (`/api/bookings`)
+### Bookings & Quotes (`/api/bookings`, `/api/quotes`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/bookings` | Create direct booking or open request with conflict checks | Customer |
-| `GET` | `/api/bookings` *(or `/my`)* | List user's bookings (auto-discards stale >1h unanswered direct bookings first) | Customer / Pro |
-| `GET` | `/api/bookings/:id` | Get booking detail with privacy masking if not accepted | Authenticated |
-| `PATCH` | `/api/bookings/:id/status` | Advance status (`ACCEPTED`, `ON_THE_WAY`, `IN_PROGRESS`, `COMPLETED`); rejects expired >1h `PENDING` direct bookings (`BOOKING_EXPIRED`) | Provider / Admin |
-| `POST` | `/api/bookings/:id/cancel` | Reject `PENDING` or cancel prior to `IN_PROGRESS` (`BOOKING_LOCKED` after work starts); sends notification | Authenticated |
+| `POST` | `/api/bookings/direct` & `/open-request` | Create direct booking or open bid request with atomic schedule-conflict checks | Customer |
+| `GET` | `/api/bookings/my` & `/open-requests` | List participant bookings (auto-discards stale >1h direct requests) or area open requests | Customer / Pro |
+| `GET` | `/api/bookings/:id` | Get booking detail for participant/Admin only (`401`/`403` otherwise; contact masked until `ACCEPTED`) | Authenticated |
+| `PATCH` | `/api/bookings/:id/status` | Advance status (`ACCEPTED`, `ON_THE_WAY`, `IN_PROGRESS`, `COMPLETED`) with suspension & overlap guards | Provider / Admin |
+| `POST` | `/api/bookings/:id/cancel` | Reject `PENDING` or cancel prior to `IN_PROGRESS` (reverses paid/due commission if applicable) | Authenticated |
+| `POST` / `PATCH` / `DELETE` | `/api/quotes/:bookingId` & `/:quoteId` | Submit, edit, or withdraw provider quotes (`OPEN_REQUEST` only; blocked if suspended) | Electrician |
+| `POST` | `/api/quotes/:bookingId/accept/:quoteId` | Customer accepts quote, locks `estimatedPrice`, and checks provider schedule conflicts | Customer |
 
 ### Invoices & Payments (`/api/invoices`, `/api/payments`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/invoices/:bookingId` *(or `/create`)* | Electrician issues or updates itemized invoice (supports `৳0`; locked after payment: `ALREADY_PAID`) | Electrician |
-| `GET` | `/api/invoices/:bookingId` | Fetch invoice details for a booking | Authenticated |
-| `PATCH` | `/api/invoices/:id/approve` | Customer approves invoice for settlement | Customer |
-| `POST` | `/api/payments/` | Settle payment via bKash/Nagad/Rocket/Card/Cash (requires `COMPLETED` status + issued invoice: `INVOICE_REQUIRED`) | Customer |
-| `POST` | `/api/payments/:paymentId/acknowledge` | Service provider acknowledges payment receipt | Electrician |
+| `POST` / `GET` | `/api/invoices/:bookingId` | Provider issues/updates itemized invoice (locked after payment: `ALREADY_PAID`); participants view invoice | Authenticated |
+| `PATCH` | `/api/invoices/:id/approve` | Customer approves invoice | Customer |
+| `POST` | `/api/payments/` | Submit Cash (`COD`) payment for `COMPLETED` invoiced booking (server-enforced invoice total) | Customer |
+| `POST` | `/api/payments/sslcommerz/init` & `/success` | Initiate SSLCommerz gateway / dev sandbox checkout (`ALLOW_SANDBOX_PAYMENTS` / `DEBUG`) & verify settlement | Customer / Gateway |
+| `POST` | `/api/payments/:id/acknowledge` | Provider acknowledges cash receipt, creating `CommissionLedger` `DUE` entry & syncing `24h` grace | Electrician |
+| `GET` | `/api/payments/earnings` | Fetch provider wallet balance, net earnings, cash commission due breakdown, and `CommissionLedger` history | Electrician |
+| `POST` | `/api/payments/commission-due/pay` | Pay full or partial cash commission due from **Total Balance** or sandbox bKash/Nagad/Rocket/SSLCommerz | Electrician |
 
-### Real-Time Chat (`/api/chat`)
+### Real-Time Chat & AI Assistant (`/api/chat`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/chat/:bookingId` | Fetch chat history for an authorized booking | Authenticated |
-| `POST` | `/api/chat/:bookingId` | Send text message or photo attachment (locked before `ACCEPTED`: `BOOKING_NOT_ACCEPTED`) | Authenticated |
-| `POST` | `/api/chat/:bookingId/read` | Mark all unread messages as read | Authenticated |
+| `POST` | `/api/chat/assistant` | Bilingual AI assistant with live category hourly price ranges (`5/min` + `30/day` anon throttle) | No |
+| `GET` | `/api/chat/unread` | Fetch total and per-booking unread message counts | Authenticated |
+| `GET` | `/api/chat/:bookingId` | Fetch chat history for an authorized booking participant | Authenticated |
+| `POST` | `/api/chat/:bookingId` | Send text message or validated photo attachment (locked before `ACCEPTED`: `BOOKING_NOT_ACCEPTED`) | Authenticated |
+| `POST` | `/api/chat/:bookingId/read` | Mark all unread messages as read (participant/Admin verified) | Authenticated |
 
 ### Reviews, Ratings & Disputes (`/api/reviews`)
 | Method | Endpoint | Description | Auth Required |
@@ -461,36 +488,34 @@ Interactive Swagger / OpenAPI 3.0 documentation is available at `http://localhos
 | `POST` | `/api/reviews` | Submit explicit star rating (1–5, no default) and optional comment after completion | Customer |
 | `GET` | `/api/reviews/electrician/:id` | List verified reviews for a service provider | No |
 | `POST` | `/api/reviews/:id/reply` | Service provider submits public reply to customer review | Electrician |
-| `POST` | `/api/reviews/disputes` | Customer or provider files a booking dispute for Admin review | Authenticated |
+| `POST` | `/api/reviews/disputes` | Customer or provider files a booking dispute with proof attachment for Admin review | Authenticated |
 
 ---
 
-## 🔌 Real-Time Socket.io Gateway
+## 🔌 Real-Time & Live Sync
 
-VoltFix exposes a bidirectional Socket.io gateway on port `8000`:
+VoltFix keeps dashboards, quotes, tracking states, notifications, and booking chats updated automatically via background REST polling + window-focus refresh alongside optional Socket.io channels (`SocketContext.tsx` on `/socket.io`):
 
-| Event Channel | Payload | Description |
+| Channel | Payload | Description |
 |---|---|---|
-| `join_booking` | `{ bookingId }` | Authenticated client joins room for specific booking |
-| `leave_booking`| `{ bookingId }` | Leaves chat room |
+| `join_booking` / `leave_booking` | `{ bookingId }` | Client subscribes/unsubscribes to a specific booking room |
 | `send_message` | `{ bookingId, message, senderId }` | Broadcasts new message to chat participants |
-| `typing` | `{ bookingId, isTyping, userName }` | Real-time typing indicators |
-| `message_read` | `{ bookingId, messageIds }` | Emits read receipts |
-| `notification` | `{ userId, title, body, type }` | Real-time pop-up notification pushed to client |
+| `typing` / `message_read` | `{ bookingId, ... }` | Typing indicators and read receipts |
+| `notification` | `{ userId, title, body, type }` | Real-time status, quote, reminder & due-warning alerts |
 
 ---
 
-## 🔑 Seed Test Accounts
+## 🔑 Seed Test Accounts & Admin Setup
 
-The platform includes pre-seeded accounts configured via `python manage.py seed_voltfix`:
+`python manage.py seed_voltfix` populates demo categories, verified service providers, customers, and sample history. For security, **no admin password is hardcoded in `seed_voltfix.py`** — it reads `SEED_ADMIN_EMAIL` (default `admin@voltfix.com`) and `SEED_ADMIN_PASSWORD` from the environment, skips creation with a warning if `SEED_ADMIN_PASSWORD` is unset, and never resets an existing admin's password.
 
-| Role | Name | Email | Password | Details & Access |
+| Role | Name | Email | Password / Setup | Details & Access |
 |---|---|---|---|---|
-| **Admin** | System Administrator | `admin@voltfix.com` | `Admin@12345` | Full platform governance, license verifications, disputes, metrics (`/admin` and Django Admin at `/admin/`) |
-| **Service Provider** | Tariqul Islam (Master Electrician) | `tariqul.electric@gmail.com` | `Electrician@123` | Verified service provider, dispatch calendar, quotes, invoice creation (`/electrician/dashboard`) |
-| **Customer** | Arif Chowdhury | `arif.chowdhury@gmail.com` | `Customer@123` | Active customer profile, bookings, quote approvals, reviews (`/dashboard`) |
+| **Admin** | System Administrator | `admin@voltfix.com` | Set `SEED_ADMIN_PASSWORD` in `backend/.env` before seeding, or run `python manage.py createsuperuser` *(local dev example: `Admin@12345`)* | Full platform governance, 10% Commission Ledger, verification queue, disputes, metrics (`/admin` and Django Admin `/admin/`) |
+| **Service Provider** | Tariqul Islam (Master Electrician) | `tariqul.electric@gmail.com` | `Electrician@123` *(or `SEED_DEMO_PASSWORD`)* | Verified service provider, **Confirmed Schedule**, quotes, hours-based direct billing, Wallet & Pay Due (`/electrician/dashboard`) |
+| **Customer** | Arif Chowdhury | `arif.chowdhury@gmail.com` | `Customer@123` *(or `SEED_DEMO_PASSWORD`)* | Active customer profile, Saved Specialists, booking wizard, live tracking, reviews (`/dashboard`) |
 
-> 💡 **Quick Sign-In Options:** On the frontend sign-in page (`/login`), click **"As Customer"** or **"As Service Provider"** to autofill credentials into the form with one click. Automatic submission is turned off so you can inspect your credentials before clicking **Sign In**. For the **Admin Dashboard**, enter `admin@voltfix.com` / `Admin@12345` to navigate directly to `/admin`.
+> 💡 **Quick Sign-In Options:** On `/login`, click **"As Customer"** or **"As Service Provider"** to autofill demo customer/provider credentials without auto-submitting. For **Admin** access, sign in with your configured admin email & password (`admin@voltfix.com`) to open `/admin`.
 
 ---
 
@@ -501,7 +526,7 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 | Diagram | File | Description |
 |---|---|---|
 | **Use Case Diagram** | [`diagram/use_case_diagram.png`](diagram/use_case_diagram.png) | Customer, Service Provider, and Admin actors with system boundary & core use cases |
-| **Entity Relationship Diagram (ERD)** | [`diagram/erd.png`](diagram/erd.png) | All 19 normalized Django ORM models across 5 domain modules |
+| **Entity Relationship Diagram (ERD)** | [`diagram/erd.png`](diagram/erd.png) | Normalized Django ORM entity relationships across backend domain modules |
 | **Activity Diagram** | [`diagram/activity_diagram.png`](diagram/activity_diagram.png) | End-to-end booking, 1-hour auto-discard, work timer, invoicing & settlement |
 | **Data Flow Diagram (DFD)** | [`diagram/dfd.png`](diagram/dfd.png) | External entities, core processes (`P1`–`P6`), and data stores (`D1`–`D5`) |
 | **Customer Panel** | [`diagram/customer_panel.png`](diagram/customer_panel.png) | Discovery, 4-step wizard, live tracking, invoice-gated pay & review flow |
@@ -515,19 +540,19 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 1. **Homepage & Household Service Carousel:**
    - Features rapid service search, a continuous right-to-left **Browse by Household Service** carousel (with drag-to-scroll and hover pause), and role-aware hero actions.
 2. **Geospatial Search & Interactive Leaflet Map:**
-   - Visualizes verified electricians with custom electric pin markers and dynamic radius circles, **View Profile** + **Book Direct** actions on every card, a streamlined **Use Device Location** control, mouse-wheel zoom, and **fixed center pin** placement when GPS permission is denied. Includes sidebar filters for distance, ratings, price brackets, and emergency availability.
+   - Visualizes verified specialists across **17 scrollable category pills**, `"Showing X of Y specialists"` pagination (`Load More`), `"New"` badge for 0 reviews, custom map markers, **View Profile** + **Book Direct** actions, **Use Device Location**, and **fixed center pin** placement when GPS permission is denied.
 3. **Specialist Profile (`/electricians/:id`):**
-   - Compact view displaying verified badge, rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, live Online/24-7 Emergency status, **Weekly Hours** (`Today` highlighted in Bangladesh `Asia/Dhaka` time), and **Customer Reviews** from verified completed jobs.
+   - Privacy-safe view showing area/city only (never street/house), verified badge, `"New"` or review-computed rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, **Weekly Hours** (`Asia/Dhaka`), and **Customer Reviews**.
 4. **4-Step Booking Wizard:**
-   - Guided flow preventing user drop-off: Step 1 (Service Selection), Step 2 (Problem Details & Photos), Step 3 (Address & Map Pin with GPS, **Set Location** presets, and automatic OpenStreetMap street address fill), Step 4 (BD `GMT+6` Date/Time Slot & Emergency Dispatch).
-5. **Real-Time Per-Booking Chat Drawer:**
-   - Slide-over live messaging panel (locked until the provider accepts the booking) supporting photo sharing, live typing indicators, read receipts, and `Asia/Dhaka` timestamps.
+   - Guided flow: Step 1 (Explicit Service Selection), Step 2 (Problem Details & Photos), Step 3 (Saved Addresses / profile phone prefill + Map Pin with Nominatim reverse-geocoding), Step 4 (`dd/mm/yyyy` schedule slot-conflict guard, Emergency Dispatch toggle, and `Base Rate` summary).
+5. **Real-Time Per-Booking Chat Drawer & Calendar Notifications:**
+   - Conversation-list preview with last-message snippets and unread badges, locked chat until `ACCEPTED`, photo attachments, and `Today / Yesterday / 18 Dec 2026` (`Asia/Dhaka`, **আজ / গতকাল** in বাংলা) notification grouping.
 6. **Service Provider Operations Dashboard (`/electrician/dashboard`):**
-   - Collapsible **Overview Stats** bar, **Assigned Jobs** (showing provider-to-customer distance, **Accept Job** + **Reject** modal, live/stopped **Work Timer**, and chat locked before acceptance), **Open Bids Board**, inline **Previous Activity**, and current-day **Job Map** with on-map **GPS**, mouse-zoom + **fixed center pin** fallback, draggable base marker, and **Nearby Jobs** distance presets (`5`–`50 km`).
-7. **Customer Hub (`/dashboard`) & Live Tracking Detail (`/bookings/:id`):**
-   - Single consolidated active booking card, **Rejected by Specialist** alert notices in Present Tasks, minimized **Live Arrival Tracker** (collapsible map with **Call** and **Chat** buttons beside the counterpart name when minimized), real-time **Work Timer** (`IN_PROGRESS` ➔ `COMPLETED`), cancellation locked after work starts, invoice- and completion-gated **Pay** flow (bKash, Nagad, Rocket, Card, or Cash, hiding internal provider payout amounts from customer views), un-preselected star review modal (`ReviewModal`), Quotes & Bids, Open Request form, and inline **Previous Activity**.
+   - **Assigned Jobs** (`Rate ৳X/hr · Bill after work` for direct jobs / `Quoted ৳X` for bids — earnings finalize after completion & payment), dedicated **Confirmed Schedule** (future-day slots before `New Requests`), **New Requests** (Direct Requests + Open Bid quotes with confirm/edit/withdraw), **Previous Activity**, **Wallet & Earnings** (**Total Balance**, **Commission Due**, `24h` grace warnings, **Pay Due** via balance or mobile banking), and **Job Map**.
+7. **Customer Hub (`/dashboard`), Live Detail (`/bookings/:id`) & Billing (`InvoiceModal`):**
+   - Consolidated active card, honest **Scheduled** status until **On The Way** (**Sample preview** route), real-time **Work Timer**, invoice- and completion-gated **Pay** flow (SSLCommerz / Sandbox Mobile Banking & Cards / Cash, with provider `Hours Worked` billing on direct completed jobs and 10% commission deduction after payment), un-preselected star reviews (`ReviewModal`), Saved Specialists, and `/previous-activity`.
 8. **Admin Control Panel (`/admin`):**
-   - Platform KPIs with interactive **Business Analytics** (Daily trend, clickable Month-wise & Year-wise bar charts, Booking Funnel donut, Payment Channels & Top Categories breakdowns, and Completion Rate / Avg Order Value strip), electrician document verification queue, user account management, dispute mediation, categories, and platform audit trail.
+   - Platform KPIs with interactive **Business Analytics**, **10% Commission Ledger** (online collected, cash due outstanding, reversals, suspended providers, manual mark-paid/waive), Verification Queue, User Directory, Dispute Desk, all **17 Categories**, and Audit Logs.
 9. **Mobile-Friendly & Responsive Layout:**
    - Compact 2-column mobile dashboard navigation, touch-friendly preset modals (replacing browser prompts), responsive maps, wrap-safe filter/action bars, horizontal-scroll tables, scroll-safe dialogs, iOS safe-area bottom navigation clearance (`MobileBottomBar`), and safe-area chat drawer composer.
 10. **Visual User Profile & Navigation Menu:**
@@ -544,37 +569,52 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 - Node.js >= 20.0.0
 - npm >= 10.0.0
 
-### 1. Clone & Install Dependencies
+### 1. Clone, Configure & Install Dependencies
 ```bash
 # Clone the repository
 git clone https://github.com/voltfix/voltfix.git
 cd VoltFix
 
-# Install frontend dependencies
+# Install root + frontend dependencies
 npm install
+cd frontend && npm install --legacy-peer-deps && cd ..
 
 # Install Django backend dependencies
 cd backend
 pip install -r requirements.txt
+
+# Configure local environment variables (required: DJANGO_SECRET_KEY)
+cp .env.example .env
+# In backend/.env for local dev, set e.g.:
+# DJANGO_SECRET_KEY=your-local-dev-secret-at-least-32-chars
+# DJANGO_DEBUG=True
+# DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+# ALLOW_SANDBOX_PAYMENTS=True
+# SEED_ADMIN_EMAIL=admin@voltfix.com
+# SEED_ADMIN_PASSWORD=Admin@12345
 cd ..
 ```
 
-### 2. Initialize Database & Seed Sample Data
+### 2. Initialize Database, Seed & Idempotent Maintenance Commands
 ```bash
 cd backend
 
 # Run Django database migrations
-python manage.py makemigrations
 python manage.py migrate
 
-# Seed database with initial Admin, Categories, Electricians, and Bookings
+# Seed database with initial Admin (if SEED_ADMIN_PASSWORD set), Categories, Electricians, and Customers
 python manage.py seed_voltfix
+
+# Optional idempotent cleanup/migration helpers (safe to re-run):
+python manage.py fix_sqa_data
+python manage.py migrate_commission_model --dry-run
+python manage.py migrate_commission_model
 
 cd ..
 ```
 
 ### 3. Start Development Servers
-Launch the Django backend and Vite frontend in separate terminals:
+Launch the Django backend and Vite frontend in separate terminals (or via `npm run dev` from root if configured):
 ```bash
 # Terminal 1 — Django backend (port 8000)
 cd backend && python manage.py runserver
@@ -584,9 +624,9 @@ cd frontend && npm run dev
 ```
 
 - **Backend API & Django Admin:** `http://127.0.0.1:8000`
-- **Django Admin Portal:** `http://127.0.0.1:8000/admin/` *(Login: `admin@voltfix.com` / `Admin@12345`)*
+- **Django Admin Portal:** `http://127.0.0.1:8000/admin/` *(Sign in with your `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` or superuser)*
 - **Frontend Web UI:** `http://localhost:5173`
-- **Frontend Admin Dashboard:** `http://localhost:5173/admin` *(Login: `admin@voltfix.com` / `Admin@12345`)*
+- **Frontend Admin Dashboard:** `http://localhost:5173/admin`
 - **API Health Check:** `http://127.0.0.1:8000/api/health`
 
 ---
@@ -596,31 +636,30 @@ cd frontend && npm run dev
 VoltFix includes automated test suites for both **Django REST Framework** and **Vitest + React Testing Library**:
 
 ```bash
-# Run backend Django test suite
+# Run backend Django test suite (71 tests; requires DJANGO_SECRET_KEY in backend/.env or environment)
 cd backend
 python manage.py test
 
-# Run frontend TypeScript check, Vite build, and Vitest suite
+# Run frontend TypeScript check, Vite build, and Vitest suite (15 files / 55 tests)
 cd frontend
-npx tsc --noEmit && npm run build && npm test -- --run
+npx tsc --noEmit && npm run build && npx vitest run
 ```
 
 ### Test Coverage Highlights:
-- ✅ **Authentication & Verification:** Customer & Service Provider registration, password hashing, JWT authentication, and approval flows.
-- ✅ **Booking Lifecycle, Guards & Double-Booking Prevention:** Booking creation, interval overlap detection, status progression (`PENDING` ➔ `ACCEPTED` ➔ `ON_THE_WAY` ➔ `IN_PROGRESS` ➔ `COMPLETED`), 1-hour auto-discard of unanswered direct bookings (`BOOKING_EXPIRED`), provider-only work completion, locked cancellation after `IN_PROGRESS`, locked chat before acceptance, and customer notifications on provider rejection (`29` Django tests total across backend apps, including `/api/admin/analytics` period breakdowns).
-- ✅ **Invoice Issuance, Guards & Payments:** Dispatch endpoint (`POST`/`GET /api/invoices/:bookingId`), `৳0` zero-cost invoice support, invoice-required payment gate (`INVOICE_REQUIRED`), post-payment invoice lock (`ALREADY_PAID`), settlement via bKash, Card, and Cash (`COD`), auto-disbursement tracking, and provider earnings totals.
-- ✅ **Reviews, Ratings & Disputes:** Explicit `1–5` star rating requirement (`INVALID_RATING`), optional comments, rating recalculation, and dispute resolution.
-- ✅ **Frontend Unit & UI Tests (`10` files / `32` Vitest tests):** Covers `bookingUtils` (quote matching & 1-hour auto-discard countdown/flags), `numberInput` (leading-zero stripping & realistic bounds), `geocoding` (Nominatim formatting/fallbacks), `workTimer` (live `IN_PROGRESS` stopwatch & frozen `COMPLETED` duration), `dateTime` (`Asia/Dhaka` GMT+6 formatting), `LanguageContext`, `StarRating`, `JobProgressTracker`, `ReviewModal` (no predefined star, required rating validation), and `AdminBusinessAnalytics` (Daily, Month-wise, Year-wise, and breakdown filtering).
-- ✅ **CI Pipeline (GitHub Actions):** Automated backend (`python manage.py test`) and frontend (`tsc`, `vite build`, `vitest`) workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- ✅ **Authentication, Security & Verification (`accounts`):** Role-escalation block (`ADMIN` blocked from public register), min-8 + common password enforcement, `5/min` login throttling, refresh token rotation + `RevokedToken` blacklisting, upload header verification (`jpg`/`png`/`webp`/`pdf`), and Admin NID approval workflow.
+- ✅ **Booking Lifecycle, Schedule Conflicts & Reminders (`bookings`):** Direct & Open Request creation, quote submit/edit/withdraw/accept validation, future-slot overlap prevention (`409 SCHEDULE_CONFLICT`), upcoming job reminders, 1-hour auto-discard (`BOOKING_EXPIRED`), participant-only booking detail & contact masking, and lock enforcement.
+- ✅ **10% Commission, Invoices & Cash Due Governance (`invoices`):** Provider-managed invoices, `৳0` zero-cost invoices, server-authoritative totals, SSLCommerz validation & dev sandbox gating (`ALLOW_SANDBOX_PAYMENTS`), Cash acknowledgement -> `CommissionLedger` `DUE` entry, `৳400` warn / `৳500` `24h` grace countdown / auto-suspension & auto-reactivation, partial due payoff via balance/mobile banking, refund reversals, and idempotent `migrate_commission_model` + `seed_voltfix` checks (`71` Django tests total).
+- ✅ **Frontend Unit & UI Tests (`15` files / `55` Vitest tests):** Covers `bookingUtils` (commission split, Direct vs. Bid helpers, future-only `Confirmed Schedule` filtering, 1-hour auto-discard countdown), `walletAndReceipt` (customer total-only receipt, provider 10% split, direct hours billing without quote-change lock), `bookingSchedule` (slot conflict blocking in Step 4), `search` (all 17 category pills, `"Showing X of Y"`, Bangla localization, `Load More`, `EmptyState`), `notificationDate` (`Today / Yesterday / date` & Bangla in `Asia/Dhaka`), `dateTime`, `numberInput`, `geocoding`, `workTimer`, `LanguageContext`, `StarRating`, `JobProgressTracker`, `ReviewModal`, `AdminBusinessAnalytics`, and `ElectricianMap`.
+- ✅ **CI Pipeline (GitHub Actions):** Automated backend (`python manage.py test` with CI test env vars) and frontend (`npm run build`) workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ---
 
 ## 🛡️ Security, Privacy & Performance
 
-- **SQL & Input Safety:** Django ORM parameterized queries prevent SQL injection, paired with DRF serializer validation and React Hook Form + Zod frontend schemas.
-- **Token & Session Security:** PyJWT access/refresh tokens (`accounts/authentication.py`), Django Admin session isolation, and origin-restricted CORS (`django-cors-headers`).
-- **Privacy Masking:** Customer contact numbers and street addresses are sealed behind booking-acceptance and role checks, preventing off-platform leakage prior to job acceptance.
-- **Outside-Click Safe Popups & Audit Trail:** Header notification/chat/profile popups close cleanly on outside click or route navigation, and administrative actions record immutable `AuditLog` entries.
+- **Environment-First Secrets & Fail-Closed Production Defaults:** `DJANGO_SECRET_KEY` is mandatory (no insecure fallback), `DJANGO_DEBUG` and `ALLOW_SANDBOX_PAYMENTS` default to `False`, `SECURE_SSL_REDIRECT` + `SECURE_HSTS_SECONDS` + `HttpOnly`/`Secure`/`SameSite=Lax` cookies activate in production, and the DRF Browsable API is disabled when `DEBUG=False`.
+- **RBAC, Throttling & Token Rotation:** DRF defaults to `IsAuthenticated`; access JWTs expire in `30` minutes with `7`-day rotating/blacklisted refresh tokens (`RevokedToken`), per-endpoint throttling (`login: 5/min`, `ai_anon: 5/min`, `ai_daily: 30/day`, `ai_user: 60/min`), and strict participant/admin ownership checks across bookings, invoices, payments, and chat.
+- **Validated Media Uploads (`voltfix/uploads.py`):** Verifies actual image/PDF binary headers, enforces a `5 MB` cap, rejects `.svg`/HTML/executables, saves randomized filenames, and serves uploads with `X-Content-Type-Options: nosniff`.
+- **Privacy Masking & Immutable Audit Trail:** Public search/profile responses strip PII/documents/exact coordinates, booking street addresses & phone numbers stay masked until `ACCEPTED`, popups close cleanly on outside clicks, and administrative actions record immutable `AuditLog` entries.
 
 ---
 
