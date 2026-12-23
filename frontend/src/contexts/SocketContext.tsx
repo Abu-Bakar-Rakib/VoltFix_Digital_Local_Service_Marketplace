@@ -42,11 +42,13 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 10000);
     window.addEventListener('focus', fetchNotifications);
+    window.addEventListener('voltfix_refresh_notifications', fetchNotifications);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
       window.removeEventListener('focus', fetchNotifications);
+      window.removeEventListener('voltfix_refresh_notifications', fetchNotifications);
     };
   }, [user]);
 

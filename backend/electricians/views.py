@@ -48,9 +48,9 @@ def get_profile_by_id(request, id):
 @api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])
 def my_profile_view(request):
-    from invoices.views import enforce_expired_due_grace_periods
+    from invoices.views import sync_provider_due_and_suspension
     profile, _ = ElectricianProfile.objects.get_or_create(user=request.user)
-    enforce_expired_due_grace_periods([profile])
+    sync_provider_due_and_suspension(profile, actor=request.user)
     profile.refresh_from_db()
     if request.method == 'GET':
         return api_success(data=ElectricianProfileSerializer(profile).data)

@@ -1109,6 +1109,15 @@ class PaymentBusinessLogicTests(TestCase):
             earn_short = self.client.get('/api/payments/earnings').json()['data']
             self.assertEqual(earn_short['totalBalance'], 200.0)
             self.assertEqual(earn_short['commissionDue'], 500.0)
+            self.assertTrue(earn_short['graceActive'])
+            self.assertIsNotNone(earn_short['dueGraceDeadline'])
+            self.assertTrue(
+                Notification.objects.filter(
+                    user=self.electrician_user,
+                    title__icontains='24 Hours',
+                    message__icontains='will be suspended',
+                ).exists()
+            )
             self.assertFalse(earn_short['canPayFromTotalBalance'])
             self.assertEqual(earn_short['walletShortfall'], 300.0)
 

@@ -734,7 +734,7 @@ def get_earnings(request):
         | Q(paymentMethod__in=['COD', 'CASH'])
     ).select_related('booking', 'customer').order_by('-createdAt')
     all_ledger_qs = all_entries.select_related('booking', 'customer').order_by('-createdAt')
-    enforce_expired_due_grace_periods([profile])
+    sync_provider_due_and_suspension(profile, actor=request.user)
     profile.refresh_from_db()
     suspend_limit = get_suspend_limit()
     warn_limit = get_warn_limit()

@@ -361,6 +361,11 @@ export const Navbar: React.FC = () => {
                                             navigate('/electrician/dashboard?tab=bids');
                                           } else if (n.type === 'QUOTE' && !isElectrician) {
                                             navigate('/dashboard?tab=open-requests');
+                                          } else if (
+                                            isElectrician &&
+                                            (n.entityType === 'ElectricianProfile' || n.entityType === 'CommissionLedger')
+                                          ) {
+                                            navigate('/electrician/dashboard?tab=earnings');
                                           } else if (n.entityType === 'BOOKING' && n.entityId) {
                                             navigate(`/bookings/${n.entityId}`);
                                           }

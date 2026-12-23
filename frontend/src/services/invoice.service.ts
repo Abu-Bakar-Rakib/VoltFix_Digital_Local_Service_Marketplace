@@ -37,6 +37,7 @@ export const invoiceService = {
 
   async acknowledgePayment(paymentId: string): Promise<Payment> {
     const res = await api.post<ApiResponse<Payment>>(`/payments/${paymentId}/acknowledge`);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 
@@ -52,6 +53,7 @@ export const invoiceService = {
 
   async getEarnings(): Promise<any> {
     const res = await api.get<ApiResponse<any>>('/payments/earnings');
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 
@@ -62,6 +64,7 @@ export const invoiceService = {
     mobileAccount?: string;
   }): Promise<any> {
     const res = await api.post<ApiResponse<any>>('/payments/commission-due/pay', payload);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
 };
