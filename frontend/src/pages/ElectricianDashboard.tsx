@@ -50,7 +50,9 @@ import {
   formatAutoDiscardCountdown,
   getBookingActivityDate,
   getBookingAgreedAmount,
+  getDirectBookingRate,
   getPendingAutoDiscardRemainingMs,
+  isBidBooking,
   sortPreviousActivityStack,
 } from '../utils/bookingUtils';
 import { getBookingDistanceKm } from '../utils/distance';
@@ -892,19 +894,43 @@ export const ElectricianDashboard: React.FC = () => {
                                   </span>
                                 )}
                                 {(() => {
-                                  const grossAmt = Math.round(b.invoice ? (b.invoice.totalAmount || b.invoice.laborCost || getBookingAgreedAmount(b)) : getBookingAgreedAmount(b));
-                                  const split = computeCommissionBreakdown(grossAmt);
-                                  const netAmt = b.invoice?.netPayout !== undefined ? Math.round(b.invoice.netPayout) : split.netPayout;
-                                  if (b.invoice?.status === 'PAID' || b.status === 'COMPLETED') {
+                                  if (b.invoice?.status === 'PAID') {
+                                    const grossAmt = Math.round(Number(b.invoice.totalAmount || b.invoice.laborCost || 0));
+                                    const split = computeCommissionBreakdown(grossAmt, b.invoice.commissionRate ?? 0.10);
+                                    const netAmt = b.invoice.netPayout !== undefined ? Math.round(b.invoice.netPayout) : split.netPayout;
                                     return (
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                        {b.invoice?.status === 'PAID' ? 'PAID' : 'COMPLETED'} ৳{grossAmt.toLocaleString('en-US')} · {isBn ? 'নিট' : 'Net'} ৳{netAmt.toLocaleString('en-US')}
+                                        {isBn ? 'পরিশোধিত' : 'PAID'} ৳{grossAmt.toLocaleString('en-US')} · {isBn ? 'নিট আয়' : 'Net'} ৳{netAmt.toLocaleString('en-US')}
                                       </span>
                                     );
                                   }
+                                  if (b.status === 'COMPLETED') {
+                                    if (b.invoice) {
+                                      const billedAmt = Math.round(Number(b.invoice.totalAmount || 0));
+                                      return (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                          {isBn ? `বিল ৳${billedAmt.toLocaleString('en-US')} · পেমেন্ট অপেক্ষমাণ` : `Billed ৳${billedAmt.toLocaleString('en-US')} · Awaiting payment`}
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                                        {isBn ? 'সম্পন্ন · চূড়ান্ত বিল তৈরি করুন' : 'Completed · Issue final invoice'}
+                                      </span>
+                                    );
+                                  }
+                                  if (isBidBooking(b)) {
+                                    const quotedAmt = Math.round(getBookingAgreedAmount(b));
+                                    return (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                                        {isBn ? 'কোট' : 'Quoted'} ৳{quotedAmt.toLocaleString('en-US')}
+                                      </span>
+                                    );
+                                  }
+                                  const rateAmt = Math.round(getDirectBookingRate(b, profile?.hourlyRate));
                                   return (
-                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
-                                      {isBn ? 'সম্মত' : 'Agreed'} ৳{grossAmt.toLocaleString('en-US')} · {isBn ? 'আপনি পাবেন' : 'You receive'} ৳{netAmt.toLocaleString('en-US')}
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10">
+                                      {isBn ? `রেট ৳${rateAmt.toLocaleString('en-US')}/ঘণ্টা · কাজ শেষে বিল` : `Rate ৳${rateAmt.toLocaleString('en-US')}/hr · Bill after work`}
                                     </span>
                                   );
                                 })()}
@@ -1085,7 +1111,9 @@ export const ElectricianDashboard: React.FC = () => {
                                 <span>{b.addressCity || 'Dhaka'}</span>
                                 <span>·</span>
                                 <span className="font-semibold text-amber-600 dark:text-amber-400">
-                                  ৳{Math.round(getBookingAgreedAmount(b)).toLocaleString('en-US')}
+                                  {isBn
+                                    ? `রেট ৳${Math.round(getDirectBookingRate(b, profile?.hourlyRate)).toLocaleString('en-US')}/ঘণ্টা · কাজ শেষে বিল`
+                                    : `Rate ৳${Math.round(getDirectBookingRate(b, profile?.hourlyRate)).toLocaleString('en-US')}/hr · Bill after work`}
                                 </span>
                               </p>
                             </div>
@@ -1973,24 +2001,35 @@ export const ElectricianDashboard: React.FC = () => {
                         })}
 
                         {pendingJobs.map((b) => {
-                          const grossAmt = Math.round(Number(b.invoice?.totalAmount ?? getBookingAgreedAmount(b)));
-                          const split = computeCommissionBreakdown(grossAmt, b.invoice?.commissionRate ?? 0.10);
+                          const hasInvoice = Boolean(b.invoice);
+                          const grossAmt = Math.round(Number(b.invoice?.totalAmount ?? 0));
+                          const rateAmt = Math.round(getDirectBookingRate(b, profile?.hourlyRate));
+                          const bidJob = isBidBooking(b);
+                          const quotedAmt = bidJob ? Math.round(getBookingAgreedAmount(b)) : 0;
                           return (
                             <div key={b.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs bg-slate-50/40 dark:bg-slate-900/20">
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-mono font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                                    {b.invoice ? (isBn ? 'পেমেন্ট অপেক্ষমাণ' : 'Awaiting Payment') : (isBn ? 'ইনভয়েস বাকি' : 'Awaiting Invoice')}
+                                    {hasInvoice ? (isBn ? 'পেমেন্ট অপেক্ষমাণ' : 'Awaiting Payment') : (isBn ? 'ইনভয়েস বাকি' : 'Awaiting Invoice')}
                                   </span>
                                 </div>
                                 <p className="text-slate-500 dark:text-slate-400">
                                   {formatNotificationDate(b.invoice?.createdAt || b.updatedAt || b.scheduledAt, language)} · {b.customer?.name || 'Customer'}
                                 </p>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                                  {isBn
-                                    ? `মোট ৳${grossAmt.toLocaleString('en-US')} → কমিশন (১০%) −৳${split.commissionAmount.toLocaleString('en-US')} → প্রাপ্য ৳${split.netPayout.toLocaleString('en-US')}`
-                                    : `Total ৳${grossAmt.toLocaleString('en-US')} → Commission (10%) −৳${split.commissionAmount.toLocaleString('en-US')} → Est. net ৳${split.netPayout.toLocaleString('en-US')}`}
+                                  {hasInvoice
+                                    ? (isBn
+                                      ? `চূড়ান্ত বিল ৳${grossAmt.toLocaleString('en-US')} — গ্রাহক পেমেন্ট করার পর নিট আয় হিসাব হবে`
+                                      : `Final bill ৳${grossAmt.toLocaleString('en-US')} issued — earning finalizes after customer payment`)
+                                    : bidJob
+                                      ? (isBn
+                                        ? `কোট ৳${quotedAmt.toLocaleString('en-US')} — পেমেন্টের জন্য ইনভয়েস তৈরি করুন`
+                                        : `Quoted ৳${quotedAmt.toLocaleString('en-US')} — issue invoice to request payment`)
+                                      : (isBn
+                                        ? `রেট ৳${rateAmt.toLocaleString('en-US')}/ঘণ্টা — কাজের ঘণ্টা/পরিমাণ অনুযায়ী ইনভয়েস তৈরি করুন`
+                                        : `Rate ৳${rateAmt.toLocaleString('en-US')}/hr — issue invoice based on completed hours/work`)}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2 shrink-0">

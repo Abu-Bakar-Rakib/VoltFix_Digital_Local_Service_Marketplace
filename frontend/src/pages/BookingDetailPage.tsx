@@ -13,7 +13,7 @@ import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
-import { computeCommissionBreakdown, getBookingAgreedAmount } from '../utils/bookingUtils';
+import { computeCommissionBreakdown, getBookingAgreedAmount, isBidBooking } from '../utils/bookingUtils';
 import {
   formatAutoDiscardCountdown,
   getPendingAutoDiscardRemainingMs,
@@ -518,15 +518,43 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {!latestCompletedPayment && !pendingCashPayment && booking.invoice?.status !== 'PAID' && (
-                  <button
-                    onClick={() => setInvoiceModalOpen(true)}
-                    className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <FileText className="w-4 h-4" />
-                    {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
-                  </button>
-                )}
+                {!latestCompletedPayment && !pendingCashPayment && booking.invoice?.status !== 'PAID' && (() => {
+                  const bidJob = isBidBooking(booking);
+                  const canCreateDirectInvoice = booking.status === 'COMPLETED' || Boolean(booking.invoice);
+                  if (!bidJob && !canCreateDirectInvoice) {
+                    if (!['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS'].includes(booking.status)) return null;
+                    return (
+                      <div className="space-y-1">
+                        <button
+                          type="button"
+                          disabled
+                          className="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700 text-slate-400 dark:text-slate-500 font-bold text-xs flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
+                        >
+                          <FileText className="w-4 h-4" />
+                          {t('createInvoice')}
+                        </button>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                          {isBn
+                            ? 'কাজ সম্পন্ন করার পর ঘণ্টা/কাজের পরিমাণ অনুযায়ী চূড়ান্ত বিল তৈরি করুন।'
+                            : 'Complete the job first to set final hours/work amount and issue the invoice.'}
+                        </p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      onClick={() => setInvoiceModalOpen(true)}
+                      className={
+                        booking.status === 'COMPLETED' && !booking.invoice
+                          ? 'btn-primary w-full justify-center !py-2.5 text-xs flex items-center gap-2 cursor-pointer'
+                          : 'w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-volt-600 dark:text-volt-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer'
+                      }
+                    >
+                      <FileText className="w-4 h-4" />
+                      {booking.invoice ? t('viewManageInvoice') : t('createInvoice')}
+                    </button>
+                  );
+                })()}
 
                 {pendingCashPayment && !latestCompletedPayment && (
                   <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
@@ -878,6 +906,8 @@ export const BookingDetailPage: React.FC = () => {
         invoice={booking.invoice || null}
         isElectrician={isElectrician}
         canPay={booking.status === 'COMPLETED' && Boolean(booking.invoice)}
+        isDirectBooking={!isBidBooking(booking)}
+        hourlyRate={booking.electrician?.hourlyRate}
         isOpen={invoiceModalOpen}
         defaultAmount={getBookingAgreedAmount(booking)}
         electricianName={booking.electrician?.user?.name}

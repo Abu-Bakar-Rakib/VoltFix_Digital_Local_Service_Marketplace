@@ -127,6 +127,30 @@ export const computeCommissionBreakdown = (
   };
 };
 
+/** Return true for open-request / bid bookings (which lock a quoted price), false for direct hourly bookings. */
+export const isBidBooking = (booking: Pick<Booking, 'type' | 'quotes'>): boolean =>
+  booking.type === 'OPEN_REQUEST' || Boolean(booking.quotes?.some((q) => q.status === 'ACCEPTED'));
+
+/** Return the base hourly/service rate for a direct booking before final post-work billing. */
+export const getDirectBookingRate = (
+  booking: Pick<Booking, 'estimatedPrice' | 'service' | 'electrician'>,
+  fallbackHourlyRate?: number
+): number => {
+  if (booking.electrician?.hourlyRate && booking.electrician.hourlyRate > 0) {
+    return Number(booking.electrician.hourlyRate);
+  }
+  if (fallbackHourlyRate && fallbackHourlyRate > 0) {
+    return Number(fallbackHourlyRate);
+  }
+  if (booking.estimatedPrice && booking.estimatedPrice > 0) {
+    return Number(booking.estimatedPrice);
+  }
+  if (booking.service?.basePrice && booking.service.basePrice > 0) {
+    return Number(booking.service.basePrice);
+  }
+  return 200;
+};
+
 export const getBookingAgreedAmount = (booking: Booking): number => {
   const acceptedQuote = booking.quotes?.find((q) => q.status === 'ACCEPTED');
   if (acceptedQuote?.estimatedPrice && acceptedQuote.estimatedPrice > 0) {

@@ -27,6 +27,8 @@ interface InvoiceModalProps {
   invoice: Invoice | null;
   isElectrician: boolean;
   canPay?: boolean;
+  isDirectBooking?: boolean;
+  hourlyRate?: number;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -75,6 +77,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   invoice,
   isElectrician,
   canPay = true,
+  isDirectBooking = false,
+  hourlyRate,
   isOpen,
   onClose,
   onSuccess,
@@ -83,11 +87,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   electricianPhone,
 }) => {
   const { t, language } = useLanguage();
+  const effectiveHourlyRate = Math.max(0, Math.round(Number(hourlyRate || defaultAmount || 200)));
   // Electrician Creation State
   const initialLabor = invoice?.laborCost ?? Math.max(0, defaultAmount || 45);
   const initialParts = invoice?.partsCost ?? 0;
   const [laborCost, setLaborCost] = useState<number>(initialLabor);
   const [partsCost, setPartsCost] = useState<number>(initialParts);
+  const [hoursInput, setHoursInput] = useState<string>('1');
   const [notes, setNotes] = useState<string>(invoice?.notes || 'Standard 90-day electrical work warranty.');
   const [items, setItems] = useState<{ description: string; cost: number }[]>(
     Array.isArray(invoice?.items) && invoice.items.length > 0
@@ -121,6 +127,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (isElectrician) {
       const nextLabor = invoice ? Number(invoice.laborCost) || 0 : Math.max(0, Number(defaultAmount) || 45);
       const nextParts = invoice ? Number(invoice.partsCost) || 0 : 0;
+      const derivedHours =
+        isDirectBooking && effectiveHourlyRate > 0 && nextLabor > 0
+          ? Number((nextLabor / effectiveHourlyRate).toFixed(2))
+          : 1;
+      setHoursInput(String(derivedHours));
       setLaborCost(nextLabor);
       setPartsCost(nextParts);
       setNotes(invoice?.notes || 'Standard 90-day electrical work warranty.');
@@ -130,10 +141,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             description: it.description || '',
             cost: Number(it.cost) || 0,
           }))
-          : [{ description: 'Labor & diagnostic fee', cost: nextLabor }]
+          : [{
+            description: isDirectBooking
+              ? `Service work (${derivedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`
+              : 'Labor & diagnostic fee',
+            cost: nextLabor,
+          }]
       );
     }
-  }, [isOpen, isElectrician, invoice?.id, defaultAmount]);
+  }, [isOpen, isElectrician, invoice?.id, defaultAmount, isDirectBooking, effectiveHourlyRate]);
 
   if (!isOpen) return null;
 
@@ -163,15 +179,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setPartsCost(Math.max(0, sum - laborCost));
   };
 
+  const handleHoursChange = (val: string) => {
+    setHoursInput(val);
+    const parsedHours = parseFloat(val);
+    if (!Number.isNaN(parsedHours) && parsedHours >= 0 && parsedHours <= 240 && effectiveHourlyRate > 0) {
+      const nextLabor = Math.min(MAX_SERVICE_AMOUNT, Math.round(parsedHours * effectiveHourlyRate));
+      setLaborCost(nextLabor);
+      const desc = `Service work (${parsedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`;
+      setItems((prev) => {
+        if (prev.length === 0) return [{ description: desc, cost: nextLabor }];
+        return [{ description: desc, cost: nextLabor }, ...prev.slice(1)];
+      });
+    }
+  };
+
+  const handleLaborInputChange = (nextLabor: number) => {
+    setLaborCost(nextLabor);
+    if (isDirectBooking) {
+      setItems((prev) => {
+        if (prev.length === 0) return [{ description: 'Service work', cost: nextLabor }];
+        return [{ ...prev[0], cost: nextLabor }, ...prev.slice(1)];
+      });
+    }
+  };
+
   // Submit invoice (Electrician)
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     const safeLabor = Number(laborCost) || 0;
-    if (safeLabor !== Number(defaultAmount) && !notes.trim()) {
+    const safeParts = Number(partsCost) || 0;
+    if (!isDirectBooking && safeLabor !== Number(defaultAmount) && !notes.trim()) {
       setError('Please enter a reason note explaining why the labor amount changed from the agreed quote.');
       return;
     }
-    const safeParts = Number(partsCost) || 0;
+    if (isDirectBooking && safeLabor + safeParts <= 0) {
+      setError(
+        language === 'bn'
+          ? 'কাজ ও যন্ত্রাংশের মোট বিল ৳০-এর বেশি হতে হবে।'
+          : 'Final invoice total must be greater than ৳0.'
+      );
+      return;
+    }
     if (safeLabor < 0 || safeParts < 0) {
       setError(
         language === 'bn'
@@ -1017,6 +1065,40 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ) : (
           /* ELECTRICIAN INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-6 space-y-4">
+            {isDirectBooking && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {language === 'bn' ? 'কাজের ঘণ্টা / পরিমাণ অনুযায়ী বিল' : 'Hours & Work Billing (Provider Managed)'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold tabular-nums">
+                    {language === 'bn' ? 'ঘণ্টা রেট:' : 'Hourly Rate:'} ৳{effectiveHourlyRate.toLocaleString('en-US')}/hr
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      {language === 'bn' ? 'কত ঘণ্টা কাজ করেছেন?' : 'Hours Worked'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={240}
+                      step="0.5"
+                      value={hoursInput}
+                      onChange={(e) => handleHoursChange(e.target.value)}
+                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {language === 'bn'
+                      ? 'ঘণ্টা লিখলে রেট অনুযায়ী শ্রম খরচ হিসাব হবে, অথবা নিচে সরাসরি কাজের পরিমাণ অনুযায়ী মোট শ্রম খরচ বসাতে পারবেন।'
+                      : 'Entering hours calculates labor from your hourly rate, or enter any custom final work amount below.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1028,7 +1110,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   max={MAX_SERVICE_AMOUNT}
                   step="0.01"
                   value={laborCost}
-                  onChange={(e) => setLaborCost(handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
+                  onChange={(e) => handleLaborInputChange(handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
@@ -1130,7 +1212,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                   <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                      {language === 'bn' ? 'আপনি পাবেন (নিট আয়):' : 'You receive:'}
+                      {language === 'bn' ? 'নিট আয় (পেমেন্টের পর):' : 'Net earning (after payment):'}
                     </span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
                       ৳{split.netPayout.toLocaleString('en-US')}

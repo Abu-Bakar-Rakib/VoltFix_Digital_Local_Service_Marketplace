@@ -4,6 +4,8 @@ import {
   computeCommissionBreakdown,
   getBookingAgreedAmount,
   getBookingTotalWithFee,
+  getDirectBookingRate,
+  isBidBooking,
 } from '../utils/bookingUtils';
 import { Booking } from '../types';
 
@@ -51,5 +53,26 @@ describe('Commission Model Helpers', () => {
 
     expect(getBookingAgreedAmount(booking)).toBe(1200);
     expect(getBookingTotalWithFee(booking)).toBe(1200);
+  });
+
+  it('distinguishes direct hourly bookings from bid/open-request bookings', () => {
+    const directBooking = {
+      id: 'b-direct',
+      type: 'DIRECT',
+      estimatedPrice: 200,
+      electrician: { hourlyRate: 200 },
+      quotes: [],
+    } as unknown as Booking;
+
+    const bidBooking = {
+      id: 'b-open',
+      type: 'OPEN_REQUEST',
+      estimatedPrice: 1200,
+      quotes: [{ id: 'q-1', status: 'ACCEPTED', estimatedPrice: 1200 }],
+    } as unknown as Booking;
+
+    expect(isBidBooking(directBooking)).toBe(false);
+    expect(isBidBooking(bidBooking)).toBe(true);
+    expect(getDirectBookingRate(directBooking)).toBe(200);
   });
 });

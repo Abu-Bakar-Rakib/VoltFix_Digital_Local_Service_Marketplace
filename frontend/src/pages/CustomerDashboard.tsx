@@ -19,8 +19,10 @@ import {
   getBookingActivityDate,
   getBookingAgreedAmount,
   getBookingTotalWithFee,
+  getDirectBookingRate,
   getPendingAutoDiscardRemainingMs,
   isAutoDiscardedBooking,
+  isBidBooking,
   sortPreviousActivityStack,
 } from '../utils/bookingUtils';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
@@ -506,7 +508,9 @@ export const CustomerDashboard: React.FC = () => {
                     })()}
                     {activeJob.invoice?.status !== 'PAID' && (() => {
                       const hasPendingCash = Boolean(activeJob.payments?.some((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method)));
-                      const canPay = activeJob.status === 'COMPLETED' && !hasPendingCash;
+                      const hasInvoice = Boolean(activeJob.invoice);
+                      const canPay = activeJob.status === 'COMPLETED' && hasInvoice && !hasPendingCash;
+                      const rateAmt = Math.round(getDirectBookingRate(activeJob));
                       return (
                         <button
                           type="button"
@@ -522,16 +526,22 @@ export const CustomerDashboard: React.FC = () => {
                               ? (isBn ? 'স্পেশালিস্টের নগদ নিশ্চিতকরণের অপেক্ষায়' : 'Cash payment pending specialist confirmation')
                               : canPay
                                 ? 'Pay via SSLCommerz or Cash'
-                                : isBn
-                                  ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                                  : 'Available after specialist marks the job Completed'
+                                : activeJob.status !== 'COMPLETED'
+                                  ? (isBn ? 'কাজ সম্পন্ন ও ইনভয়েস তৈরি হলে পেমেন্ট করা যাবে' : 'Available after specialist completes the job and issues an invoice')
+                                  : (isBn ? 'স্পেশালিস্ট চূড়ান্ত ইনভয়েস দিলে পেমেন্ট করা যাবে' : 'Waiting for specialist to issue the final invoice')
                           }
                         >
                           <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
                           <span>
                             {hasPendingCash
                               ? (isBn ? 'ক্যাশ অপেক্ষমাণ' : 'Cash Pending')
-                              : t('payAmount', { amount: Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US') })}
+                              : hasInvoice
+                                ? t('payAmount', { amount: Math.round(Number(activeJob.invoice!.totalAmount)).toLocaleString('en-US') })
+                                : isBidBooking(activeJob)
+                                  ? t('payAmount', { amount: Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US') })
+                                  : activeJob.status === 'COMPLETED'
+                                    ? (isBn ? 'ইনভয়েসের অপেক্ষায়' : 'Awaiting Invoice')
+                                    : (isBn ? `রেট ৳${rateAmt.toLocaleString('en-US')}/ঘণ্টা` : `Rate ৳${rateAmt.toLocaleString('en-US')}/hr`)}
                           </span>
                         </button>
                       );
@@ -780,7 +790,9 @@ export const CustomerDashboard: React.FC = () => {
                             })()}
                             {b.invoice?.status !== 'PAID' && (() => {
                               const hasPendingCash = Boolean(b.payments?.some((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method)));
-                              const canPay = b.status === 'COMPLETED' && !hasPendingCash;
+                              const hasInvoice = Boolean(b.invoice);
+                              const canPay = b.status === 'COMPLETED' && hasInvoice && !hasPendingCash;
+                              const rateAmt = Math.round(getDirectBookingRate(b));
                               return (
                                 <button
                                   type="button"
@@ -796,16 +808,22 @@ export const CustomerDashboard: React.FC = () => {
                                       ? (isBn ? 'স্পেশালিস্টের নগদ নিশ্চিতকরণের অপেক্ষায়' : 'Cash payment pending specialist confirmation')
                                       : canPay
                                         ? 'Pay via SSLCommerz or Cash'
-                                        : isBn
-                                          ? 'কাজ সম্পন্ন হলে পেমেন্ট করা যাবে'
-                                          : 'Available after specialist marks the job Completed'
+                                        : b.status !== 'COMPLETED'
+                                          ? (isBn ? 'কাজ সম্পন্ন ও ইনভয়েস তৈরি হলে পেমেন্ট করা যাবে' : 'Available after specialist completes the job and issues an invoice')
+                                          : (isBn ? 'স্পেশালিস্ট চূড়ান্ত ইনভয়েস দিলে পেমেন্ট করা যাবে' : 'Waiting for specialist to issue the final invoice')
                                   }
                                 >
                                   <CreditCard className={`w-3.5 h-3.5 ${canPay ? 'text-slate-950' : 'text-slate-400'}`} />
                                   <span>
                                     {hasPendingCash
                                       ? (isBn ? 'ক্যাশ অপেক্ষমাণ' : 'Cash Pending')
-                                      : t('payAmount', { amount: Math.round(getBookingTotalWithFee(b)).toLocaleString('en-US') })}
+                                      : hasInvoice
+                                        ? t('payAmount', { amount: Math.round(Number(b.invoice!.totalAmount)).toLocaleString('en-US') })
+                                        : isBidBooking(b)
+                                          ? t('payAmount', { amount: Math.round(getBookingTotalWithFee(b)).toLocaleString('en-US') })
+                                          : b.status === 'COMPLETED'
+                                            ? (isBn ? 'ইনভয়েসের অপেক্ষায়' : 'Awaiting Invoice')
+                                            : (isBn ? `রেট ৳${rateAmt.toLocaleString('en-US')}/ঘণ্টা` : `Rate ৳${rateAmt.toLocaleString('en-US')}/hr`)}
                                   </span>
                                 </button>
                               );
@@ -1525,7 +1543,9 @@ export const CustomerDashboard: React.FC = () => {
           bookingId={payModalBooking.id}
           invoice={payModalBooking.invoice || null}
           isElectrician={false}
-          canPay={payModalBooking.status === 'COMPLETED'}
+          canPay={payModalBooking.status === 'COMPLETED' && Boolean(payModalBooking.invoice)}
+          isDirectBooking={!isBidBooking(payModalBooking)}
+          hourlyRate={payModalBooking.electrician?.hourlyRate}
           isOpen={true}
           defaultAmount={getBookingAgreedAmount(payModalBooking)}
           electricianName={payModalBooking.electrician?.user?.name}

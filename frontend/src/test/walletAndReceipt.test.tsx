@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { LanguageProvider } from '../contexts/LanguageContext';
+import { invoiceService } from '../services/invoice.service';
 import { Invoice } from '../types';
 
 const paidInvoice: Invoice = {
@@ -66,5 +67,62 @@ describe('Customer Receipt & Provider Commission Split', () => {
     expect(screen.getByText('−৳120')).toBeInTheDocument();
     expect(screen.getByText('Your net earning:')).toBeInTheDocument();
     expect(screen.getByText('৳1,080')).toBeInTheDocument();
+  });
+
+  it('lets provider set direct booking final amount from hours worked without agreed-quote error', async () => {
+    const spy = vi.spyOn(invoiceService, 'createInvoice').mockResolvedValueOnce({} as Invoice);
+    const onSuccess = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-direct-1"
+          invoice={null}
+          isElectrician={true}
+          isDirectBooking={true}
+          hourlyRate={200}
+          defaultAmount={200}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={onSuccess}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText(/Hours & Work Billing/i)).toBeInTheDocument();
+    const hoursInput = screen.getByDisplayValue('1');
+    fireEvent.change(hoursInput, { target: { value: '2' } });
+
+    expect(screen.getByText('৳400')).toBeInTheDocument();
+    expect(screen.getByText('৳360')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Issue Invoice to Customer/i }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith(
+        'bk-direct-1',
+        expect.objectContaining({ laborCost: 400, partsCost: 0 })
+      );
+    });
+    expect(onSuccess).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('keeps bid invoice quote-change note requirement separate from direct booking', () => {
+    render(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-bid-1"
+          invoice={null}
+          isElectrician={true}
+          isDirectBooking={false}
+          defaultAmount={1200}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.queryByText(/Hours & Work Billing/i)).not.toBeInTheDocument();
   });
 });
