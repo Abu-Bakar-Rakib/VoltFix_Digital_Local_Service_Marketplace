@@ -521,60 +521,6 @@ class Command(BaseCommand):
                 }
             )
 
-            # Booking 2: IN_PROGRESS
-            Booking.objects.get_or_create(
-                bookingNumber='VF-2026-1002',
-                defaults={
-                    'customer': customers[1],
-                    'electrician': approved[1],
-                    'status': BookingStatus.IN_PROGRESS,
-                    'type': BookingType.DIRECT,
-                    'isEmergency': False,
-                    'problemDescription': 'Level 2 EV fast charger installation in private garage.',
-                    'scheduledAt': timezone.now() - timedelta(hours=2),
-                    'estimatedDurationMin': 180,
-                    'addressStreet': 'House 14, Sector 3, Uttara',
-                    'addressCity': 'Dhaka',
-                    'addressLat': 23.8710,
-                    'addressLng': 90.4010,
-                    'customerPhone': customers[1].phone or '+8801822233344',
-                    'electricianPhone': approved[1].user.phone,
-                }
-            )
-
-            # Booking 3: OPEN_REQUEST
-            b3, _ = Booking.objects.get_or_create(
-                bookingNumber='VF-2026-1003',
-                defaults={
-                    'customer': customers[2],
-                    'status': BookingStatus.PENDING,
-                    'type': BookingType.OPEN_REQUEST,
-                    'isEmergency': False,
-                    'problemDescription': 'Need complete IPS inverter and 4 battery bank rewiring in Dhanmondi residence.',
-                    'scheduledAt': timezone.now() + timedelta(days=1),
-                    'estimatedDurationMin': 120,
-                    'addressStreet': 'Apartment 5B, Road 6, Dhanmondi',
-                    'addressCity': 'Dhaka',
-                    'addressLat': 23.7480,
-                    'addressLng': 90.3750,
-                    'customerPhone': customers[2].phone or '+8801933344455',
-                }
-            )
-
-            # Quote on Booking 3
-            Quote.objects.get_or_create(
-                booking=b3,
-                electrician=approved[2],
-                defaults={
-                    'estimatedPrice': 110.0,
-                    'laborCost': 60.0,
-                    'partsCost': 50.0,
-                    'estimatedDurationMin': 120,
-                    'note': 'Can visit tomorrow 10 AM. Will supply heavy copper battery cables.',
-                    'status': QuoteStatus.PENDING
-                }
-            )
-
-            self.stdout.write(self.style.SUCCESS('✅ Sample Bookings, Invoices, Payments, Quotes, and Reviews seeded.'))
+            self.stdout.write(self.style.SUCCESS('✅ Sample Bookings, Invoices, Payments, and Reviews seeded.'))
 
         self.stdout.write(self.style.SUCCESS('🎉 VoltFix Django Database successfully seeded! Ready for development.'))
