@@ -548,9 +548,6 @@ export const AdminDashboard: React.FC = () => {
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
                       Specialist Verification Queue
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Specialists awaiting identity and trade license verification.
-                    </p>
                   </div>
                 </div>
 
@@ -652,9 +649,6 @@ export const AdminDashboard: React.FC = () => {
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
                       User Directory
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      View and manage registered customers, certified trade specialists, and admin accounts.
-                    </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="relative w-full sm:w-72">
@@ -774,9 +768,6 @@ export const AdminDashboard: React.FC = () => {
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
                       Dispute Desk
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Customer grievances, dispute mediation, and refund requests.
-                    </p>
                   </div>
                 </div>
 
@@ -868,9 +859,6 @@ export const AdminDashboard: React.FC = () => {
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
                       Audit Logs
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Chronological record of administrative decisions, logins, and status transitions.
-                    </p>
                   </div>
                 </div>
 
@@ -915,9 +903,6 @@ export const AdminDashboard: React.FC = () => {
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">
                     {isBn ? 'সার্ভিস ক্যাটাগরি ম্যানেজমেন্ট' : 'Service Category Management'}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {isBn ? 'নতুন সার্ভিস ক্যাটাগরি যোগ করুন বা সক্রিয়/নিষ্ক্রিয় করুন।' : 'Add new household & office service categories or toggle availability.'}
-                  </p>
                 </div>
 
                 <form
