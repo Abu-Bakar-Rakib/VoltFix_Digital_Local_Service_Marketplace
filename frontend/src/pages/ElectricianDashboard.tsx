@@ -808,8 +808,8 @@ export const ElectricianDashboard: React.FC = () => {
                             }`}
                         >
                           <div className="space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap min-w-0">
                                 <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
                                 <StatusBadge status={b.status} />
                                 <WorkDurationTimer
@@ -875,7 +875,7 @@ export const ElectricianDashboard: React.FC = () => {
                                   );
                                 })()}
                               </div>
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
                                 {formatBdDateTime(b.scheduledAt)}
                               </span>
                             </div>
