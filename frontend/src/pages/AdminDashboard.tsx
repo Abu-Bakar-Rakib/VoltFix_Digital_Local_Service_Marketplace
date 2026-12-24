@@ -380,11 +380,9 @@ export const AdminDashboard: React.FC = () => {
                       </span>
                       {mod.count !== undefined && (
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${mod.alert
-                            ? 'bg-amber-500 text-slate-950'
-                            : isActive
-                              ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
-                              : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold leading-none shrink-0 ${isActive
+                            ? 'bg-amber-500 text-slate-950 dark:bg-slate-950/20 dark:text-slate-950'
+                            : 'bg-amber-500 text-slate-950'
                             }`}
                         >
                           {mod.count}
