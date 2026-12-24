@@ -23,14 +23,10 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Send,
-  Power,
   Compass,
   History,
   MessageSquare,
   Search,
-  BarChart3,
-  ChevronDown,
-  ChevronUp,
   X,
 } from 'lucide-react';
 import {
@@ -42,7 +38,6 @@ import { useChat } from '../contexts/ChatContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserAvatar } from '../components/common/UserAvatar';
-import { ProfilePhotoModal } from '../components/common/ProfilePhotoModal';
 import { formatBdDateTime, formatBdTime, formatNotificationDate, getBdStartOfToday } from '../utils/dateTime';
 import {
   computeCommissionBreakdown,
@@ -65,7 +60,6 @@ export const ElectricianDashboard: React.FC = () => {
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
   const navigate = useNavigate();
-  const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { unreadByBooking, openChat } = useChat();
   const [profile, setProfile] = useState<ElectricianProfile | null>(null);
@@ -73,25 +67,6 @@ export const ElectricianDashboard: React.FC = () => {
   const [openRequests, setOpenRequests] = useState<Booking[]>([]);
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [togglingOnline, setTogglingOnline] = useState<boolean>(false);
-  const [showStats, setShowStats] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('voltfix_provider_show_stats') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const toggleStats = () => {
-    setShowStats((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('voltfix_provider_show_stats', String(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
   const [activeTab, setActiveTab] = useState<'jobs' | 'schedule' | 'bids' | 'map' | 'previous-activity' | 'earnings'>('jobs');
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
@@ -174,19 +149,6 @@ export const ElectricianDashboard: React.FC = () => {
       next.set('tab', tab);
     }
     setSearchParams(next, { replace: true });
-  };
-
-  const handleToggleOnline = async () => {
-    if (!profile) return;
-    setTogglingOnline(true);
-    try {
-      const updated = await electricianService.toggleOnline(!profile.isOnline);
-      setProfile((prev) => (prev ? { ...prev, isOnline: updated.isOnline } : null));
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setTogglingOnline(false);
-    }
   };
 
   const commissionDueAmount = Number(earnings?.commissionDue ?? profile?.commissionDue ?? 0);
@@ -392,89 +354,6 @@ export const ElectricianDashboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#080C14] text-slate-900 dark:text-slate-100 py-5 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="w-full space-y-4 max-w-7xl mx-auto">
-        {/* 3 Separate Header Boxes */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {/* Box 1: Provider Identity */}
-          <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setShowAvatarModal(true)}
-              className="relative group cursor-pointer shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-              title={isBn ? 'প্রোফাইল ছবি দেখুন বা পরিবর্তন করুন' : 'View or manage profile picture'}
-            >
-              <UserAvatar
-                name={profile?.user?.name || user?.name || 'Service Provider'}
-                avatarUrl={profile?.user?.avatarUrl || user?.avatarUrl}
-                className="w-9 h-9 rounded-lg text-xs shadow-xs ring-1 ring-slate-200 dark:ring-white/10"
-              />
-              <div className="absolute inset-0 bg-slate-950/55 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white backdrop-blur-[1px]">
-                <Search className="w-3 h-3 text-amber-400" />
-              </div>
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
-                {profile?.user?.name || user?.name || 'rifat'}
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {profile?.city || 'Dhaka'} • ৳{profile?.hourlyRate || 200}/hr
-              </p>
-            </div>
-          </div>
-
-          {/* Box 2: Overview Stats Toggle */}
-          <button
-            type="button"
-            onClick={toggleStats}
-            aria-expanded={showStats}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs hover:border-amber-500/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                <BarChart3 className="w-4 h-4" />
-              </span>
-              <span className="text-left min-w-0">
-                <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
-                  {showStats
-                    ? (isBn ? 'পরিসংখ্যান লুকান' : 'Minimize Stats')
-                    : (isBn ? 'পরিসংখ্যান দেখুন' : 'Overview Stats')}
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {isBn ? 'আয়, রেটিং ও কাজের সংখ্যা' : 'Earnings, rating & jobs'}
-                </span>
-              </span>
-            </span>
-            {showStats ? (
-              <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-            )}
-          </button>
-
-          {/* Box 3: Availability Status & Toggle */}
-          <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${profile?.isOnline ? 'bg-emerald-500 ring-4 ring-emerald-500/20' : 'bg-slate-400 dark:bg-slate-500'}`}
-              />
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
-                {profile?.isOnline ? t('onlineAcceptingJobs') : t('offlineOnBreak')}
-              </span>
-            </div>
-
-            <button
-              onClick={handleToggleOnline}
-              disabled={togglingOnline}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${profile?.isOnline
-                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xs'
-                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
-                }`}
-            >
-              <Power className="w-3.5 h-3.5" />
-              <span>{profile?.isOnline ? t('goOffline') : t('goOnline')}</span>
-            </button>
-          </div>
-        </div>
-
         {/* Verification Status Banner if not approved */}
         {profile?.verificationStatus !== 'APPROVED' && (
           <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 flex items-start gap-3">
@@ -581,90 +460,6 @@ export const ElectricianDashboard: React.FC = () => {
             <button type="button" onClick={() => setSuspensionActionError(null)} className="cursor-pointer">
               <X className="w-4 h-4" />
             </button>
-          </div>
-        )}
-
-        {/* Compact Metrics Strip (Expandable / Minimizable via Header Button) */}
-        {showStats && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <TakaIcon size="sm" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
-                  {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
-                </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    ৳{earnings ? Number(earnings.totalBalance ?? earnings.totalNet ?? earnings.availableBalance ?? earnings.totalEarnings ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    {(() => {
-                      const cnt = earnings ? (earnings.completedPayouts ?? earnings.completedJobs ?? 0) : 0;
-                      return `• ${cnt} ${isBn ? 'টি পেআউট' : cnt === 1 ? 'payout' : 'payouts'}`;
-                    })()}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                <Star className="w-4 h-4 fill-current" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
-                  {t('customerRating')}
-                </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    {profile?.reviewCount && profile.reviewCount > 0 ? profile.ratingAverage.toFixed(1) : '5.0'}
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    • {profile?.reviewCount && profile.reviewCount > 0 ? `${profile.reviewCount} ${isBn ? 'রিভিউ' : 'reviews'}` : t('topRatedProvider')}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
-                <Wrench className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
-                  {t('assignedJobs')}
-                </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    Total {bookings.filter((b) => b.status !== 'PENDING').length}
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    · Active {activeBookings.length}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-500/10 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
-                  {t('hourlyRateLabel')}
-                </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
-                    ৳{profile?.hourlyRate || 200}/hr
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
-                    • {profile?.city || 'Dhaka'} ({profile?.serviceRadiusKm || 15}km)
-                  </span>
-                </div>
-              </div>
-            </div>
           </div>
         )}
 
@@ -2259,14 +2054,6 @@ export const ElectricianDashboard: React.FC = () => {
             </div>
           </div>
         )}
-
-        <ProfilePhotoModal
-          isOpen={showAvatarModal}
-          onClose={() => setShowAvatarModal(false)}
-          name={profile?.user?.name || user?.name || 'Service Provider'}
-          avatarUrl={profile?.user?.avatarUrl || user?.avatarUrl}
-          onUpdated={() => fetchData(true)}
-        />
       </div>
     </div>
   );

@@ -13,7 +13,10 @@ import {
 } from '../utils/numberInput';
 import { authService } from '../services/auth.service';
 import { electricianService } from '../services/electrician.service';
-import { Category, Service } from '../types';
+import { bookingService } from '../services/booking.service';
+import { invoiceService } from '../services/invoice.service';
+import { Booking, Category, ElectricianProfile, Service } from '../types';
+import { TakaIcon } from '../components/common/TakaIcon';
 import {
   WeeklyScheduleEditor,
   extractScheduleFromSlots,
@@ -40,6 +43,11 @@ import {
   Wrench,
   Plus,
   Calendar,
+  Power,
+  BarChart3,
+  Star,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -79,14 +87,54 @@ export const SettingsPage: React.FC = () => {
   const [timeOffEnd, setTimeOffEnd] = useState('');
   const [timeOffReason, setTimeOffReason] = useState('');
   const [providerNotice, setProviderNotice] = useState<string | null>(null);
+  const [providerProfile, setProviderProfile] = useState<ElectricianProfile | null>(null);
+  const [providerEarnings, setProviderEarnings] = useState<any>(null);
+  const [providerBookings, setProviderBookings] = useState<Booking[]>([]);
+  const [togglingOnline, setTogglingOnline] = useState<boolean>(false);
+  const [showStats, setShowStats] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('voltfix_settings_show_stats');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleStats = () => {
+    setShowStats((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('voltfix_settings_show_stats', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleToggleOnline = async () => {
+    if (!providerProfile) return;
+    setTogglingOnline(true);
+    try {
+      const updated = await electricianService.toggleOnline(!providerProfile.isOnline);
+      setProviderProfile((prev) => (prev ? { ...prev, isOnline: updated.isOnline } : null));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setTogglingOnline(false);
+    }
+  };
 
   const loadProviderData = async () => {
     try {
-      const [p, cats] = await Promise.all([
+      const [p, cats, earn, bks] = await Promise.all([
         electricianService.getMyProfile(),
         electricianService.getCategories().catch(() => []),
+        invoiceService.getEarnings().catch(() => null),
+        bookingService.getMyBookings().catch(() => []),
       ]);
       if (p) {
+        setProviderProfile(p);
         if (p.hourlyRate) setHourlyRate(p.hourlyRate);
         if (p.serviceRadiusKm) setServiceRadiusKm(p.serviceRadiusKm);
         if (p.bio) setBio(p.bio);
@@ -97,6 +145,8 @@ export const SettingsPage: React.FC = () => {
         setAvailEnd(extracted.endTime);
       }
       setCategories(cats);
+      if (earn) setProviderEarnings(earn);
+      setProviderBookings(Array.isArray(bks) ? bks : []);
       if (cats.length > 0 && !newServiceCategory) {
         setNewServiceCategory(cats[0].id);
       }
@@ -155,6 +205,9 @@ export const SettingsPage: React.FC = () => {
             buildAllDaysPayload(availDays, availStart, availEnd)
           ),
         ]);
+        setProviderProfile((prev) =>
+          prev ? { ...prev, hourlyRate, serviceRadiusKm, bio } : prev
+        );
       }
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
@@ -360,6 +413,150 @@ export const SettingsPage: React.FC = () => {
             </div>
           </form>
         </div>
+
+        {/* Provider Availability & Overview Stats (moved from dashboard under Account Settings) */}
+        {isElectrician && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Overview Stats Toggle */}
+              <button
+                type="button"
+                onClick={toggleStats}
+                aria-expanded={showStats}
+                className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs hover:border-amber-500/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                    <BarChart3 className="w-4 h-4" />
+                  </span>
+                  <span className="text-left min-w-0">
+                    <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {showStats
+                        ? (isBn ? 'পরিসংখ্যান লুকান' : 'Minimize Stats')
+                        : (isBn ? 'পরিসংখ্যান দেখুন' : 'Overview Stats')}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {isBn ? 'আয়, রেটিং ও কাজের সংখ্যা' : 'Earnings, rating & jobs'}
+                    </span>
+                  </span>
+                </span>
+                {showStats ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {/* Availability Status & Toggle */}
+              <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${providerProfile?.isOnline ? 'bg-emerald-500 ring-4 ring-emerald-500/20' : 'bg-slate-400 dark:bg-slate-500'}`}
+                  />
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    {providerProfile?.isOnline ? t('onlineAcceptingJobs') : t('offlineOnBreak')}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleOnline}
+                  disabled={togglingOnline || !providerProfile}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 ${providerProfile?.isOnline
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xs'
+                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
+                    }`}
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  <span>{providerProfile?.isOnline ? t('goOffline') : t('goOnline')}</span>
+                </button>
+              </div>
+            </div>
+
+            {showStats && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <TakaIcon size="sm" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                      {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
+                    </span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                        ৳{providerEarnings ? Number(providerEarnings.totalBalance ?? providerEarnings.totalNet ?? providerEarnings.availableBalance ?? providerEarnings.totalEarnings ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 truncate">
+                        {(() => {
+                          const cnt = providerEarnings ? (providerEarnings.completedPayouts ?? providerEarnings.completedJobs ?? 0) : 0;
+                          return `• ${cnt} ${isBn ? 'টি পেআউট' : cnt === 1 ? 'payout' : 'payouts'}`;
+                        })()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                    <Star className="w-4 h-4 fill-current" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                      {t('customerRating')}
+                    </span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                        {providerProfile?.reviewCount && providerProfile.reviewCount > 0 ? providerProfile.ratingAverage.toFixed(1) : (isBn ? 'নতুন' : 'New')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 truncate">
+                        • {providerProfile?.reviewCount && providerProfile.reviewCount > 0 ? `${providerProfile.reviewCount} ${isBn ? 'রিভিউ' : 'reviews'}` : t('topRatedProvider')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                    <Wrench className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                      {t('assignedJobs')}
+                    </span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                        Total {providerBookings.filter((b) => b.status !== 'PENDING').length}
+                      </span>
+                      <span className="text-[11px] text-slate-400 truncate">
+                        · Active {providerBookings.filter((b) => ['ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS'].includes(b.status)).length}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800/80 shadow-xs flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-slate-500/10 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block leading-tight truncate">
+                      {t('hourlyRateLabel')}
+                    </span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-base font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                        ৳{providerProfile?.hourlyRate || hourlyRate || 200}/hr
+                      </span>
+                      <span className="text-[11px] text-slate-400 truncate">
+                        • {providerProfile?.city || 'Dhaka'} ({providerProfile?.serviceRadiusKm || serviceRadiusKm || 15}km)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Service Provider Rates & Trade Profile Card */}
         {isElectrician && (
