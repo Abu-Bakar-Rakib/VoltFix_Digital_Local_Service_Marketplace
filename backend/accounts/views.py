@@ -17,17 +17,52 @@ from .throttles import LoginRateThrottle
 logger = logging.getLogger(__name__)
 
 
-def _set_refresh_cookie(response, refresh_token, request=None):
+VALID_COOKIE_ROLES = ('CUSTOMER', 'ELECTRICIAN', 'ADMIN')
+
+
+def _refresh_cookie_name(role):
+    cleaned = str(role or '').strip().upper()
+    return f'refreshToken_{cleaned}' if cleaned in VALID_COOKIE_ROLES else None
+
+
+def _decode_refresh_user_id(raw_token):
+    import jwt
+    if not raw_token:
+        return None
+    try:
+        payload = jwt.decode(
+            raw_token,
+            settings.SECRET_KEY,
+            algorithms=['HS256'],
+            options={'verify_exp': False},
+        )
+        if payload.get('token_type') != 'refresh':
+            return None
+        return str(payload.get('userId') or '') or None
+    except Exception:
+        return None
+
+
+def _set_refresh_cookie(response, refresh_token, request=None, role=None, set_generic=True):
     is_secure = (not settings.DEBUG) or bool(request and request.is_secure())
-    response.set_cookie(
-        'refreshToken',
-        refresh_token,
-        httponly=True,
-        secure=is_secure,
-        samesite='Lax',
-        path='/',
-        max_age=7 * 24 * 3600,
-    )
+    cookie_kwargs = {
+        'httponly': True,
+        'secure': is_secure,
+        'samesite': 'Lax',
+        'path': '/',
+        'max_age': 7 * 24 * 3600,
+    }
+    if set_generic:
+        response.set_cookie('refreshToken', refresh_token, **cookie_kwargs)
+    role_cookie = _refresh_cookie_name(role)
+    if role_cookie:
+        response.set_cookie(role_cookie, refresh_token, **cookie_kwargs)
+
+
+def _clear_cookie_everywhere(response, name):
+    response.delete_cookie(name, path='/', samesite='Lax')
+    response.delete_cookie(name, path='/')
+    response.delete_cookie(name)
 
 
 def _is_own_uploaded_avatar(user, avatar_url):
@@ -183,7 +218,7 @@ def register_view(request):
         message='Registration successful.',
         status_code=201
     )
-    _set_refresh_cookie(res, refresh_token, request)
+    _set_refresh_cookie(res, refresh_token, request, role=user.role)
     return res
 
 @api_view(['POST'])
@@ -228,18 +263,42 @@ def login_view(request):
         },
         message='Login successful.'
     )
-    _set_refresh_cookie(res, refresh_token, request)
+    _set_refresh_cookie(res, refresh_token, request, role=user.role)
     return res
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def logout_view(request):
-    raw_refresh = request.COOKIES.get('refreshToken') or request.data.get('refreshToken')
-    blacklist_refresh_token(raw_refresh)
+    req_role = str(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '').strip().upper()
+    body_refresh = request.data.get('refreshToken')
+    generic_refresh = request.COOKIES.get('refreshToken')
     res = api_success(data=None, message='Logged out successfully.')
-    res.delete_cookie('refreshToken', path='/', samesite='Lax')
-    res.delete_cookie('refreshToken', path='/')
-    res.delete_cookie('refreshToken')
+
+    if req_role in VALID_COOKIE_ROLES:
+        role_cookie = _refresh_cookie_name(req_role)
+        role_refresh = request.COOKIES.get(role_cookie)
+        blacklist_refresh_token(role_refresh)
+        blacklist_refresh_token(body_refresh)
+        _clear_cookie_everywhere(res, role_cookie)
+
+        role_uid = _decode_refresh_user_id(role_refresh)
+        generic_uid = _decode_refresh_user_id(generic_refresh)
+        if generic_refresh and (not role_uid or generic_uid == role_uid):
+            blacklist_refresh_token(generic_refresh)
+            _clear_cookie_everywhere(res, 'refreshToken')
+    else:
+        raw_refresh = generic_refresh or body_refresh
+        blacklist_refresh_token(raw_refresh)
+        blacklist_refresh_token(body_refresh)
+        _clear_cookie_everywhere(res, 'refreshToken')
+        target_uid = _decode_refresh_user_id(raw_refresh)
+        for r in VALID_COOKIE_ROLES:
+            rc = _refresh_cookie_name(r)
+            rc_val = request.COOKIES.get(rc)
+            if rc_val and (not target_uid or _decode_refresh_user_id(rc_val) == target_uid):
+                blacklist_refresh_token(rc_val)
+                _clear_cookie_everywhere(res, rc)
+
     return res
 
 @api_view(['POST'])
@@ -308,7 +367,16 @@ def reset_password_view(request):
 def refresh_token_view(request):
     import jwt
 
-    token = request.COOKIES.get('refreshToken') or request.data.get('refreshToken')
+    req_role = str(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '').strip().upper()
+    if req_role and req_role not in VALID_COOKIE_ROLES:
+        return api_error('Invalid role requested for token refresh', code='INVALID_REFRESH_TOKEN', status_code=401)
+
+    role_cookie_name = _refresh_cookie_name(req_role) if req_role else None
+    token = (
+        (request.COOKIES.get(role_cookie_name) if role_cookie_name else None)
+        or request.COOKIES.get('refreshToken')
+        or request.data.get('refreshToken')
+    )
     if not token:
         return api_error('Refresh token required', code='MISSING_REFRESH_TOKEN', status_code=401)
 
@@ -329,10 +397,23 @@ def refresh_token_view(request):
     if not user:
         return api_error('User not found or inactive', code='USER_NOT_FOUND', status_code=401)
 
+    if req_role and user.role != req_role:
+        return api_error('Refresh token does not match active panel role', code='INVALID_REFRESH_TOKEN', status_code=401)
+
     blacklist_refresh_token(token)
     access_token, refresh_token = generate_tokens(user)
+    generic_cookie = request.COOKIES.get('refreshToken')
+    generic_uid = _decode_refresh_user_id(generic_cookie)
+    should_update_generic = (not req_role) or (not generic_cookie) or (generic_uid == str(user.id))
+
     res = api_success(data={'accessToken': access_token}, message='Token refreshed successfully.')
-    _set_refresh_cookie(res, refresh_token, request)
+    _set_refresh_cookie(
+        res,
+        refresh_token,
+        request,
+        role=user.role,
+        set_generic=should_update_generic,
+    )
     return res
 
 @api_view(['GET', 'PATCH', 'PUT'])

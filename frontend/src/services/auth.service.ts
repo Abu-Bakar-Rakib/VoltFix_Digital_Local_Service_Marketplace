@@ -13,8 +13,8 @@ export const authService = {
     return res.data.data;
   },
 
-  async logout(): Promise<void> {
-    await api.post('/auth/logout');
+  async logout(role?: string): Promise<void> {
+    await api.post('/auth/logout', role ? { role } : {});
   },
 
   async getMe(): Promise<User> {

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User } from '../types';
 import { authService } from '../services/auth.service';
+import { getJwtRemainingMs, refreshAccessToken } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
@@ -61,6 +62,54 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, []);
 
+  // Keep active role sessions alive across idle intervals & browser sleep by refreshing proactively before 30m JWT expiry
+  useEffect(() => {
+    if (!user) return;
+    let timerId: number | null = null;
+
+    const scheduleRefresh = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      const token = sessionStorage.getItem('voltfix_token');
+      const remainingMs = getJwtRemainingMs(token);
+      if (remainingMs === null) return;
+
+      const refreshLeadMs = 3 * 60_000;
+      if (remainingMs <= refreshLeadMs) {
+        refreshAccessToken();
+        return;
+      }
+      const delay = Math.min(Math.max(5_000, remainingMs - refreshLeadMs), 2_000_000_000);
+      timerId = window.setTimeout(() => {
+        refreshAccessToken();
+      }, delay);
+    };
+
+    const handleWakeup = () => {
+      if (document.visibilityState === 'hidden') return;
+      const remainingMs = getJwtRemainingMs(sessionStorage.getItem('voltfix_token'));
+      if (remainingMs !== null && remainingMs <= 5 * 60_000) {
+        refreshAccessToken();
+      } else {
+        scheduleRefresh();
+      }
+    };
+
+    scheduleRefresh();
+    window.addEventListener('voltfix_token_refreshed', scheduleRefresh);
+    document.addEventListener('visibilitychange', handleWakeup);
+    window.addEventListener('focus', handleWakeup);
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener('voltfix_token_refreshed', scheduleRefresh);
+      document.removeEventListener('visibilitychange', handleWakeup);
+      window.removeEventListener('focus', handleWakeup);
+    };
+  }, [user?.id]);
+
   const login = async (credentials: { email: string; password: string; nidNumber?: string }): Promise<User> => {
     const result = await authService.login(credentials);
     sessionStorage.setItem('voltfix_token', result.accessToken);
@@ -77,8 +126,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = async () => {
+    const activeRole = user?.role;
     try {
-      await authService.logout();
+      await authService.logout(activeRole);
     } catch {
       // Ignore network errors on logout
     } finally {

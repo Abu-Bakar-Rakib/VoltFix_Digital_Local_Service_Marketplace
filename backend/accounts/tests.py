@@ -366,3 +366,45 @@ class SecurityHardeningTests(TestCase):
         for url in ('/api/auth/me', '/api/bookings/my', '/api/payments/earnings', '/api/admin/commissions', '/api/chat/unread'):
             res = self.client.get(url)
             self.assertEqual(res.status_code, 401, f'Expected 401 on {url}, got {res.status_code}')
+
+    def test_multi_role_concurrent_tabs_refresh_and_logout_isolated(self):
+        from electricians.models import ElectricianProfile, VerificationStatus
+
+        cust = User.objects.create_user(email='multicust@example.com', password='StrongPass@2026!', name='Cust', role=User.Role.CUSTOMER)
+        pro = User.objects.create_user(email='multipro@example.com', password='StrongPass@2026!', name='Pro', role=User.Role.ELECTRICIAN, isVerified=True)
+        ElectricianProfile.objects.create(user=pro, verificationStatus=VerificationStatus.APPROVED, hourlyRate=200)
+        admin = User.objects.create_superuser(email='multiadmin@example.com', password='StrongPass@2026!', name='Admin')
+
+        # Log into Customer, then Provider, then Admin in the same browser cookie jar
+        r_c = self.client.post('/api/auth/login', {'email': cust.email, 'password': 'StrongPass@2026!'}, format='json')
+        self.assertEqual(r_c.status_code, 200)
+        r_p = self.client.post('/api/auth/login', {'email': pro.email, 'password': 'StrongPass@2026!'}, format='json')
+        self.assertEqual(r_p.status_code, 200)
+        r_a = self.client.post('/api/auth/login', {'email': admin.email, 'password': 'StrongPass@2026!'}, format='json')
+        self.assertEqual(r_a.status_code, 200)
+
+        # Customer tab refreshes using role=CUSTOMER even after Admin logged in last
+        ref_c = self.client.post('/api/auth/refresh', {'role': 'CUSTOMER'}, format='json')
+        self.assertEqual(ref_c.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ref_c.json()['data']['accessToken']}")
+        me_c = self.client.get('/api/auth/me')
+        self.assertEqual(me_c.status_code, 200)
+        self.assertEqual(me_c.json()['data']['role'], 'CUSTOMER')
+        self.client.credentials()
+
+        # Customer logout only clears CUSTOMER refresh session, keeping ADMIN and ELECTRICIAN active
+        out_c = self.client.post('/api/auth/logout', {'role': 'CUSTOMER'}, format='json')
+        self.assertEqual(out_c.status_code, 200)
+
+        ref_a = self.client.post('/api/auth/refresh', {'role': 'ADMIN'}, format='json')
+        self.assertEqual(ref_a.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ref_a.json()['data']['accessToken']}")
+        me_a = self.client.get('/api/auth/me')
+        self.assertEqual(me_a.json()['data']['role'], 'ADMIN')
+        self.client.credentials()
+
+        ref_p = self.client.post('/api/auth/refresh', {'role': 'ELECTRICIAN'}, format='json')
+        self.assertEqual(ref_p.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ref_p.json()['data']['accessToken']}")
+        me_p = self.client.get('/api/auth/me')
+        self.assertEqual(me_p.json()['data']['role'], 'ELECTRICIAN')
