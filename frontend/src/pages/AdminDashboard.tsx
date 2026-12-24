@@ -60,6 +60,7 @@ export const AdminDashboard: React.FC = () => {
   const [savingCat, setSavingCat] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN'>('ALL');
 
   // Verification modal state
   const [selectedProfile, setSelectedProfile] = useState<ElectricianProfile | null>(null);
@@ -215,14 +216,29 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const normalizeUserRole = (r?: string) => (r === 'ELECTRICIAN' ? 'SERVICE_PROVIDER' : (r || 'CUSTOMER'));
+
+  const roleCounts = users.reduce(
+    (acc, u) => {
+      const nr = normalizeUserRole(u.role);
+      if (nr === 'CUSTOMER') acc.CUSTOMER += 1;
+      else if (nr === 'SERVICE_PROVIDER') acc.SERVICE_PROVIDER += 1;
+      else if (nr === 'ADMIN') acc.ADMIN += 1;
+      return acc;
+    },
+    { CUSTOMER: 0, SERVICE_PROVIDER: 0, ADMIN: 0 }
+  );
+
   const filteredUsers = users.filter((u) => {
+    const normRole = normalizeUserRole(u.role);
+    if (roleFilter !== 'ALL' && normRole !== roleFilter) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
       u.name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
-      u.role.toLowerCase().includes(q) ||
-      u.role.replace(/_/g, ' ').toLowerCase().includes(q) ||
+      normRole.toLowerCase().includes(q) ||
+      normRole.replace(/_/g, ' ').toLowerCase().includes(q) ||
       (u.phone && u.phone.includes(q))
     );
   });
@@ -709,7 +725,28 @@ export const AdminDashboard: React.FC = () => {
                     <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-mono text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="py-3 px-4">User</th>
-                        <th className="py-3 px-4">Role</th>
+                        <th className="py-3 px-4">
+                          <div className="inline-flex items-center gap-2">
+                            <span>Role</span>
+                            <div className="relative inline-flex items-center">
+                              <Filter className={`w-3 h-3 absolute left-2 pointer-events-none ${roleFilter !== 'ALL' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
+                              <select
+                                aria-label={isBn ? 'রোল ফিল্টার' : 'Filter by role'}
+                                value={roleFilter}
+                                onChange={(e) => setRoleFilter(e.target.value as 'ALL' | 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN')}
+                                className={`pl-6 pr-2 py-1 rounded-lg border text-[10px] font-sans font-semibold normal-case tracking-normal focus:outline-none focus:border-amber-500 cursor-pointer transition-colors ${roleFilter !== 'ALL'
+                                  ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                                  }`}
+                              >
+                                <option value="ALL">{isBn ? `সব (${users.length})` : `All (${users.length})`}</option>
+                                <option value="CUSTOMER">{isBn ? `গ্রাহক (${roleCounts.CUSTOMER})` : `Customer (${roleCounts.CUSTOMER})`}</option>
+                                <option value="SERVICE_PROVIDER">{isBn ? `সার্ভিস প্রোভাইডার (${roleCounts.SERVICE_PROVIDER})` : `Service Provider (${roleCounts.SERVICE_PROVIDER})`}</option>
+                                <option value="ADMIN">{isBn ? `অ্যাডমিন (${roleCounts.ADMIN})` : `Admin (${roleCounts.ADMIN})`}</option>
+                              </select>
+                            </div>
+                          </div>
+                        </th>
                         <th className="py-3 px-4">Access Status</th>
                         <th className="py-3 px-4">Registration Date</th>
                         <th className="py-3 px-4 text-right">Access Controls</th>
@@ -719,7 +756,23 @@ export const AdminDashboard: React.FC = () => {
                       {filteredUsers.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-8 text-center text-slate-400">
-                            No users matching "{searchQuery}"
+                            <span>
+                              {searchQuery
+                                ? `No users matching "${searchQuery}"`
+                                : 'No users found for the selected role'}
+                            </span>
+                            {(roleFilter !== 'ALL' || searchQuery) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRoleFilter('ALL');
+                                  setSearchQuery('');
+                                }}
+                                className="ml-2 text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+                              >
+                                {isBn ? 'ফিল্টার রিসেট করুন' : 'Reset filter'}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ) : (
