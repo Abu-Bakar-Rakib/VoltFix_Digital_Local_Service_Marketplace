@@ -798,7 +798,7 @@ def admin_users_list(request):
 
     from django.db.models import Q
     role = request.query_params.get('role')
-    qs = User.objects.filter(
+    qs = User.objects.select_related('electricianProfile').filter(
         ~Q(role=User.Role.ELECTRICIAN) | Q(electricianProfile__verificationStatus='APPROVED')
     )
     if role:

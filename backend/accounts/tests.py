@@ -407,4 +407,34 @@ class SecurityHardeningTests(TestCase):
         self.assertEqual(ref_p.status_code, 200)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ref_p.json()['data']['accessToken']}")
         me_p = self.client.get('/api/auth/me')
+        self.assertEqual(me_p.status_code, 200)
         self.assertEqual(me_p.json()['data']['role'], 'ELECTRICIAN')
+
+    def test_admin_user_directory_reflects_provider_offline_as_inactive(self):
+        from electricians.models import ElectricianProfile, VerificationStatus
+
+        admin = User.objects.create_superuser(email='diradmin@example.com', password='StrongPass@2026!', name='Dir Admin')
+        pro = User.objects.create_user(email='dirpro@example.com', password='StrongPass@2026!', name='Dir Pro', role=User.Role.ELECTRICIAN, isVerified=True)
+        ElectricianProfile.objects.create(user=pro, verificationStatus=VerificationStatus.APPROVED, isOnline=True, hourlyRate=200)
+        cust = User.objects.create_user(email='dircust@example.com', password='StrongPass@2026!', name='Dir Cust', role=User.Role.CUSTOMER)
+
+        # Initially online
+        self.client.force_authenticate(user=admin)
+        users_res = self.client.get('/api/admin/users').json()['data']
+        pro_row = next(u for u in users_res if u['email'] == pro.email)
+        cust_row = next(u for u in users_res if u['email'] == cust.email)
+        self.assertTrue(pro_row['isActive'])
+        self.assertIs(pro_row['isOnline'], True)
+        self.assertIsNone(cust_row['isOnline'])
+
+        # Provider goes offline -> Admin directory sees isOnline=False while isActive stays True
+        self.client.force_authenticate(user=pro)
+        tog_off = self.client.post('/api/electricians/me/toggle-online', {}, format='json')
+        self.assertEqual(tog_off.status_code, 200)
+        self.assertIs(tog_off.json()['data']['isOnline'], False)
+
+        self.client.force_authenticate(user=admin)
+        users_after = self.client.get('/api/admin/users').json()['data']
+        pro_after = next(u for u in users_after if u['email'] == pro.email)
+        self.assertTrue(pro_after['isActive'])
+        self.assertIs(pro_after['isOnline'], False)

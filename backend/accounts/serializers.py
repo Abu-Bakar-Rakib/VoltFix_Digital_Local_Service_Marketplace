@@ -8,13 +8,23 @@ class PublicUserSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    isOnline = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
             'id', 'name', 'email', 'phone', 'avatarUrl',
-            'role', 'isVerified', 'isActive', 'createdAt', 'updatedAt'
+            'role', 'isVerified', 'isActive', 'isOnline', 'createdAt', 'updatedAt'
         ]
         read_only_fields = ['id', 'isVerified', 'createdAt', 'updatedAt']
+
+    def get_isOnline(self, obj):
+        if getattr(obj, 'role', '') != User.Role.ELECTRICIAN:
+            return None
+        profile = getattr(obj, 'electricianProfile', None)
+        if not profile:
+            return None
+        return bool(profile.isOnline)
 
 class AddressSerializer(serializers.ModelSerializer):
     class Meta:

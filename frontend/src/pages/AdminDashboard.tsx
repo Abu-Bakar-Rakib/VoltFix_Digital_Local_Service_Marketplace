@@ -641,7 +641,26 @@ export const AdminDashboard: React.FC = () => {
             )}
 
             {/* TAB 2: User Access Directory */}
-            {activeTab === 'users' && (
+            {activeTab === 'users' && (() => {
+              const getDirectoryStatus = (u: User) => {
+                if (!u.isActive) {
+                  return {
+                    label: 'SUSPENDED',
+                    badgeCls: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20',
+                  };
+                }
+                if (u.role === 'ELECTRICIAN' && u.isOnline === false) {
+                  return {
+                    label: 'INACTIVE',
+                    badgeCls: 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-white/10',
+                  };
+                }
+                return {
+                  label: 'ACTIVE',
+                  badgeCls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20',
+                };
+              };
+              return (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -665,8 +684,15 @@ export const AdminDashboard: React.FC = () => {
                       onClick={() =>
                         downloadCsv(
                           'voltfix-users.csv',
-                          ['Name', 'Email', 'Phone', 'Role', 'Active', 'Created At'],
-                          filteredUsers.map((u) => [u.name, u.email, u.phone || '', u.role, u.isActive, u.createdAt || ''])
+                          ['Name', 'Email', 'Phone', 'Role', 'Status', 'Created At'],
+                          filteredUsers.map((u) => [
+                            u.name,
+                            u.email,
+                            u.phone || '',
+                            u.role,
+                            getDirectoryStatus(u).label,
+                            u.createdAt || '',
+                          ])
                         )
                       }
                       className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
@@ -724,15 +750,17 @@ export const AdminDashboard: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-3 px-4">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center gap-1.5 ${u.isActive
-                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
-                                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20'
-                                  }`}
-                              >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                                {u.isActive ? 'ACTIVE' : 'SUSPENDED'}
-                              </span>
+                              {(() => {
+                                const st = getDirectoryStatus(u);
+                                return (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center gap-1.5 ${st.badgeCls}`}
+                                  >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                    {st.label}
+                                  </span>
+                                );
+                              })()}
                             </td>
                             <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
                               {formatBdDate(u.createdAt)}
@@ -757,7 +785,8 @@ export const AdminDashboard: React.FC = () => {
                   </table>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* TAB 3: Disputes Desk */}
             {activeTab === 'disputes' && (

@@ -22,6 +22,7 @@ export interface User {
   isVerified: boolean;
   avatarUrl?: string;
   isActive: boolean;
+  isOnline?: boolean | null;
   createdAt: string;
 }
 
