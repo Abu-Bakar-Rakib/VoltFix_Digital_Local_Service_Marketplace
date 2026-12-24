@@ -24,7 +24,7 @@ const PROVIDER: ElectricianProfile = {
     id: 'u-pro',
     name: 'Tariqul Islam',
     email: '',
-    role: 'ELECTRICIAN',
+    role: 'SERVICE_PROVIDER',
     isVerified: true,
     isActive: true,
     createdAt: '',

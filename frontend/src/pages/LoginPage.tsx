@@ -25,7 +25,7 @@ export const LoginPage: React.FC = () => {
   const location = useLocation();
   const redirectTarget = searchParams.get('redirect') || (location.state as any)?.from || '/';
 
-  const [loginRole, setLoginRole] = useState<'CUSTOMER' | 'ELECTRICIAN'>('CUSTOMER');
+  const [loginRole, setLoginRole] = useState<'CUSTOMER' | 'SERVICE_PROVIDER'>('CUSTOMER');
   const prefillEmail = (location.state as { prefillEmail?: string } | null)?.prefillEmail || '';
   const [email, setEmail] = useState(prefillEmail);
   const [password, setPassword] = useState('');
@@ -46,8 +46,8 @@ export const LoginPage: React.FC = () => {
       });
       if (loggedUser?.role === 'CUSTOMER') {
         navigate(redirectTarget !== '/' ? redirectTarget : '/dashboard', { replace: true, state: location.state });
-      } else if (loggedUser?.role === 'ELECTRICIAN') {
-        navigate(redirectTarget !== '/' ? redirectTarget : '/electrician/dashboard', { replace: true, state: location.state });
+      } else if (loggedUser?.role === 'SERVICE_PROVIDER') {
+        navigate(redirectTarget !== '/' ? redirectTarget : '/service-provider/dashboard', { replace: true, state: location.state });
       } else if (loggedUser?.role === 'ADMIN') {
         navigate(redirectTarget !== '/' ? redirectTarget : '/admin', { replace: true, state: location.state });
       } else {
@@ -63,7 +63,7 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleSelectRole = (roleType: 'CUSTOMER' | 'ELECTRICIAN') => {
+  const handleSelectRole = (roleType: 'CUSTOMER' | 'SERVICE_PROVIDER') => {
     setLoginRole(roleType);
     setError(null);
   };
@@ -156,13 +156,13 @@ export const LoginPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => handleSelectRole('ELECTRICIAN')}
-                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'ELECTRICIAN'
+                onClick={() => handleSelectRole('SERVICE_PROVIDER')}
+                className={`h-10 px-3.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] ${loginRole === 'SERVICE_PROVIDER'
                   ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-amber-500/20'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 text-slate-800 dark:text-slate-100'
                   }`}
               >
-                <Wrench className={`w-4 h-4 shrink-0 ${loginRole === 'ELECTRICIAN' ? 'text-slate-950' : 'text-amber-600 dark:text-amber-400'}`} />
+                <Wrench className={`w-4 h-4 shrink-0 ${loginRole === 'SERVICE_PROVIDER' ? 'text-slate-950' : 'text-amber-600 dark:text-amber-400'}`} />
                 <span>{isBn ? 'সার্ভিস প্রোভাইডার' : 'Service Provider'}</span>
               </button>
             </div>

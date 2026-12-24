@@ -72,7 +72,7 @@ const SAMPLE_PROS: ElectricianProfile[] = [
   {
     id: 'pro-tariqul',
     userId: 'u1',
-    user: { id: 'u1', name: 'Tariqul Islam', email: '', role: 'ELECTRICIAN', isVerified: true, isActive: true, createdAt: '' },
+    user: { id: 'u1', name: 'Tariqul Islam', email: '', role: 'SERVICE_PROVIDER', isVerified: true, isActive: true, createdAt: '' },
     bio: 'Master Electrician',
     experienceYears: 12,
     skills: ['House Wiring', 'Circuit Breakers'],
@@ -105,7 +105,7 @@ const SAMPLE_PROS: ElectricianProfile[] = [
   {
     id: 'pro-rafiqul',
     userId: 'u2',
-    user: { id: 'u2', name: 'Rafiqul Hassan', email: '', role: 'ELECTRICIAN', isVerified: true, isActive: true, createdAt: '' },
+    user: { id: 'u2', name: 'Rafiqul Hassan', email: '', role: 'SERVICE_PROVIDER', isVerified: true, isActive: true, createdAt: '' },
     bio: 'Master Plumber',
     experienceYears: 10,
     skills: ['Pipe Leak Repair', 'Sanitary Fittings'],
@@ -144,7 +144,7 @@ const renderSearch = (initialEntry = '/search') =>
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/search" element={<SearchPage />} />
-            <Route path="/electricians/:id" element={<div>Specialist Detail Route</div>} />
+            <Route path="/service-providers/:id" element={<div>Specialist Detail Route</div>} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>

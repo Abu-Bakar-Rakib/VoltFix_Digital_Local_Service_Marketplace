@@ -12,7 +12,7 @@ export const MobileBottomBar: React.FC = () => {
   const getDashboardPath = () => {
     if (!user) return '/login';
     if (user.role === 'ADMIN') return '/admin';
-    if (user.role === 'ELECTRICIAN') return '/electrician/dashboard';
+    if (user.role === 'SERVICE_PROVIDER') return '/service-provider/dashboard';
     return '/dashboard';
   };
 
@@ -32,11 +32,10 @@ export const MobileBottomBar: React.FC = () => {
         {/* 1. Home */}
         <Link
           to="/"
-          className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-            isActive('/')
+          className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${isActive('/')
               ? 'text-volt-600 dark:text-cyan-400 font-extrabold scale-105'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
+            }`}
         >
           <Home className={`w-5 h-5 transition-transform ${isActive('/') ? 'scale-110' : ''}`} />
           <span className="text-[10px] mt-1 tracking-tight">
@@ -48,11 +47,10 @@ export const MobileBottomBar: React.FC = () => {
         {isAdmin ? (
           <Link
             to="/admin?tab=users"
-            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-              location.pathname === '/admin' && location.search.includes('tab=users')
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${location.pathname === '/admin' && location.search.includes('tab=users')
                 ? 'text-amber-600 dark:text-amber-400 font-extrabold scale-105'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
+              }`}
           >
             <Users className="w-5 h-5 transition-transform" />
             <span className="text-[10px] mt-1 tracking-tight">
@@ -61,12 +59,11 @@ export const MobileBottomBar: React.FC = () => {
           </Link>
         ) : isElectrician ? (
           <Link
-            to="/electrician/dashboard?tab=map"
-            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-              location.pathname === '/electrician/dashboard' && location.search.includes('tab=map')
+            to="/service-provider/dashboard?tab=map"
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${location.pathname === '/service-provider/dashboard' && location.search.includes('tab=map')
                 ? 'text-amber-600 dark:text-amber-400 font-extrabold scale-105'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
+              }`}
           >
             <Compass className="w-5 h-5 transition-transform" />
             <span className="text-[10px] mt-1 tracking-tight">
@@ -76,11 +73,10 @@ export const MobileBottomBar: React.FC = () => {
         ) : (
           <Link
             to="/search"
-            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-              isActive('/search') && !isEmergencyActive
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${isActive('/search') && !isEmergencyActive
                 ? 'text-volt-600 dark:text-cyan-400 font-extrabold scale-105'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
+              }`}
           >
             <Search className={`w-5 h-5 transition-transform ${isActive('/search') && !isEmergencyActive ? 'scale-110' : ''}`} />
             <span className="text-[10px] mt-1 tracking-tight">
@@ -93,11 +89,10 @@ export const MobileBottomBar: React.FC = () => {
         {isAdmin ? (
           <Link
             to="/admin?tab=verifications"
-            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
-              location.pathname === '/admin' && location.search.includes('tab=verifications')
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${location.pathname === '/admin' && location.search.includes('tab=verifications')
                 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-lg ring-4 ring-amber-500/30 scale-105'
                 : 'bg-amber-500 text-slate-950 shadow-md hover:bg-amber-400 hover:scale-105'
-            }`}
+              }`}
           >
             <ShieldAlert className="w-5 h-5" />
             <span className="text-[9px] font-black tracking-tight mt-0.5">
@@ -106,12 +101,11 @@ export const MobileBottomBar: React.FC = () => {
           </Link>
         ) : isElectrician ? (
           <Link
-            to="/electrician/dashboard?tab=bids"
-            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
-              location.pathname === '/electrician/dashboard' && location.search.includes('tab=bids')
+            to="/service-provider/dashboard?tab=bids"
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${location.pathname === '/service-provider/dashboard' && location.search.includes('tab=bids')
                 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-lg ring-4 ring-amber-500/30 scale-105'
                 : 'bg-amber-500 text-slate-950 shadow-md hover:bg-amber-400 hover:scale-105'
-            }`}
+              }`}
           >
             <Briefcase className="w-5 h-5" />
             <span className="text-[9px] font-black tracking-tight mt-0.5">
@@ -121,11 +115,10 @@ export const MobileBottomBar: React.FC = () => {
         ) : (
           <Link
             to="/search?emergencyOnly=true"
-            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${
-              isEmergencyActive
+            className={`flex flex-col items-center justify-center -mt-4 py-1 px-3.5 rounded-full transition-all duration-200 ${isEmergencyActive
                 ? 'bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow-lg ring-4 ring-rose-500/30 scale-105'
                 : 'bg-rose-500 text-white shadow-md hover:bg-rose-600 hover:scale-105'
-            }`}
+              }`}
           >
             <div className="relative">
               <PhoneCall className="w-5 h-5" />
@@ -140,11 +133,10 @@ export const MobileBottomBar: React.FC = () => {
         {/* 4. Dashboard / Account */}
         <Link
           to={getDashboardPath()}
-          className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-            isActive('/dashboard', false) || isActive('/admin', false) || isActive('/electrician/dashboard', false) || isActive('/login')
+          className={`flex flex-col items-center justify-center py-1 px-3 rounded-2xl transition-all duration-200 ${isActive('/dashboard', false) || isActive('/admin', false) || isActive('/service-provider/dashboard', false) || isActive('/login')
               ? 'text-volt-600 dark:text-cyan-400 font-extrabold scale-105'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
+            }`}
         >
           {user ? (
             <ShieldCheck className="w-5 h-5 text-emerald-500" />

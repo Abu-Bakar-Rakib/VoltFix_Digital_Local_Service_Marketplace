@@ -417,7 +417,7 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
                 )}
 
                 <Link
-                  to={`/electricians/${elec.id}`}
+                  to={`/service-providers/${elec.id}`}
                   className="block text-center text-xs font-bold py-2 rounded-xl bg-volt-500 text-slate-950 hover:bg-volt-400 transition-colors shadow-sm"
                 >
                   {t('viewProfileAndBook')}

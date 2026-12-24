@@ -35,7 +35,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
 
   if (!isOpen || !electrician) return null;
 
-  const fallbackRedirect = `/electricians/${electrician.id}?openBooking=true${service ? `&serviceId=${service.id}` : ''}`;
+  const fallbackRedirect = `/service-providers/${electrician.id}?openBooking=true${service ? `&serviceId=${service.id}` : ''}`;
   const targetRedirect = redirectUrl || fallbackRedirect;
 
   const handleGoToLogin = () => {

@@ -13,7 +13,7 @@ class DisputeStatus(models.TextChoices):
 class ReportTargetType(models.TextChoices):
     REVIEW = 'REVIEW', 'Review'
     USER = 'USER', 'User'
-    ELECTRICIAN = 'ELECTRICIAN', 'Electrician'
+    SERVICE_PROVIDER = 'SERVICE_PROVIDER', 'Service Provider'
     BOOKING = 'BOOKING', 'Booking'
 
 class ReportStatus(models.TextChoices):

@@ -120,7 +120,7 @@ def dispatch_scheduled_job_reminders(user=None, bookings=None, now=None):
             and b.scheduledAt
             and window_start <= b.scheduledAt <= window_end
         ]
-    elif user and getattr(user, 'role', '') == 'ELECTRICIAN':
+    elif user and getattr(user, 'role', '') in ('SERVICE_PROVIDER', 'ELECTRICIAN'):
         candidates = list(
             Booking.objects.filter(
                 electrician__user=user,

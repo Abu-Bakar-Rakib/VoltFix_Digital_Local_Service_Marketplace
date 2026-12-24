@@ -41,7 +41,7 @@ export const Navbar: React.FC = () => {
   const { t, language } = useLanguage();
 
   const getRoleLabel = (role?: string) => {
-    if (role === 'ELECTRICIAN') return t('navServiceProvider');
+    if (role === 'SERVICE_PROVIDER') return t('navServiceProvider');
     if (role === 'ADMIN') return language === 'bn' ? 'অ্যাডমিন' : 'Admin';
     return language === 'bn' ? 'গ্রাহক' : 'Customer';
   };
@@ -129,7 +129,7 @@ export const Navbar: React.FC = () => {
 
   const getDashboardLink = () => {
     if (isAdmin) return '/admin';
-    if (isElectrician) return '/electrician/dashboard';
+    if (isElectrician) return '/service-provider/dashboard';
     return '/dashboard';
   };
 
@@ -184,7 +184,7 @@ export const Navbar: React.FC = () => {
 
                 {!user && (
                   <Link
-                    to="/register?role=ELECTRICIAN"
+                    to="/register?role=SERVICE_PROVIDER"
                     className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.05] transition-colors"
                   >
                     {t('navJoinElectrician')}
@@ -358,14 +358,17 @@ export const Navbar: React.FC = () => {
                                           markNotificationRead(n.id);
                                           setNotifDropdownOpen(false);
                                           if (n.type === 'OPEN_REQUEST' && isElectrician) {
-                                            navigate('/electrician/dashboard?tab=bids');
+                                            navigate('/service-provider/dashboard?tab=bids');
                                           } else if (n.type === 'QUOTE' && !isElectrician) {
                                             navigate('/dashboard?tab=open-requests');
                                           } else if (
                                             isElectrician &&
-                                            (n.entityType === 'ElectricianProfile' || n.entityType === 'CommissionLedger')
+                                            (n.entityType === 'SERVICE_PROVIDER_PROFILE' ||
+                                              n.entityType === 'ElectricianProfile' ||
+                                              n.entityType === 'ELECTRICIAN_PROFILE' ||
+                                              n.entityType === 'CommissionLedger')
                                           ) {
-                                            navigate('/electrician/dashboard?tab=earnings');
+                                            navigate('/service-provider/dashboard?tab=earnings');
                                           } else if (n.entityType === 'BOOKING' && n.entityId) {
                                             navigate(`/bookings/${n.entityId}`);
                                           }

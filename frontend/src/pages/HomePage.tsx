@@ -244,7 +244,7 @@ export const HomePage: React.FC = () => {
             <>
               {/* Provider Dispatch Map Badge */}
               <Link
-                to="/electrician/dashboard?tab=map"
+                to="/service-provider/dashboard?tab=map"
                 className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-semibold mb-6 hover:bg-amber-500/15 transition-colors"
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -272,7 +272,7 @@ export const HomePage: React.FC = () => {
               {/* Service Provider Action Panel (replaces customer specialist search) */}
               <div className="p-3 rounded-2xl glass-panel w-full max-w-3xl mx-auto shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-center">
                 <Link
-                  to="/electrician/dashboard?tab=map"
+                  to="/service-provider/dashboard?tab=map"
                   className="btn-primary flex-1 justify-center !py-3 !px-5"
                 >
                   <Compass className="w-4 h-4 text-slate-950" />
@@ -280,14 +280,14 @@ export const HomePage: React.FC = () => {
                   <ArrowRight className="w-4 h-4 text-slate-950" />
                 </Link>
                 <Link
-                  to="/electrician/dashboard?tab=bids"
+                  to="/service-provider/dashboard?tab=bids"
                   className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-slate-900 dark:bg-white/10 text-white hover:bg-slate-800 dark:hover:bg-white/15 font-semibold text-xs sm:text-sm transition-colors"
                 >
                   <Zap className="w-4 h-4 text-amber-400" />
                   <span>{language === 'bn' ? 'উন্মুক্ত বিড বোর্ড' : 'Open Bids Board'}</span>
                 </Link>
                 <Link
-                  to="/electrician/dashboard?tab=jobs"
+                  to="/service-provider/dashboard?tab=jobs"
                   className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-amber-500/50 font-semibold text-xs sm:text-sm transition-colors"
                 >
                   <Briefcase className="w-4 h-4 text-amber-500" />
@@ -413,7 +413,7 @@ export const HomePage: React.FC = () => {
             </h2>
             <div className="flex items-center justify-center sm:justify-end shrink-0">
               <Link
-                to={isAdmin ? '/admin?tab=categories' : isElectrician ? '/electrician/dashboard?tab=bids' : '/search'}
+                to={isAdmin ? '/admin?tab=categories' : isElectrician ? '/service-provider/dashboard?tab=bids' : '/search'}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
               >
                 <span>
@@ -534,42 +534,42 @@ export const HomePage: React.FC = () => {
                       isAdmin
                         ? '/admin?tab=categories'
                         : isElectrician
-                          ? '/electrician/dashboard?tab=bids'
+                          ? '/service-provider/dashboard?tab=bids'
                           : `/search?${trade.isEmergency ? 'emergencyOnly=true' : `categoryId=${encodeURIComponent(trade.slug)}`}`
                     }
-                  draggable={false}
-                  onClick={(e) => {
-                    if (dragDistanceRef.current > 6) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
-                  }}
-                  className={`min-w-[250px] sm:min-w-[265px] snap-start shrink-0 p-4 rounded-xl bg-white dark:bg-slate-900 border border-t-2 ${trade.topBorder} border-slate-200/80 dark:border-white/[0.08] ${trade.hoverBorder} transition-all flex items-start gap-3 group select-none`}
-                >
-                  <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${trade.iconStyle}`}>
-                    <IconComp className="w-4 h-4 stroke-[1.75]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {trade.name}
-                      </h3>
-                      {trade.isEmergency && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
-                          24/7
+                    draggable={false}
+                    onClick={(e) => {
+                      if (dragDistanceRef.current > 6) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }
+                    }}
+                    className={`min-w-[250px] sm:min-w-[265px] snap-start shrink-0 p-4 rounded-xl bg-white dark:bg-slate-900 border border-t-2 ${trade.topBorder} border-slate-200/80 dark:border-white/[0.08] ${trade.hoverBorder} transition-all flex items-start gap-3 group select-none`}
+                  >
+                    <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${trade.iconStyle}`}>
+                      <IconComp className="w-4 h-4 stroke-[1.75]" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {trade.name}
+                        </h3>
+                        {trade.isEmergency && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
+                            24/7
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {trade.desc}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+                          {trade.price}
                         </span>
-                      )}
+                        <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                      {trade.desc}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-                        {trade.price}
-                      </span>
-                      <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:translate-x-0.5 transition-transform" />
-                    </div>
-                  </div>
                   </Link>
                 );
               });
@@ -638,7 +638,7 @@ export const HomePage: React.FC = () => {
                     desc: language === 'bn'
                       ? 'আপনার এলাকার আশেপাশে গ্রাহকের লাইভ লোকেশন ও কাজের অনুরোধ দেখুন'
                       : 'View open customer jobs and active service coordinates around Dhaka',
-                    to: '/electrician/dashboard?tab=map',
+                    to: '/service-provider/dashboard?tab=map',
                   },
                   {
                     num: '2',
@@ -647,7 +647,7 @@ export const HomePage: React.FC = () => {
                     desc: language === 'bn'
                       ? 'গ্রাহকের সমস্যা ও বাজেট দেখে সরাসরি আপনার দরপত্র পাঠান'
                       : 'Review job details, set a clear price estimate, and send your quote',
-                    to: '/electrician/dashboard?tab=bids',
+                    to: '/service-provider/dashboard?tab=bids',
                   },
                   {
                     num: '3',
@@ -656,7 +656,7 @@ export const HomePage: React.FC = () => {
                     desc: language === 'bn'
                       ? 'ওয়ান-ট্যাপে রুট ট্র্যাক করে কাজ শেষ করুন ও পেমেন্ট বুঝে নিন'
                       : 'Follow GPS directions to the customer, verify completion, and track payouts',
-                    to: '/electrician/dashboard?tab=jobs',
+                    to: '/service-provider/dashboard?tab=jobs',
                   },
                 ]
                 : [
@@ -738,7 +738,7 @@ export const HomePage: React.FC = () => {
                       {step.desc}
                     </p>
                   )}
-                  </Link>
+                </Link>
               );
             })}
           </div>
@@ -793,13 +793,13 @@ export const HomePage: React.FC = () => {
 
                 <div className="flex items-center gap-4 shrink-0">
                   <Link
-                    to="/electrician/dashboard?tab=bids"
+                    to="/service-provider/dashboard?tab=bids"
                     className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap"
                   >
                     {language === 'bn' ? 'উন্মুক্ত বিড বোর্ড' : 'Open bids board'}
                   </Link>
                   <Link
-                    to="/electrician/dashboard?tab=map"
+                    to="/service-provider/dashboard?tab=map"
                     className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
                   >
                     <span>{language === 'bn' ? 'গ্রাহক ম্যাপ দেখুন' : 'Open customer map'}</span>

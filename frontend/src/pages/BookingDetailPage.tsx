@@ -236,7 +236,7 @@ export const BookingDetailPage: React.FC = () => {
             </Link>
             <ChevronRight className="w-3 h-3 text-slate-400" />
             <Link
-              to={isElectrician ? '/electrician/dashboard' : '/dashboard'}
+              to={isElectrician ? '/service-provider/dashboard' : '/dashboard'}
               className="hover:text-volt-600 dark:hover:text-volt-400 transition-colors font-medium"
             >
               {t('navDashboard')}

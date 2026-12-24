@@ -222,6 +222,7 @@ export const AdminDashboard: React.FC = () => {
       u.name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
       u.role.toLowerCase().includes(q) ||
+      u.role.replace(/_/g, ' ').toLowerCase().includes(q) ||
       (u.phone && u.phone.includes(q))
     );
   });
@@ -523,7 +524,7 @@ export const AdminDashboard: React.FC = () => {
                         {analytics.totalUsers || 0}
                       </div>
                       <div className="text-[11px] text-slate-400 mt-1">
-                        {analytics.totalCustomers || 0} customers • {analytics.totalElectricians || 0} pros
+                        {analytics.totalCustomers || 0} customers • {analytics.totalServiceProviders ?? analytics.totalElectricians ?? 0} providers
                       </div>
                     </div>
                   </div>
@@ -545,7 +546,7 @@ export const AdminDashboard: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Specialist Verification Queue
+                      Service Provider Verification Queue
                     </h2>
                   </div>
                 </div>
@@ -555,7 +556,7 @@ export const AdminDashboard: React.FC = () => {
                     <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Review queue is empty</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      All registered trade specialists and technicians are fully verified or approved.
+                      All registered service providers and technicians are fully verified or approved.
                     </p>
                   </div>
                 ) : (
@@ -649,7 +650,7 @@ export const AdminDashboard: React.FC = () => {
                     badgeCls: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20',
                   };
                 }
-                if (u.role === 'ELECTRICIAN' && u.isOnline === false) {
+                if (u.role === 'SERVICE_PROVIDER' && u.isOnline === false) {
                   return {
                     label: 'INACTIVE',
                     badgeCls: 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-white/10',
@@ -689,7 +690,7 @@ export const AdminDashboard: React.FC = () => {
                             u.name,
                             u.email,
                             u.phone || '',
-                            u.role,
+                            u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role,
                             getDirectoryStatus(u).label,
                             u.createdAt || '',
                           ])
@@ -741,12 +742,12 @@ export const AdminDashboard: React.FC = () => {
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${u.role === 'ADMIN'
                                   ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
-                                  : u.role === 'ELECTRICIAN'
+                                  : u.role === 'SERVICE_PROVIDER'
                                     ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
                                   }`}
                               >
-                                {u.role}
+                                {u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role}
                               </span>
                             </td>
                             <td className="py-3 px-4">

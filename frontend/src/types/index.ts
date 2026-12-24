@@ -1,4 +1,4 @@
-export type Role = 'CUSTOMER' | 'ELECTRICIAN' | 'ADMIN';
+export type Role = 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN';
 
 export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 

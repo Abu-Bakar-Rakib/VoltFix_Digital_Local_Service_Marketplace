@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -8,6 +8,17 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname, search]);
   return null;
+}
+
+function LegacyProviderDashboardRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/service-provider/dashboard${search}`} replace />;
+}
+
+function LegacyProviderProfileRedirect() {
+  const { id } = useParams<{ id: string }>();
+  const { search } = useLocation();
+  return <Navigate to={`/service-providers/${id}${search}`} replace />;
 }
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
@@ -90,7 +101,8 @@ export const App: React.FC = () => {
                           {/* Public routes */}
                           <Route path="/" element={<HomePage />} />
                           <Route path="/search" element={<SearchPage />} />
-                          <Route path="/electricians/:id" element={<ElectricianDetailPage />} />
+                          <Route path="/service-providers/:id" element={<ElectricianDetailPage />} />
+                          <Route path="/electricians/:id" element={<LegacyProviderProfileRedirect />} />
                           <Route path="/login" element={<LoginPage />} />
                           <Route path="/register" element={<RegisterPage />} />
                           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -105,9 +117,10 @@ export const App: React.FC = () => {
                             <Route path="/dashboard" element={<CustomerDashboard />} />
                           </Route>
 
-                          {/* Electrician Protected Route */}
-                          <Route element={<ProtectedRoute allowedRoles={['ELECTRICIAN']} />}>
-                            <Route path="/electrician/dashboard" element={<ElectricianDashboard />} />
+                          {/* Service Provider Protected Route */}
+                          <Route element={<ProtectedRoute allowedRoles={['SERVICE_PROVIDER']} />}>
+                            <Route path="/service-provider/dashboard" element={<ElectricianDashboard />} />
+                            <Route path="/electrician/dashboard" element={<LegacyProviderDashboardRedirect />} />
                           </Route>
 
                           {/* Admin Protected Route */}
@@ -115,13 +128,13 @@ export const App: React.FC = () => {
                             <Route path="/admin" element={<AdminDashboard />} />
                           </Route>
 
-                          {/* Customer & Electrician Protected Activity Route */}
-                          <Route element={<ProtectedRoute allowedRoles={['CUSTOMER', 'ELECTRICIAN']} />}>
+                          {/* Customer & Service Provider Protected Activity Route */}
+                          <Route element={<ProtectedRoute allowedRoles={['CUSTOMER', 'SERVICE_PROVIDER']} />}>
                             <Route path="/previous-activity" element={<PreviousActivityPage />} />
                           </Route>
 
-                          {/* Shared Booking Protected Route (Customer, Electrician, Admin) */}
-                          <Route element={<ProtectedRoute allowedRoles={['CUSTOMER', 'ELECTRICIAN', 'ADMIN']} />}>
+                          {/* Shared Booking Protected Route (Customer, Service Provider, Admin) */}
+                          <Route element={<ProtectedRoute allowedRoles={['CUSTOMER', 'SERVICE_PROVIDER', 'ADMIN']} />}>
                             <Route path="/bookings/:id" element={<BookingDetailPage />} />
                             <Route path="/settings" element={<SettingsPage />} />
                           </Route>

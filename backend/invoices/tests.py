@@ -24,7 +24,7 @@ class PaymentBusinessLogicTests(TestCase):
             email='electrician_pay@test.com',
             password='password123',
             name='Electrician Pro',
-            role='ELECTRICIAN',
+            role='SERVICE_PROVIDER',
             phone='01811223344'
         )
         self.electrician_profile = ElectricianProfile.objects.create(
@@ -212,7 +212,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertIsNone(CommissionLedger.objects.filter(booking=self.booking).first())
 
         # Unrelated user cannot acknowledge payment
-        other_user = User.objects.create_user(email='stranger_ack@test.com', password='Password@123', name='Other', role='ELECTRICIAN')
+        other_user = User.objects.create_user(email='stranger_ack@test.com', password='Password@123', name='Other', role='SERVICE_PROVIDER')
         self.client.force_authenticate(user=other_user)
         self.assertEqual(self.client.post(f'/api/payments/{payment.id}/acknowledge', {}).status_code, 403)
 

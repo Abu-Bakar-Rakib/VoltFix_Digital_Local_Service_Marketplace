@@ -336,7 +336,7 @@ def reverse_booking_commission(booking):
 def _create_invoice_impl(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Only electricians can create invoices', code='FORBIDDEN', status_code=403)
+        return api_error('Only service providers can create invoices', code='FORBIDDEN', status_code=403)
 
     with transaction.atomic():
         booking = Booking.objects.select_for_update().filter(id=bookingId).first()
@@ -344,7 +344,7 @@ def _create_invoice_impl(request, bookingId):
             return api_error('Booking not found', code='NOT_FOUND', status_code=404)
 
         if booking.electrician_id != profile.id and getattr(request.user, 'role', '') != 'ADMIN':
-            return api_error('Only the assigned electrician can create an invoice for this booking', code='FORBIDDEN', status_code=403)
+            return api_error('Only the assigned service provider can create an invoice for this booking', code='FORBIDDEN', status_code=403)
 
         existing_invoice = Invoice.objects.filter(booking=booking).first()
         if (existing_invoice and existing_invoice.status == InvoiceStatus.PAID) or Payment.objects.filter(
@@ -661,7 +661,7 @@ def process_payment(request):
 def get_earnings(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='FORBIDDEN', status_code=403)
+        return api_error('Service provider profile not found', code='FORBIDDEN', status_code=403)
 
     enforce_expired_due_grace_periods([profile], actor=request.user)
     profile.refresh_from_db()

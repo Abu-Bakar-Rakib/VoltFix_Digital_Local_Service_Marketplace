@@ -25,7 +25,7 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     class Role(models.TextChoices):
         CUSTOMER = 'CUSTOMER', 'Customer'
-        ELECTRICIAN = 'ELECTRICIAN', 'Electrician'
+        SERVICE_PROVIDER = 'SERVICE_PROVIDER', 'Service Provider'
         ADMIN = 'ADMIN', 'Admin'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -65,8 +65,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.role == self.Role.ADMIN
 
     @property
+    def is_service_provider(self):
+        return self.role == self.Role.SERVICE_PROVIDER
+
+    @property
     def is_electrician(self):
-        return self.role == self.Role.ELECTRICIAN
+        return self.is_service_provider
 
     @property
     def is_customer(self):

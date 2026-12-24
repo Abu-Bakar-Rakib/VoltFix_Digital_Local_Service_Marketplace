@@ -26,7 +26,7 @@ const PROS: ElectricianProfile[] = [
   {
     id: 'pro-reviewed',
     userId: 'u1',
-    user: { id: 'u1', name: 'Tariqul Islam', email: '', role: 'ELECTRICIAN', isVerified: true, isActive: true, createdAt: '' },
+    user: { id: 'u1', name: 'Tariqul Islam', email: '', role: 'SERVICE_PROVIDER', isVerified: true, isActive: true, createdAt: '' },
     experienceYears: 12,
     skills: ['Wiring'],
     serviceRadiusKm: 25,
@@ -43,7 +43,7 @@ const PROS: ElectricianProfile[] = [
   {
     id: 'pro-new',
     userId: 'u2',
-    user: { id: 'u2', name: 'Lamim Hasan', email: '', role: 'ELECTRICIAN', isVerified: true, isActive: true, createdAt: '' },
+    user: { id: 'u2', name: 'Lamim Hasan', email: '', role: 'SERVICE_PROVIDER', isVerified: true, isActive: true, createdAt: '' },
     experienceYears: 5,
     skills: ['AC'],
     serviceRadiusKm: 20,

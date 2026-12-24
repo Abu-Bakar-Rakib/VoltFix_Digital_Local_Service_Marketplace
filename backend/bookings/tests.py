@@ -23,7 +23,7 @@ class BookingBusinessLogicTests(TestCase):
             email='provider_bk@test.com',
             password='Password@123',
             name='Booking Provider',
-            role='ELECTRICIAN',
+            role='SERVICE_PROVIDER',
             phone='+8801811000002'
         )
         self.provider = ElectricianProfile.objects.create(
@@ -553,7 +553,7 @@ class BookingBusinessLogicTests(TestCase):
         self.assertEqual(stranger_res.status_code, 403)
 
         # Unrelated approved provider viewing unconfirmed PENDING open-request cannot see exact street/phone/lat/lng
-        other_provider_user = User.objects.create_user(email='otherpro_bk@test.com', password='Password@123!', name='Other Pro', role='ELECTRICIAN')
+        other_provider_user = User.objects.create_user(email='otherpro_bk@test.com', password='Password@123!', name='Other Pro', role='SERVICE_PROVIDER')
         ElectricianProfile.objects.create(user=other_provider_user, hourlyRate=300.0, verificationStatus=VerificationStatus.APPROVED, city='Dhaka')
         self.client.force_authenticate(user=other_provider_user)
         pro_res = self.client.get(f'/api/bookings/{open_booking.id}/')
@@ -627,7 +627,7 @@ class BookingBusinessLogicTests(TestCase):
         b1_id = create_res.json()['data']['id']
 
         # While still PENDING, slot is not locked yet
-        slots_before = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots')
+        slots_before = self.client.get(f'/api/service-providers/{self.provider.id}/booked-slots')
         self.assertEqual(slots_before.status_code, 200)
         self.assertEqual(slots_before.json()['data'], [])
 
@@ -640,11 +640,11 @@ class BookingBusinessLogicTests(TestCase):
         )
         self.assertEqual(accept_res.status_code, 200)
 
-        slots_after = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots').json()['data']
+        slots_after = self.client.get(f'/api/service-providers/{self.provider.id}/booked-slots').json()['data']
         self.assertEqual(len(slots_after), 1)
         self.assertNotIn('Booking Customer', str(slots_after[0]))
 
-        pub_profile = self.client.get(f'/api/electricians/{self.provider.id}').json()['data']
+        pub_profile = self.client.get(f'/api/service-providers/{self.provider.id}').json()['data']
         self.assertEqual(len(pub_profile.get('bookedSlots', [])), 1)
 
         # Customer 2 tries exact or overlapping time -> blocked with 409 SCHEDULE_CONFLICT
@@ -707,7 +707,7 @@ class BookingBusinessLogicTests(TestCase):
         # Completing booking 1 frees the 10:00 AM slot again
         self.client.force_authenticate(user=self.provider_user)
         self.client.patch(f'/api/bookings/{b1_id}/status', {'status': 'COMPLETED'}, format='json')
-        slots_cleared = self.client.get(f'/api/electricians/{self.provider.id}/booked-slots').json()['data']
+        slots_cleared = self.client.get(f'/api/service-providers/{self.provider.id}/booked-slots').json()['data']
         self.assertEqual(slots_cleared, [])
 
         self.assertTrue(

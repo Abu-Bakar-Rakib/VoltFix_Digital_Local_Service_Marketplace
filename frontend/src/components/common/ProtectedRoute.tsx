@@ -26,7 +26,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     // If user's role is not allowed, redirect to their role-specific dashboard
     if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
-    if (user.role === 'ELECTRICIAN') return <Navigate to="/electrician/dashboard" replace />;
+    if (user.role === 'SERVICE_PROVIDER') return <Navigate to="/service-provider/dashboard" replace />;
     return <Navigate to="/dashboard" replace />;
   }
 

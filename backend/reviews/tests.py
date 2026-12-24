@@ -21,7 +21,7 @@ class ReviewAndDisputeTests(TestCase):
             email='provider_rev@test.com',
             password='Password@123',
             name='Review Provider',
-            role='ELECTRICIAN',
+            role='SERVICE_PROVIDER',
             phone='+8801811000012'
         )
         self.admin = User.objects.create_user(

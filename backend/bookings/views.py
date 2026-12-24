@@ -92,7 +92,7 @@ def _parse_scheduled_at(raw_value):
 @transaction.atomic
 def create_direct_booking(request):
     data = request.data
-    electrician_id = data.get('electricianId')
+    electrician_id = data.get('serviceProviderId') or data.get('electricianId')
     service_id = data.get('serviceId')
     scheduled_at = _parse_scheduled_at(data.get('scheduledAt'))
     if not scheduled_at:
@@ -105,7 +105,7 @@ def create_direct_booking(request):
 
     electrician = ElectricianProfile.objects.select_for_update().filter(id=electrician_id).first()
     if not electrician:
-        return api_error('Electrician not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider not found', code='NOT_FOUND', status_code=404)
     from invoices.views import enforce_expired_due_grace_periods
     enforce_expired_due_grace_periods([electrician])
     electrician.refresh_from_db()
@@ -250,7 +250,7 @@ def my_bookings_list(request):
     expire_stale_pending_bookings()
     dispatch_scheduled_job_reminders(user=request.user)
     user = request.user
-    if user.role == 'ELECTRICIAN':
+    if user.role in ('SERVICE_PROVIDER', 'ELECTRICIAN'):
         profile = getattr(user, 'electricianProfile', None)
         qs = Booking.objects.filter(electrician=profile) if profile else Booking.objects.none()
     elif user.role == 'ADMIN':
@@ -473,7 +473,7 @@ def cancel_booking(request, id):
 def submit_quote(request, bookingId):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Only electricians can submit quotes', code='FORBIDDEN', status_code=403)
+        return api_error('Only service providers can submit quotes', code='FORBIDDEN', status_code=403)
     from invoices.views import enforce_expired_due_grace_periods
     enforce_expired_due_grace_periods([profile])
     profile.refresh_from_db()

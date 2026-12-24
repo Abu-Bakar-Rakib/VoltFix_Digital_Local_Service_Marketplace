@@ -19,7 +19,7 @@ def create_review(request):
         return api_error('Booking not found or not completed by you', code='NOT_FOUND', status_code=404)
 
     if not booking.electrician:
-        return api_error('Booking has no electrician assigned', code='BAD_REQUEST', status_code=400)
+        return api_error('Booking has no service provider assigned', code='BAD_REQUEST', status_code=400)
 
     try:
         rating = int(data.get('rating'))
@@ -61,8 +61,8 @@ def create_review(request):
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
-def get_electrician_reviews(request, electricianId):
-    reviews = Review.objects.filter(electrician_id=electricianId).select_related('customer').order_by('-createdAt')
+def get_electrician_reviews(request, providerId):
+    reviews = Review.objects.filter(electrician_id=providerId).select_related('customer').order_by('-createdAt')
     return api_success(data=ReviewSerializer(reviews, many=True).data)
 
 @api_view(['POST'])
@@ -70,7 +70,7 @@ def get_electrician_reviews(request, electricianId):
 def reply_to_review(request, id):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Only electricians can reply to reviews', code='FORBIDDEN', status_code=403)
+        return api_error('Only service providers can reply to reviews', code='FORBIDDEN', status_code=403)
 
     review = Review.objects.filter(id=id, electrician=profile).first()
     if not review:
@@ -161,7 +161,7 @@ def admin_review_verification(request, profileId):
 
     profile = ElectricianProfile.objects.filter(id=profileId).first()
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     status = request.data.get('status', 'APPROVED').upper()
     reason = request.data.get('reason', '')
@@ -185,11 +185,11 @@ def admin_review_verification(request, profileId):
         ),
         type='VERIFICATION',
         entityId=str(profile.id),
-        entityType='ELECTRICIAN_PROFILE',
+        entityType='SERVICE_PROVIDER_PROFILE',
     )
 
     from electricians.serializers import ElectricianProfileSerializer
-    return api_success(data=ElectricianProfileSerializer(profile).data, message=f"Electrician {status.lower()}.")
+    return api_success(data=ElectricianProfileSerializer(profile).data, message=f"Service provider {status.lower()}.")
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

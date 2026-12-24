@@ -306,7 +306,7 @@ export const SearchPage: React.FC = () => {
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
-              to={`/electricians/${elec.id}`}
+              to={`/service-providers/${elec.id}`}
               onClick={(e) => e.stopPropagation()}
               className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
             >
@@ -692,7 +692,7 @@ export const SearchPage: React.FC = () => {
         isOpen={!!authRequiredElectrician}
         onClose={() => setAuthRequiredElectrician(null)}
         electrician={authRequiredElectrician}
-        redirectUrl={authRequiredElectrician ? `/electricians/${authRequiredElectrician.id}?openBooking=true` : undefined}
+        redirectUrl={authRequiredElectrician ? `/service-providers/${authRequiredElectrician.id}?openBooking=true` : undefined}
         onLoginSuccess={() => {
           const elec = authRequiredElectrician;
           setAuthRequiredElectrician(null);

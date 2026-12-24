@@ -182,7 +182,7 @@ export const SettingsPage: React.FC = () => {
 
   const getDashboardLink = () => {
     if (isAdmin) return '/admin';
-    if (isElectrician) return '/electrician/dashboard';
+    if (isElectrician) return '/service-provider/dashboard';
     return '/dashboard';
   };
 
@@ -306,7 +306,7 @@ export const SettingsPage: React.FC = () => {
                 <p className="text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
                 <div className="flex items-center gap-2 mt-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                    {user.role}
+                    {user.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : user.role}
                   </span>
                   {user.isVerified && (
                     <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">

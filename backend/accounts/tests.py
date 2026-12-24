@@ -69,7 +69,7 @@ class AuthAPITests(TestCase):
             'email': 'newpro@example.com',
             'password': 'Password@123',
             'phone': '+8801700112233',
-            'role': 'ELECTRICIAN',
+            'role': 'SERVICE_PROVIDER',
             'nidNumber': '1999123456789',
             'tradeLicenseNumber': 'LIC-TEST-01',
             'avatar': avatar,
@@ -78,6 +78,7 @@ class AuthAPITests(TestCase):
         self.assertIsNone(res.data['data']['accessToken'])
 
         pro_user = User.objects.get(email='newpro@example.com')
+        self.assertEqual(pro_user.role, User.Role.SERVICE_PROVIDER)
         self.assertFalse(pro_user.isVerified)
         profile = ElectricianProfile.objects.get(user=pro_user)
         self.assertEqual(profile.verificationStatus, 'PENDING')
@@ -371,7 +372,7 @@ class SecurityHardeningTests(TestCase):
         from electricians.models import ElectricianProfile, VerificationStatus
 
         cust = User.objects.create_user(email='multicust@example.com', password='StrongPass@2026!', name='Cust', role=User.Role.CUSTOMER)
-        pro = User.objects.create_user(email='multipro@example.com', password='StrongPass@2026!', name='Pro', role=User.Role.ELECTRICIAN, isVerified=True)
+        pro = User.objects.create_user(email='multipro@example.com', password='StrongPass@2026!', name='Pro', role=User.Role.SERVICE_PROVIDER, isVerified=True)
         ElectricianProfile.objects.create(user=pro, verificationStatus=VerificationStatus.APPROVED, hourlyRate=200)
         admin = User.objects.create_superuser(email='multiadmin@example.com', password='StrongPass@2026!', name='Admin')
 
@@ -392,7 +393,7 @@ class SecurityHardeningTests(TestCase):
         self.assertEqual(me_c.json()['data']['role'], 'CUSTOMER')
         self.client.credentials()
 
-        # Customer logout only clears CUSTOMER refresh session, keeping ADMIN and ELECTRICIAN active
+        # Customer logout only clears CUSTOMER refresh session, keeping ADMIN and SERVICE_PROVIDER active
         out_c = self.client.post('/api/auth/logout', {'role': 'CUSTOMER'}, format='json')
         self.assertEqual(out_c.status_code, 200)
 
@@ -403,18 +404,18 @@ class SecurityHardeningTests(TestCase):
         self.assertEqual(me_a.json()['data']['role'], 'ADMIN')
         self.client.credentials()
 
-        ref_p = self.client.post('/api/auth/refresh', {'role': 'ELECTRICIAN'}, format='json')
+        ref_p = self.client.post('/api/auth/refresh', {'role': 'SERVICE_PROVIDER'}, format='json')
         self.assertEqual(ref_p.status_code, 200)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ref_p.json()['data']['accessToken']}")
         me_p = self.client.get('/api/auth/me')
         self.assertEqual(me_p.status_code, 200)
-        self.assertEqual(me_p.json()['data']['role'], 'ELECTRICIAN')
+        self.assertEqual(me_p.json()['data']['role'], 'SERVICE_PROVIDER')
 
     def test_admin_user_directory_reflects_provider_offline_as_inactive(self):
         from electricians.models import ElectricianProfile, VerificationStatus
 
         admin = User.objects.create_superuser(email='diradmin@example.com', password='StrongPass@2026!', name='Dir Admin')
-        pro = User.objects.create_user(email='dirpro@example.com', password='StrongPass@2026!', name='Dir Pro', role=User.Role.ELECTRICIAN, isVerified=True)
+        pro = User.objects.create_user(email='dirpro@example.com', password='StrongPass@2026!', name='Dir Pro', role=User.Role.SERVICE_PROVIDER, isVerified=True)
         ElectricianProfile.objects.create(user=pro, verificationStatus=VerificationStatus.APPROVED, isOnline=True, hourlyRate=200)
         cust = User.objects.create_user(email='dircust@example.com', password='StrongPass@2026!', name='Dir Cust', role=User.Role.CUSTOMER)
 
@@ -429,7 +430,7 @@ class SecurityHardeningTests(TestCase):
 
         # Provider goes offline -> Admin directory sees isOnline=False while isActive stays True
         self.client.force_authenticate(user=pro)
-        tog_off = self.client.post('/api/electricians/me/toggle-online', {}, format='json')
+        tog_off = self.client.post('/api/service-providers/me/toggle-online', {}, format='json')
         self.assertEqual(tog_off.status_code, 200)
         self.assertIs(tog_off.json()['data']['isOnline'], False)
 

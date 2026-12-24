@@ -25,7 +25,7 @@ class ElectricianProfileAdmin(admin.ModelAdmin):
 
     def electrician_name(self, obj):
         return obj.user.name
-    electrician_name.short_description = 'Service Provider / Specialist'
+    electrician_name.short_description = 'Service Provider'
 
     def nid_number(self, obj):
         gov_doc = obj.documents.filter(documentType='GOVERNMENT_ID').first()

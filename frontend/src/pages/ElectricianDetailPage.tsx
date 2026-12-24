@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { electricianService } from '../services/electrician.service';
-import { api } from '../services/api';
+import { reviewService } from '../services/review.service';
 import { ElectricianProfile, Service, Review } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -49,11 +49,10 @@ export const ElectricianDetailPage: React.FC = () => {
         .catch((err) => console.error(err))
         .finally(() => setLoading(false));
 
-      api
-        .get(`/reviews/electrician/${id}/`)
-        .then((res: any) => {
-          const list = Array.isArray(res.data?.data) ? res.data.data : [];
-          setReviews(list);
+      reviewService
+        .getServiceProviderReviews(id)
+        .then((list) => {
+          setReviews(Array.isArray(list) ? list : []);
         })
         .catch(() => setReviews([]));
     }
@@ -449,7 +448,7 @@ export const ElectricianDetailPage: React.FC = () => {
         actionType={authModalAction}
         electrician={electrician}
         service={selectedService}
-        redirectUrl={`/electricians/${electrician.id}?openBooking=true${selectedService ? `&serviceId=${selectedService.id}` : ''}`}
+        redirectUrl={`/service-providers/${electrician.id}?openBooking=true${selectedService ? `&serviceId=${selectedService.id}` : ''}`}
         onLoginSuccess={() => {
           setAuthModalOpen(false);
           setBookingModalOpen(true);

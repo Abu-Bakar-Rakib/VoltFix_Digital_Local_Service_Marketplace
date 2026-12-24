@@ -27,7 +27,8 @@ const getStoredUserRole = (): string | undefined => {
     const raw = sessionStorage.getItem('voltfix_user');
     if (!raw) return undefined;
     const parsed = JSON.parse(raw);
-    return typeof parsed?.role === 'string' ? parsed.role : undefined;
+    if (typeof parsed?.role !== 'string') return undefined;
+    return parsed.role === 'ELECTRICIAN' ? 'SERVICE_PROVIDER' : parsed.role;
   } catch {
     return undefined;
   }

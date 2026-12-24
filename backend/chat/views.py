@@ -311,7 +311,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             "To join VoltFix as a specialist, click 'Join as Specialist' on the registration page and submit your profile for verification."
         )
         actions = [
-            {'label': 'স্পেশালিস্ট রেজিস্ট্রেশন' if is_bn else 'Join as Specialist', 'to': '/register?role=ELECTRICIAN'},
+            {'label': 'সার্ভিস প্রোভাইডার রেজিস্ট্রেশন' if is_bn else 'Join as Service Provider', 'to': '/register?role=SERVICE_PROVIDER'},
         ]
     else:
         reply = (

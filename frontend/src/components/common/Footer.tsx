@@ -103,7 +103,7 @@ export const Footer: React.FC = () => {
                 <ul className="space-y-2 text-xs">
                   <li>
                     <Link
-                      to="/electrician/dashboard?tab=jobs"
+                      to="/service-provider/dashboard?tab=jobs"
                       className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
                     >
                       {isBn ? 'ওয়ার্কবেঞ্চ কিউ' : 'Workbench queue'}
@@ -111,7 +111,7 @@ export const Footer: React.FC = () => {
                   </li>
                   <li>
                     <Link
-                      to="/electrician/dashboard?tab=map"
+                      to="/service-provider/dashboard?tab=map"
                       className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
                     >
                       {isBn ? 'গ্রাহক ম্যাপ' : 'Customer map'}
@@ -119,7 +119,7 @@ export const Footer: React.FC = () => {
                   </li>
                   <li>
                     <Link
-                      to="/electrician/dashboard?tab=bids"
+                      to="/service-provider/dashboard?tab=bids"
                       className="hover:text-slate-900 dark:hover:text-[#eef0f5] transition-colors"
                     >
                       {isBn ? 'উন্মুক্ত বিড বোর্ড' : 'Open bids board'}

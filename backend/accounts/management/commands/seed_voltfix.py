@@ -9,7 +9,7 @@ from invoices.models import Invoice, Payment, InvoiceStatus, PaymentMethod, Paym
 from reviews.models import Review
 
 class Command(BaseCommand):
-    help = 'Seeds VoltFix database with complete initial data (Admin, Categories, Electricians, Customers, Bookings, Reviews)'
+    help = 'Seeds VoltFix database with complete initial data (Admin, Categories, Service Providers, Customers, Bookings, Reviews)'
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.NOTICE('🌱 Starting VoltFix Database Seeding in Django...'))
@@ -310,7 +310,7 @@ class Command(BaseCommand):
                     'name': s['name'],
                     'phone': s['phone'],
                     'avatarUrl': s['avatarUrl'],
-                    'role': User.Role.ELECTRICIAN,
+                    'role': User.Role.SERVICE_PROVIDER,
                     'isVerified': True
                 }
             )
@@ -378,7 +378,7 @@ class Command(BaseCommand):
 
             electrician_profiles.append(profile)
 
-        self.stdout.write(self.style.SUCCESS(f'✅ {len(electrician_profiles)} Electricians seeded.'))
+        self.stdout.write(self.style.SUCCESS(f'✅ {len(electrician_profiles)} Service Providers seeded.'))
 
         # 4. Create 10 Customers
         customer_seeds = [

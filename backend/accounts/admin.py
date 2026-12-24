@@ -29,7 +29,7 @@ class UserAdmin(BaseUserAdmin):
     def role_badge(self, obj):
         colors = {
             User.Role.ADMIN: '#dc2626',
-            User.Role.ELECTRICIAN: '#2563eb',
+            User.Role.SERVICE_PROVIDER: '#2563eb',
             User.Role.CUSTOMER: '#16a34a',
         }
         color = colors.get(obj.role, '#6b7280')

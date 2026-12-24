@@ -25,7 +25,7 @@ class BookingAdmin(admin.ModelAdmin):
 
     def electrician_name(self, obj):
         return obj.electrician.user.name if obj.electrician else '—'
-    electrician_name.short_description = 'Electrician'
+    electrician_name.short_description = 'Service Provider'
 
     def isEmergency_badge(self, obj):
         if obj.isEmergency:

@@ -170,15 +170,15 @@ flowchart LR
 
 ## 🖥️ Platform Panels (Customer, Service Provider & Admin)
 
-### 1. Customer Panel (`/dashboard`, `/search`, `/electricians/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
-- **Service Discovery Across 17 Categories & Map Fallback:** Search verified specialists across all 17 categories using horizontally scrollable pills, word-boundary matching (e.g., `AC`, `TV`, `CCTV`), **"Showing X of Y specialists"** pagination (`Load More`), rating/radius/price sorting, **Save / Saved** favorites (`GET /api/electricians/favorites`), or post an **Open Request** (with Category selector, optional Budget, `dd/mm/yyyy` calendar validation, and Saved Address / profile phone prefill). Maps include **Set Location** presets and a **fixed center pin** fallback whenever device GPS is unavailable.
-- **Privacy-Safe Specialist Profile (`/electricians/:id`):** Displays verified credentials, hourly rate, **"New"** badge when `0` reviews (computed strictly from verified reviews), area/city-only location (no street/house exposure), live Online status, **Book Specialist** / **Save**, **Weekly Hours** (`Asia/Dhaka`), and **Customer Reviews**.
+### 1. Customer Panel (`/dashboard`, `/search`, `/service-providers/:id`, `/bookings/:id`, `/previous-activity`, `/settings`)
+- **Service Discovery Across 17 Categories & Map Fallback:** Search verified specialists across all 17 categories using horizontally scrollable pills, word-boundary matching (e.g., `AC`, `TV`, `CCTV`), **"Showing X of Y specialists"** pagination (`Load More`), rating/radius/price sorting, **Save / Saved** favorites (`GET /api/service-providers/favorites`), or post an **Open Request** (with Category selector, optional Budget, `dd/mm/yyyy` calendar validation, and Saved Address / profile phone prefill). Maps include **Set Location** presets and a **fixed center pin** fallback whenever device GPS is unavailable.
+- **Privacy-Safe Specialist Profile (`/service-providers/:id`):** Displays verified credentials, hourly rate, **"New"** badge when `0` reviews (computed strictly from verified reviews), area/city-only location (no street/house exposure), live Online status, **Book Specialist** / **Save**, **Weekly Hours** (`Asia/Dhaka`), and **Customer Reviews**.
 - **Booking Wizard & Live Tracking (`/bookings/:id`):** Step 1 requires explicit service selection (`Next` blocked until selected); Step 3 omits hardcoded defaults and uses only the user's Saved Addresses / phone; Step 4 validates `dd/mm/yyyy` schedules against booked provider slots and displays `Base Rate` cleanly. On `/bookings/:id`, future/scheduled bookings show an honest **Scheduled** state until the provider taps **On The Way** (switching to a clearly labeled **Sample preview** route view), paired with `JobProgressTracker`, **Work Timer**, 1-hour auto-discard countdown (`PENDING` direct requests), live status/quote polling, and **invoice-gated payments** via **SSLCommerz** (bKash/Nagad/Rocket/Card sandbox in dev) or **Cash (`COD`)** with clean total-only customer receipts (no internal provider payout exposed).
 - **Previous Activity, Calendar Notifications & AI Assistant:** Inline **Previous Activity** tab & `/previous-activity` page with read-only chat history and `Book Again`, conversation-list messaging with last-message previews, **Today / Yesterday / `18 Dec 2026`** (`Asia/Dhaka`, **আজ / গতকাল** in বাংলা) notification grouping, static footer pages (`/about`, `/terms`, `/privacy`, `/help`), and the viewport-safe **VoltFix AI Assistant** returning real category hourly price ranges.
 
-### 2. Service Provider Panel (`/electrician/dashboard`, `/bookings/:id`, `/settings`)
+### 2. Service Provider Panel (`/service-provider/dashboard`, `/bookings/:id`, `/settings`)
 - **Verified Onboarding & Triple-Factor Login:**
-  - Application at `/register?role=ELECTRICIAN` includes a required **Primary Category** selector (17 categories), Skills, hourly rate validation (`>= ৳100/hr`), **optional profile photo** (initials avatar default), NID, and a transparent **"How it works for specialists"** guide stating the **10% commission** policy—with full top error summary and field-level validation (no silent submit).
+  - Application at `/register?role=SERVICE_PROVIDER` includes a required **Primary Category** selector (17 categories), Skills, hourly rate validation (`>= ৳100/hr`), **optional profile photo** (initials avatar default), NID, and a transparent **"How it works for service providers"** guide stating the **10% commission** policy—with full top error summary and field-level validation (no silent submit).
   - Providers require **Admin approval** before login, then sign in with **Email + Password + registered NID number**.
 - **Provider Options Sidebar & Schedule Separation:**
   - **Assigned Jobs:** Shows active accepted/in-progress jobs (`Rate ৳X/hr · Bill after work` for direct jobs, `Quoted ৳X` for bids — **no premature `"You receive"` / net earnings on accept**; final net earning shows only after completion and payment).
@@ -245,7 +245,7 @@ erDiagram
         string name
         string phone
         string avatarUrl
-        enum role "CUSTOMER | ELECTRICIAN | ADMIN"
+        enum role "CUSTOMER | SERVICE_PROVIDER | ADMIN"
         boolean isVerified
         boolean isActive
         datetime createdAt
@@ -352,9 +352,9 @@ erDiagram
 
 | Role | Access Scope | Protected Actions |
 |---|---|---|
-| **`CUSTOMER`** | Consumer Portal | Browse verified electricians, create direct or open bookings, upload damage photos, approve invoices, real-time chat, review completed jobs, save favorites, submit disputes. |
-| **`ELECTRICIAN`** | Professional Dashboard | Manage hourly rates & service catalog, set weekly schedules & time-off dates, toggle live availability, submit ID/trade licenses, accept/reject booking requests, advance dispatch status, submit labor+parts invoices, reply to reviews. |
-| **`ADMIN`** | Platform Governance | Review and approve/reject electrician credentials, audit dispute evidence, manage service categories, inspect platform-wide audit logs, monitor platform revenue and booking metrics. |
+| **`CUSTOMER`** | Consumer Portal | Browse verified specialists, create direct or open bookings, upload damage photos, approve invoices, real-time chat, review completed jobs, save favorites, submit disputes. |
+| **`SERVICE_PROVIDER`** | Professional Dashboard | Manage hourly rates & service catalog, set weekly schedules & time-off dates, toggle live availability, submit ID/trade licenses, accept/reject booking requests, advance dispatch status, submit labor+parts invoices, reply to reviews. |
+| **`ADMIN`** | Platform Governance | Review and approve/reject service provider credentials, audit dispute evidence, manage service categories, inspect platform-wide audit logs, monitor platform revenue and booking metrics. |
 
 ---
 
@@ -417,7 +417,7 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 ### Authentication & Notifications (`/api/auth`, `/api/notifications`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Register `CUSTOMER` or `ELECTRICIAN` (admin role escalation blocked; optional provider photo) | No |
+| `POST` | `/api/auth/register` | Register `CUSTOMER` or `SERVICE_PROVIDER` (admin role escalation blocked; optional provider photo) | No |
 | `POST` | `/api/auth/login` | Authenticate with email/password (plus NID & admin approval for providers; `5/min` throttled) | No |
 | `POST` | `/api/auth/refresh` | Rotate HttpOnly refresh token and issue fresh 30-min access JWT | Cookie |
 | `POST` | `/api/auth/logout` | Blacklist refresh token (`RevokedToken`) and clear cookie | Authenticated |
@@ -438,18 +438,18 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | `POST` | `/api/admin/avatar` | Upload validated admin avatar file (`jpg`/`png`/`webp`) | Admin |
 | `GET` / `POST` / `PATCH` | `/api/admin/categories` & `/:id` | List, create, update, or toggle availability across service categories | Admin |
 
-### Search & Profiles (`/api/electricians`, `/api/search`)
+### Search & Profiles (`/api/service-providers`, `/api/search`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `GET` | `/api/search` | Search verified, non-suspended specialists with Haversine radius, word-boundary query, category, rating, and sorting | No |
-| `GET` | `/api/electricians/:id` & `/:id/booked-slots` | Fetch sanitized public profile (`area/city` only, reviews, catalog) and locked future time slots | No |
-| `GET` | `/api/electricians/favorites` | List customer's saved favorite specialists | Customer |
-| `POST` / `DELETE` | `/api/electricians/:id/favorite` | Save or remove a specialist from favorites | Customer |
-| `GET` / `PATCH` | `/api/electricians/me/profile` | View/update specialist profile (also syncs due grace/suspension & scheduled reminders) | Electrician |
-| `POST` / `PATCH` / `DELETE` | `/api/electricians/me/services` & `/:id` | Manage provider service catalog (`FIXED`, `HOURLY`, `INSPECTION`) | Electrician |
-| `POST` | `/api/electricians/me/availability` & `/me/time-off` | Update weekly recurring availability slots and time-off dates | Electrician |
-| `POST` | `/api/electricians/me/toggle-online` | Toggle specialist online/offline status | Electrician |
-| `POST` | `/api/electricians/me/documents` | Upload validated NID or trade certification documents for admin review | Electrician |
+| `GET` | `/api/service-providers/:id` & `/:id/booked-slots` | Fetch sanitized public profile (`area/city` only, reviews, catalog) and locked future time slots | No |
+| `GET` | `/api/service-providers/favorites` | List customer's saved favorite specialists | Customer |
+| `POST` / `DELETE` | `/api/service-providers/:id/favorite` | Save or remove a specialist from favorites | Customer |
+| `GET` / `PATCH` | `/api/service-providers/me/profile` | View/update service provider profile (also syncs due grace/suspension & scheduled reminders) | Service Provider |
+| `POST` / `PATCH` / `DELETE` | `/api/service-providers/me/services` & `/:id` | Manage provider service catalog (`FIXED`, `HOURLY`, `INSPECTION`) | Service Provider |
+| `POST` | `/api/service-providers/me/availability` & `/me/time-off` | Update weekly recurring availability slots and time-off dates | Service Provider |
+| `POST` | `/api/service-providers/me/toggle-online` | Toggle service provider online/offline status | Service Provider |
+| `POST` | `/api/service-providers/me/documents` | Upload validated NID or trade certification documents for admin review | Service Provider |
 
 ### Bookings & Quotes (`/api/bookings`, `/api/quotes`)
 | Method | Endpoint | Description | Auth Required |
@@ -459,7 +459,7 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | `GET` | `/api/bookings/:id` | Get booking detail for participant/Admin only (`401`/`403` otherwise; contact masked until `ACCEPTED`) | Authenticated |
 | `PATCH` | `/api/bookings/:id/status` | Advance status (`ACCEPTED`, `ON_THE_WAY`, `IN_PROGRESS`, `COMPLETED`) with suspension & overlap guards | Provider / Admin |
 | `POST` | `/api/bookings/:id/cancel` | Reject `PENDING` or cancel prior to `IN_PROGRESS` (reverses paid/due commission if applicable) | Authenticated |
-| `POST` / `PATCH` / `DELETE` | `/api/quotes/:bookingId` & `/:quoteId` | Submit, edit, or withdraw provider quotes (`OPEN_REQUEST` only; blocked if suspended) | Electrician |
+| `POST` / `PATCH` / `DELETE` | `/api/quotes/:bookingId` & `/:quoteId` | Submit, edit, or withdraw provider quotes (`OPEN_REQUEST` only; blocked if suspended) | Service Provider |
 | `POST` | `/api/quotes/:bookingId/accept/:quoteId` | Customer accepts quote, locks `estimatedPrice`, and checks provider schedule conflicts | Customer |
 
 ### Invoices & Payments (`/api/invoices`, `/api/payments`)
@@ -469,9 +469,9 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | `PATCH` | `/api/invoices/:id/approve` | Customer approves invoice | Customer |
 | `POST` | `/api/payments/` | Submit Cash (`COD`) payment for `COMPLETED` invoiced booking (server-enforced invoice total) | Customer |
 | `POST` | `/api/payments/sslcommerz/init` & `/success` | Initiate SSLCommerz gateway / dev sandbox checkout (`ALLOW_SANDBOX_PAYMENTS` / `DEBUG`) & verify settlement | Customer / Gateway |
-| `POST` | `/api/payments/:id/acknowledge` | Provider acknowledges cash receipt, creating `CommissionLedger` `DUE` entry & syncing `24h` grace | Electrician |
-| `GET` | `/api/payments/earnings` | Fetch provider wallet balance, net earnings, cash commission due breakdown, and `CommissionLedger` history | Electrician |
-| `POST` | `/api/payments/commission-due/pay` | Pay full or partial cash commission due from **Total Balance** or sandbox bKash/Nagad/Rocket/SSLCommerz | Electrician |
+| `POST` | `/api/payments/:id/acknowledge` | Provider acknowledges cash receipt, creating `CommissionLedger` `DUE` entry & syncing `24h` grace | Service Provider |
+| `GET` | `/api/payments/earnings` | Fetch provider wallet balance, net earnings, cash commission due breakdown, and `CommissionLedger` history | Service Provider |
+| `POST` | `/api/payments/commission-due/pay` | Pay full or partial cash commission due from **Total Balance** or sandbox bKash/Nagad/Rocket/SSLCommerz | Service Provider |
 
 ### Real-Time Chat & AI Assistant (`/api/chat`)
 | Method | Endpoint | Description | Auth Required |
@@ -486,8 +486,8 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `POST` | `/api/reviews` | Submit explicit star rating (1–5, no default) and optional comment after completion | Customer |
-| `GET` | `/api/reviews/electrician/:id` | List verified reviews for a service provider | No |
-| `POST` | `/api/reviews/:id/reply` | Service provider submits public reply to customer review | Electrician |
+| `GET` | `/api/reviews/service-provider/:id` | List verified reviews for a service provider | No |
+| `POST` | `/api/reviews/:id/reply` | Service provider submits public reply to customer review | Service Provider |
 | `POST` | `/api/reviews/disputes` | Customer or provider files a booking dispute with proof attachment for Admin review | Authenticated |
 
 ---
@@ -512,7 +512,7 @@ VoltFix keeps dashboards, quotes, tracking states, notifications, and booking ch
 | Role | Name | Email | Password / Setup | Details & Access |
 |---|---|---|---|---|
 | **Admin** | System Administrator | `admin@voltfix.com` | Set `SEED_ADMIN_PASSWORD` in `backend/.env` before seeding, or run `python manage.py createsuperuser` *(local dev example: `Admin@12345`)* | Full platform governance, 10% Commission Ledger, verification queue, disputes, metrics (`/admin` and Django Admin `/admin/`) |
-| **Service Provider** | Tariqul Islam (Master Electrician) | `tariqul.electric@gmail.com` | `Electrician@123` *(or `SEED_DEMO_PASSWORD`)* | Verified service provider, **Confirmed Schedule**, quotes, hours-based direct billing, Wallet & Pay Due (`/electrician/dashboard`) |
+| **Service Provider** | Tariqul Islam (Master Electrician) | `tariqul.electric@gmail.com` | `Electrician@123` *(or `SEED_DEMO_PASSWORD`)* | Verified service provider, **Confirmed Schedule**, quotes, hours-based direct billing, Wallet & Pay Due (`/service-provider/dashboard`) |
 | **Customer** | Arif Chowdhury | `arif.chowdhury@gmail.com` | `Customer@123` *(or `SEED_DEMO_PASSWORD`)* | Active customer profile, Saved Specialists, booking wizard, live tracking, reviews (`/dashboard`) |
 
 > 💡 **Quick Sign-In Options:** On `/login`, click **"As Customer"** or **"As Service Provider"** to autofill demo customer/provider credentials without auto-submitting. For **Admin** access, sign in with your configured admin email & password (`admin@voltfix.com`) to open `/admin`.
@@ -541,13 +541,13 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
    - Features rapid service search, a continuous right-to-left **Browse by Household Service** carousel (with drag-to-scroll and hover pause), and role-aware hero actions.
 2. **Geospatial Search & Interactive Leaflet Map:**
    - Visualizes verified specialists across **17 scrollable category pills**, `"Showing X of Y specialists"` pagination (`Load More`), `"New"` badge for 0 reviews, custom map markers, **View Profile** + **Book Direct** actions, **Use Device Location**, and **fixed center pin** placement when GPS permission is denied.
-3. **Specialist Profile (`/electricians/:id`):**
+3. **Service Provider Profile (`/service-providers/:id`):**
    - Privacy-safe view showing area/city only (never street/house), verified badge, `"New"` or review-computed rating, experience, service radius, skill pills, hourly rate, **Save** / **Book Specialist** actions, **Weekly Hours** (`Asia/Dhaka`), and **Customer Reviews**.
 4. **4-Step Booking Wizard:**
    - Guided flow: Step 1 (Explicit Service Selection), Step 2 (Problem Details & Photos), Step 3 (Saved Addresses / profile phone prefill + Map Pin with Nominatim reverse-geocoding), Step 4 (`dd/mm/yyyy` schedule slot-conflict guard, Emergency Dispatch toggle, and `Base Rate` summary).
 5. **Real-Time Per-Booking Chat Drawer & Calendar Notifications:**
    - Conversation-list preview with last-message snippets and unread badges, locked chat until `ACCEPTED`, photo attachments, and `Today / Yesterday / 18 Dec 2026` (`Asia/Dhaka`, **আজ / গতকাল** in বাংলা) notification grouping.
-6. **Service Provider Operations Dashboard (`/electrician/dashboard`):**
+6. **Service Provider Operations Dashboard (`/service-provider/dashboard`):**
    - **Assigned Jobs** (`Rate ৳X/hr · Bill after work` for direct jobs / `Quoted ৳X` for bids — earnings finalize after completion & payment), dedicated **Confirmed Schedule** (future-day slots before `New Requests`), **New Requests** (Direct Requests + Open Bid quotes with confirm/edit/withdraw), **Previous Activity**, **Wallet & Earnings** (**Total Balance**, **Commission Due**, `24h` grace warnings, **Pay Due** via balance or mobile banking), and **Job Map**.
 7. **Customer Hub (`/dashboard`), Live Detail (`/bookings/:id`) & Billing (`InvoiceModal`):**
    - Consolidated active card, honest **Scheduled** status until **On The Way** (**Sample preview** route), real-time **Work Timer**, invoice- and completion-gated **Pay** flow (SSLCommerz / Sandbox Mobile Banking & Cards / Cash, with provider `Hours Worked` billing on direct completed jobs and 10% commission deduction after payment), un-preselected star reviews (`ReviewModal`), Saved Specialists, and `/previous-activity`.

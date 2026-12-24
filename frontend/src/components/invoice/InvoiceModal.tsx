@@ -1063,7 +1063,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </button>
           </div>
         ) : (
-          /* ELECTRICIAN INVOICE CREATION VIEW */
+          /* SERVICE PROVIDER INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-6 space-y-4">
             {isDirectBooking && (
               <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 space-y-2.5">

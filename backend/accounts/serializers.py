@@ -19,7 +19,7 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'isVerified', 'createdAt', 'updatedAt']
 
     def get_isOnline(self, obj):
-        if getattr(obj, 'role', '') != User.Role.ELECTRICIAN:
+        if getattr(obj, 'role', '') not in (User.Role.SERVICE_PROVIDER, 'ELECTRICIAN'):
             return None
         profile = getattr(obj, 'electricianProfile', None)
         if not profile:

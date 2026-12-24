@@ -318,7 +318,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                 <span>Sign in required to book this specialist.</span>
               </div>
               <Link
-                to={`/login?redirect=${encodeURIComponent(`/electricians/${electrician.id}?openBooking=true`)}`}
+                to={`/login?redirect=${encodeURIComponent(`/service-providers/${electrician.id}?openBooking=true`)}`}
                 className="btn-primary !py-1 !px-3 !text-xs shrink-0"
               >
                 Sign In

@@ -27,7 +27,7 @@ def api_root(request):
         "endpoints": {
             "health": "/api/health",
             "auth": "/api/auth/",
-            "electricians": "/api/electricians/",
+            "serviceProviders": "/api/service-providers/",
             "search": "/api/search/",
             "bookings": "/api/bookings/",
             "quotes": "/api/quotes/",
@@ -52,6 +52,7 @@ urlpatterns = [
     path('api/auth/', include('accounts.urls')),
     path('api/notifications/', include('accounts.notification_urls')),
     path('api/admin/', include('accounts.admin_urls')),
+    path('api/service-providers/', include('electricians.urls')),
     path('api/electricians/', include('electricians.urls')),
     path('api/search', include('electricians.search_urls')),
     path('api/search/', include('electricians.search_urls')),

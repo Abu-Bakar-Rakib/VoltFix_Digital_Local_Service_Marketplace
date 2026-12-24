@@ -27,8 +27,8 @@ export const PreviousActivityPage: React.FC = () => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
-  const isElectrician = user?.role === 'ELECTRICIAN';
-  const dashboardPath = isElectrician ? '/electrician/dashboard' : '/dashboard';
+  const isElectrician = user?.role === 'SERVICE_PROVIDER';
+  const dashboardPath = isElectrician ? '/service-provider/dashboard' : '/dashboard';
   const navigate = useNavigate();
 
   const [bookings, setBookings] = useState<Booking[]>([]);

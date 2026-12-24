@@ -102,7 +102,7 @@ describe('Auth Token Single-Flight Refresh & Session Stability', () => {
 
   it('clears session and fires logout event only when refresh itself is explicitly rejected with 401', async () => {
     sessionStorage.setItem('voltfix_token', makeJwt(-30));
-    sessionStorage.setItem('voltfix_user', JSON.stringify({ id: 'u-3', role: 'ELECTRICIAN' }));
+    sessionStorage.setItem('voltfix_user', JSON.stringify({ id: 'u-3', role: 'SERVICE_PROVIDER' }));
 
     const logoutListener = vi.fn();
     window.addEventListener('voltfix_auth_logout', logoutListener);

@@ -32,14 +32,15 @@ import {
 
 export const RegisterPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const initialRole = searchParams.get('role') === 'ELECTRICIAN' ? 'ELECTRICIAN' : 'CUSTOMER';
+  const roleParam = searchParams.get('role');
+  const initialRole = roleParam === 'SERVICE_PROVIDER' || roleParam === 'ELECTRICIAN' ? 'SERVICE_PROVIDER' : 'CUSTOMER';
 
   const { register: registerUser } = useAuth();
   const { language } = useLanguage();
   const isBn = language === 'bn';
   const navigate = useNavigate();
 
-  const [role, setRole] = useState<'CUSTOMER' | 'ELECTRICIAN'>(initialRole);
+  const [role, setRole] = useState<'CUSTOMER' | 'SERVICE_PROVIDER'>(initialRole);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -101,7 +102,7 @@ export const RegisterPage: React.FC = () => {
     }
 
     try {
-      if (role === 'ELECTRICIAN') {
+      if (role === 'SERVICE_PROVIDER') {
         if (!categoryId) {
           showError(isBn ? 'অনুগ্রহ করে একটি প্রধান সেবা ক্যাটাগরি নির্বাচন করুন।' : 'Please select a primary trade category.');
           return;
@@ -116,7 +117,7 @@ export const RegisterPage: React.FC = () => {
           return;
         }
         if (!nidNumber.trim()) {
-          showError(isBn ? 'সার্ভিস স্পেশালিস্টের জন্য এনআইডি নম্বর বাধ্যতামূলক।' : 'NID number is mandatory for service providers.');
+          showError(isBn ? 'সার্ভিস প্রোভাইডারের জন্য এনআইডি নম্বর বাধ্যতামূলক।' : 'NID number is mandatory for service providers.');
           return;
         }
 
@@ -241,10 +242,10 @@ export const RegisterPage: React.FC = () => {
                   {isBn ? 'অ্যাকাউন্ট তৈরি হয়েছে' : 'Account created'}
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
-                  {role === 'ELECTRICIAN'
+                  {role === 'SERVICE_PROVIDER'
                     ? isBn
                       ? 'আপনার আবেদন অ্যাডমিন যাচাইকরণের জন্য জমা হয়েছে। অনুমোদনের পর আপনি ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করতে পারবেন।'
-                      : 'Your specialist account is pending admin verification. Once approved, you can sign in with your email and password.'
+                      : 'Your service provider account is pending admin verification. Once approved, you can sign in with your email and password.'
                     : isBn
                       ? 'আপনার অ্যাকাউন্ট প্রস্তুত। সাইন ইন পেজে নিয়ে যাওয়া হচ্ছে...'
                       : 'Your account is ready. Redirecting you to sign in...'}
@@ -293,15 +294,15 @@ export const RegisterPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setRole('ELECTRICIAN')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${role === 'ELECTRICIAN'
+                  onClick={() => setRole('SERVICE_PROVIDER')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${role === 'SERVICE_PROVIDER'
                     ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-slate-950 dark:text-white'
                     : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
                     }`}
                 >
-                  <Wrench className={`w-4 h-4 shrink-0 ${role === 'ELECTRICIAN' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
+                  <Wrench className={`w-4 h-4 shrink-0 ${role === 'SERVICE_PROVIDER' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
                   <div>
-                    <div className="text-xs font-bold leading-tight">{isBn ? 'সার্ভিস স্পেশালিস্ট' : 'Service Specialist'}</div>
+                    <div className="text-xs font-bold leading-tight">{isBn ? 'সার্ভিস প্রোভাইডার' : 'Service Provider'}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       {isBn ? 'আপনার সেবা দিন' : 'Offer your services'}
                     </div>
@@ -309,10 +310,10 @@ export const RegisterPage: React.FC = () => {
                 </button>
               </div>
 
-              {role === 'ELECTRICIAN' && (
+              {role === 'SERVICE_PROVIDER' && (
                 <div className="mb-5 p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-xs space-y-1.5">
                   <p className="font-bold text-slate-900 dark:text-white">
-                    {isBn ? 'স্পেশালিস্টদের জন্য কার্যপ্রণালী' : 'How it works for specialists'}
+                    {isBn ? 'সার্ভিস প্রোভাইডারদের জন্য কার্যপ্রণালী' : 'How it works for service providers'}
                   </p>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                     {isBn
@@ -452,7 +453,7 @@ export const RegisterPage: React.FC = () => {
                 </div>
 
                 {/* Additional Specialist Fields */}
-                {role === 'ELECTRICIAN' && (
+                {role === 'SERVICE_PROVIDER' && (
                   <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                     {/* Required Profile Picture */}
                     <div>
@@ -506,14 +507,14 @@ export const RegisterPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        required={role === 'ELECTRICIAN'}
+                        required={role === 'SERVICE_PROVIDER'}
                         value={nidNumber}
                         onChange={(e) => setNidNumber(e.target.value)}
                         placeholder={isBn ? 'যেমন: 19901234567890123' : 'e.g. 19901234567890123'}
                         className="w-full h-11 px-3.5 text-sm rounded-xl bg-white dark:bg-[#090D16] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
                       />
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        {isBn ? 'সার্ভিস স্পেশালিস্ট যাচাইকরণের জন্য প্রয়োজন।' : 'Required for service specialist verification.'}
+                        {isBn ? 'সার্ভিস প্রোভাইডার যাচাইকরণের জন্য প্রয়োজন।' : 'Required for service provider verification.'}
                       </p>
                     </div>
 
@@ -619,8 +620,8 @@ export const RegisterPage: React.FC = () => {
                         ? 'অ্যাকাউন্ট তৈরি হচ্ছে...'
                         : 'Creating account...'
                       : isBn
-                        ? `${role === 'ELECTRICIAN' ? 'সার্ভিস স্পেশালিস্ট' : 'গ্রাহক'} হিসেবে যোগ দিন`
-                        : `Join as ${role === 'ELECTRICIAN' ? 'Service Specialist' : 'Customer'}`}
+                        ? `${role === 'SERVICE_PROVIDER' ? 'সার্ভিস প্রোভাইডার' : 'গ্রাহক'} হিসেবে যোগ দিন`
+                        : `Join as ${role === 'SERVICE_PROVIDER' ? 'Service Provider' : 'Customer'}`}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>

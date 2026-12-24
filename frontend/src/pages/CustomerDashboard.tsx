@@ -605,7 +605,7 @@ export const CustomerDashboard: React.FC = () => {
                       />
                       <div className="min-w-0">
                         <Link
-                          to={`/electricians/${fav.id}`}
+                          to={`/service-providers/${fav.id}`}
                           className="text-xs font-bold text-slate-900 dark:text-white hover:text-amber-500 truncate block max-w-[130px]"
                         >
                           {fav.user?.name}

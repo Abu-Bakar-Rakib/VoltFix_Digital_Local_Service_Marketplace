@@ -29,7 +29,7 @@ def get_profile_by_id(request, id):
         'services__category', 'availabilitySlots', 'documents', 'timeOffs'
     ).first()
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     viewer = getattr(request, 'user', None)
     is_owner = bool(viewer and viewer.is_authenticated and profile.user_id == viewer.id)
@@ -54,7 +54,7 @@ def get_profile_by_id(request, id):
 def get_provider_booked_slots_view(request, id):
     profile = ElectricianProfile.objects.filter(id=id).first()
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
     from bookings.scheduling import get_provider_booked_slots
     return api_success(data=get_provider_booked_slots(profile))
 
@@ -87,7 +87,7 @@ def my_profile_view(request):
 def toggle_online_view(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
     profile.isOnline = not profile.isOnline
     profile.save()
     return api_success(data={'isOnline': profile.isOnline}, message=f"You are now {'online' if profile.isOnline else 'offline'}.")
@@ -97,7 +97,7 @@ def toggle_online_view(request):
 def add_service_view(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     data = request.data
     category_id = data.get('categoryId')
@@ -140,7 +140,7 @@ def service_detail_view(request, id):
 def set_availability_view(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     slots_data = request.data.get('slots', [])
     AvailabilitySlot.objects.filter(electricianProfile=profile).delete()
@@ -162,7 +162,7 @@ def set_availability_view(request):
 def add_time_off_view(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     data = request.data
     record = TimeOff.objects.create(
@@ -178,7 +178,7 @@ def add_time_off_view(request):
 def upload_document_view(request):
     profile = getattr(request.user, 'electricianProfile', None)
     if not profile:
-        return api_error('Electrician profile not found', code='NOT_FOUND', status_code=404)
+        return api_error('Service provider profile not found', code='NOT_FOUND', status_code=404)
 
     data = request.data
     doc_url = ''
@@ -323,7 +323,7 @@ def search_view(request):
 
     return api_success(
         data=serialized,
-        message='Electricians found matching criteria.',
+        message='Service providers found matching criteria.',
         meta={
             'total': total,
             'page': page,

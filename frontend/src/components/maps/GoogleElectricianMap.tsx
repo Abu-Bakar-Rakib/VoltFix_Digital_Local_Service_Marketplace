@@ -267,7 +267,7 @@ export const GoogleElectricianMap: React.FC<GoogleElectricianMapProps> = ({
             <div style="font-size: 12px; font-weight: bold; color: #0284c7; margin-bottom: 8px;">
               ৳${elec.hourlyRate}/hr
             </div>
-            <a href="/electricians/${elec.id}" style="display: block; text-align: center; background: #f59e0b; color: #020617; padding: 4px 8px; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: bold;">
+            <a href="/service-providers/${elec.id}" style="display: block; text-align: center; background: #f59e0b; color: #020617; padding: 4px 8px; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: bold;">
               View Profile & Book
             </a>
           </div>

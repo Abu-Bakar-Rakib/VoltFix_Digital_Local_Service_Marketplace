@@ -112,7 +112,7 @@ class ChatSecurityTests(APITestCase):
     def setUp(self):
         cache.clear()
         self.customer = User.objects.create_user(email='cust_chat@test.com', password='Password@123!', name='Chat Cust', role='CUSTOMER')
-        self.pro_user = User.objects.create_user(email='pro_chat@test.com', password='Password@123!', name='Chat Pro', role='ELECTRICIAN')
+        self.pro_user = User.objects.create_user(email='pro_chat@test.com', password='Password@123!', name='Chat Pro', role='SERVICE_PROVIDER')
         self.pro = ElectricianProfile.objects.create(user=self.pro_user, hourlyRate=300.0, city='Dhaka')
         self.stranger = User.objects.create_user(email='stranger_chat@test.com', password='Password@123!', name='Stranger', role='CUSTOMER')
         self.booking = Booking.objects.create(

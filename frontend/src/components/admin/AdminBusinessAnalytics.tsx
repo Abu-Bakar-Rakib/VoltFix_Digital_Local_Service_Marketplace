@@ -62,6 +62,7 @@ export interface CategorySummary {
 export interface AdminAnalyticsPayload {
   totalUsers?: number;
   totalCustomers?: number;
+  totalServiceProviders?: number;
   totalElectricians?: number;
   pendingVerifications?: number;
   openDisputes?: number;

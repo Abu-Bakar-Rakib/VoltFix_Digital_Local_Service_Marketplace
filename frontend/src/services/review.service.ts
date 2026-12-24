@@ -12,11 +12,15 @@ export const reviewService = {
     return res.data.data;
   },
 
-  async getElectricianReviews(electricianId: string, page = 1): Promise<Review[]> {
-    const res = await api.get<ApiResponse<Review[]>>(`/reviews/electrician/${electricianId}`, {
+  async getServiceProviderReviews(providerId: string, page = 1): Promise<Review[]> {
+    const res = await api.get<ApiResponse<Review[]>>(`/reviews/service-provider/${providerId}`, {
       params: { page },
     });
     return res.data.data;
+  },
+
+  async getElectricianReviews(electricianId: string, page = 1): Promise<Review[]> {
+    return reviewService.getServiceProviderReviews(electricianId, page);
   },
 
   async replyToReview(reviewId: string, replyComment: string): Promise<Review> {

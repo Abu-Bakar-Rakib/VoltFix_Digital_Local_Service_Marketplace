@@ -15,7 +15,7 @@ class ElectricianAPITests(TestCase):
             email='electrician@test.com',
             password='Password@123',
             name='Test Electrician',
-            role=User.Role.ELECTRICIAN
+            role=User.Role.SERVICE_PROVIDER
         )
         self.profile = ElectricianProfile.objects.create(
             user=self.user,
@@ -27,10 +27,12 @@ class ElectricianAPITests(TestCase):
         )
 
     def test_categories_list(self):
-        res = self.client.get('/api/electricians/categories')
+        res = self.client.get('/api/service-providers/categories')
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.data.get('success'))
         self.assertGreaterEqual(len(res.data.get('data', [])), 1)
+        legacy_res = self.client.get('/api/electricians/categories')
+        self.assertEqual(legacy_res.status_code, 200)
 
     def test_search_nearby(self):
         res = self.client.get('/api/search/?lat=23.8103&lng=90.4125&radius=15')
@@ -63,7 +65,7 @@ class ElectricianAPITests(TestCase):
         self.assertNotIn('House 10', row.get('addressText', ''))
 
         # Public profile endpoint hides sensitive fields for anonymous users and other customers
-        pub_res = self.client.get(f'/api/electricians/{self.profile.id}')
+        pub_res = self.client.get(f'/api/service-providers/{self.profile.id}')
         self.assertEqual(pub_res.status_code, 200)
         pub_data = pub_res.data['data']
         for forbidden in ('documents', 'rejectionReason', 'latitude', 'longitude'):
@@ -73,7 +75,7 @@ class ElectricianAPITests(TestCase):
 
         # Owner can see documents and private fields
         self.client.force_authenticate(user=self.user)
-        owner_res = self.client.get(f'/api/electricians/{self.profile.id}')
+        owner_res = self.client.get(f'/api/service-providers/{self.profile.id}')
         self.assertEqual(owner_res.status_code, 200)
         self.assertIn('documents', owner_res.data['data'])
         self.assertEqual(len(owner_res.data['data']['documents']), 1)
@@ -81,14 +83,14 @@ class ElectricianAPITests(TestCase):
         # Admin can also see documents
         admin = User.objects.create_user(email='admin_elec@test.com', password='Password@123!', name='Admin Elec', role='ADMIN')
         self.client.force_authenticate(user=admin)
-        adm_res = self.client.get(f'/api/electricians/{self.profile.id}')
+        adm_res = self.client.get(f'/api/service-providers/{self.profile.id}')
         self.assertEqual(adm_res.status_code, 200)
         self.assertIn('documents', adm_res.data['data'])
 
         # Uploading SVG/HTML as verification document is rejected (Item 7)
         self.client.force_authenticate(user=self.user)
         svg_file = SimpleUploadedFile('evil.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', content_type='image/svg+xml')
-        bad_doc = self.client.post('/api/electricians/me/documents', {'docType': 'NID', 'file': svg_file}, format='multipart')
+        bad_doc = self.client.post('/api/service-providers/me/documents', {'docType': 'NID', 'file': svg_file}, format='multipart')
         self.assertEqual(bad_doc.status_code, 400)
         self.assertIn(bad_doc.json()['error']['code'], ('UNSAFE_FILE_TYPE', 'INVALID_FILE_TYPE'))
 
@@ -117,7 +119,7 @@ class ElectricianAPITests(TestCase):
             email=email,
             password='Password@123',
             name=name,
-            role=User.Role.ELECTRICIAN,
+            role=User.Role.SERVICE_PROVIDER,
         )
         profile = ElectricianProfile.objects.create(
             user=user,

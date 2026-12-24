@@ -344,8 +344,8 @@ export const HeroDispatchIllustration: React.FC = () => {
                       type="button"
                       onClick={() => setActiveIdx(idx)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${idx === activeIdx
-                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                        : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                       {isBn ? item.areaBn : item.areaEn}
@@ -411,7 +411,7 @@ export const HeroDispatchIllustration: React.FC = () => {
                   </span>
                 </div>
                 <Link
-                  to={isAdmin ? '/admin' : isElectrician ? '/electrician/dashboard?tab=map' : '/search'}
+                  to={isAdmin ? '/admin' : isElectrician ? '/service-provider/dashboard?tab=map' : '/search'}
                   className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
                 >
                   <span>

@@ -18,6 +18,14 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const normalizeStoredUser = (u: any): User | null => {
+    if (!u) return null;
+    if (u.role === 'ELECTRICIAN') {
+      return { ...u, role: 'SERVICE_PROVIDER' };
+    }
+    return u;
+  };
+
   // Initial state is restored ONLY from active sessionStorage if user explicitly signed in.
   // Guest visits and new windows/tabs are strictly null (Guest).
   const [user, setUser] = useState<User | null>(() => {
@@ -25,7 +33,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const token = sessionStorage.getItem('voltfix_token');
     if (!saved || !token) return null;
     try {
-      return JSON.parse(saved);
+      return normalizeStoredUser(JSON.parse(saved));
     } catch {
       return null;
     }
@@ -142,7 +150,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const isCustomer = user?.role === 'CUSTOMER';
-  const isElectrician = user?.role === 'ELECTRICIAN';
+  const isElectrician = user?.role === 'SERVICE_PROVIDER';
   const isAdmin = user?.role === 'ADMIN';
 
   return (

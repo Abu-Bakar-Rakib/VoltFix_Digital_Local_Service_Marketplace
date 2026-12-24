@@ -17,11 +17,18 @@ from .throttles import LoginRateThrottle
 logger = logging.getLogger(__name__)
 
 
-VALID_COOKIE_ROLES = ('CUSTOMER', 'ELECTRICIAN', 'ADMIN')
+VALID_COOKIE_ROLES = ('CUSTOMER', 'SERVICE_PROVIDER', 'ADMIN')
+
+
+def _normalize_role(role):
+    cleaned = str(role or '').strip().upper()
+    if cleaned == 'ELECTRICIAN':
+        return User.Role.SERVICE_PROVIDER
+    return cleaned
 
 
 def _refresh_cookie_name(role):
-    cleaned = str(role or '').strip().upper()
+    cleaned = _normalize_role(role)
     return f'refreshToken_{cleaned}' if cleaned in VALID_COOKIE_ROLES else None
 
 
@@ -80,12 +87,12 @@ def register_view(request):
     email = data.get('email', '').strip().lower()
     name = data.get('name', '').strip()
     password = str(data.get('password') or '')
-    requested_role = str(data.get('role') or User.Role.CUSTOMER).strip().upper()
+    requested_role = _normalize_role(data.get('role') or User.Role.CUSTOMER)
     phone = data.get('phone', '')
 
-    if requested_role not in (User.Role.CUSTOMER, User.Role.ELECTRICIAN):
+    if requested_role not in (User.Role.CUSTOMER, User.Role.SERVICE_PROVIDER):
         return api_error(
-            'Public registration is only permitted for customer or service specialist accounts.',
+            'Public registration is only permitted for customer or service provider accounts.',
             code='FORBIDDEN_ROLE',
             status_code=403,
         )
@@ -107,13 +114,13 @@ def register_view(request):
         name=name,
         phone=phone,
         role=requested_role,
-        isVerified=(requested_role != User.Role.ELECTRICIAN),
+        isVerified=(requested_role != User.Role.SERVICE_PROVIDER),
         is_staff=False,
         is_superuser=False,
     )
 
-    # Auto-create ElectricianProfile when registering as an electrician
-    if user.role == User.Role.ELECTRICIAN:
+    # Auto-create ElectricianProfile when registering as a service provider
+    if user.role == User.Role.SERVICE_PROVIDER:
         from electricians.models import ElectricianProfile, VerificationDocument, DocumentType
         import json
 
@@ -198,7 +205,7 @@ def register_view(request):
                 verificationStatus='PENDING'
             )
 
-    if user.role == User.Role.ELECTRICIAN:
+    if user.role == User.Role.SERVICE_PROVIDER:
         return api_success(
             data={
                 'user': UserSerializer(user).data,
@@ -239,7 +246,7 @@ def login_view(request):
     if not user.isActive:
         return api_error('Invalid email or password', code='INVALID_CREDENTIALS', status_code=401)
 
-    if user.role == User.Role.ELECTRICIAN:
+    if _normalize_role(user.role) == User.Role.SERVICE_PROVIDER:
         profile = getattr(user, 'electricianProfile', None)
         if not profile or profile.verificationStatus == 'PENDING':
             return api_error(
@@ -269,7 +276,7 @@ def login_view(request):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def logout_view(request):
-    req_role = str(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '').strip().upper()
+    req_role = _normalize_role(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '')
     body_refresh = request.data.get('refreshToken')
     generic_refresh = request.COOKIES.get('refreshToken')
     res = api_success(data=None, message='Logged out successfully.')
@@ -280,6 +287,10 @@ def logout_view(request):
         blacklist_refresh_token(role_refresh)
         blacklist_refresh_token(body_refresh)
         _clear_cookie_everywhere(res, role_cookie)
+        if req_role == User.Role.SERVICE_PROVIDER:
+            legacy_refresh = request.COOKIES.get('refreshToken_ELECTRICIAN')
+            blacklist_refresh_token(legacy_refresh)
+            _clear_cookie_everywhere(res, 'refreshToken_ELECTRICIAN')
 
         role_uid = _decode_refresh_user_id(role_refresh)
         generic_uid = _decode_refresh_user_id(generic_refresh)
@@ -292,8 +303,8 @@ def logout_view(request):
         blacklist_refresh_token(body_refresh)
         _clear_cookie_everywhere(res, 'refreshToken')
         target_uid = _decode_refresh_user_id(raw_refresh)
-        for r in VALID_COOKIE_ROLES:
-            rc = _refresh_cookie_name(r)
+        for r in (*VALID_COOKIE_ROLES, 'ELECTRICIAN'):
+            rc = f'refreshToken_{r}'
             rc_val = request.COOKIES.get(rc)
             if rc_val and (not target_uid or _decode_refresh_user_id(rc_val) == target_uid):
                 blacklist_refresh_token(rc_val)
@@ -367,13 +378,14 @@ def reset_password_view(request):
 def refresh_token_view(request):
     import jwt
 
-    req_role = str(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '').strip().upper()
+    req_role = _normalize_role(request.data.get('role') or request.headers.get('X-VoltFix-Role') or '')
     if req_role and req_role not in VALID_COOKIE_ROLES:
         return api_error('Invalid role requested for token refresh', code='INVALID_REFRESH_TOKEN', status_code=401)
 
     role_cookie_name = _refresh_cookie_name(req_role) if req_role else None
     token = (
         (request.COOKIES.get(role_cookie_name) if role_cookie_name else None)
+        or (request.COOKIES.get('refreshToken_ELECTRICIAN') if req_role == User.Role.SERVICE_PROVIDER else None)
         or request.COOKIES.get('refreshToken')
         or request.data.get('refreshToken')
     )
@@ -397,7 +409,7 @@ def refresh_token_view(request):
     if not user:
         return api_error('User not found or inactive', code='USER_NOT_FOUND', status_code=401)
 
-    if req_role and user.role != req_role:
+    if req_role and _normalize_role(user.role) != req_role:
         return api_error('Refresh token does not match active panel role', code='INVALID_REFRESH_TOKEN', status_code=401)
 
     blacklist_refresh_token(token)
@@ -514,11 +526,11 @@ def admin_analytics_view(request):
     from django.utils import timezone as dj_timezone
 
     verified_users_qs = User.objects.filter(
-        ~Q(role=User.Role.ELECTRICIAN) | Q(electricianProfile__verificationStatus='APPROVED')
+        ~Q(role__in=[User.Role.SERVICE_PROVIDER, 'ELECTRICIAN']) | Q(electricianProfile__verificationStatus='APPROVED')
     )
     total_users = verified_users_qs.count()
     total_customers = verified_users_qs.filter(role=User.Role.CUSTOMER).count()
-    total_electricians = verified_users_qs.filter(role=User.Role.ELECTRICIAN).count()
+    total_service_providers = verified_users_qs.filter(role__in=[User.Role.SERVICE_PROVIDER, 'ELECTRICIAN']).count()
 
     from electricians.models import ElectricianProfile
     from bookings.models import Booking
@@ -764,7 +776,8 @@ def admin_analytics_view(request):
     return api_success(data={
         'totalUsers': total_users,
         'totalCustomers': total_customers,
-        'totalElectricians': total_electricians,
+        'totalServiceProviders': total_service_providers,
+        'totalElectricians': total_service_providers,
         'pendingVerifications': pending_verifications,
         'openDisputes': open_disputes,
         'totalBookings': total_bookings,
@@ -799,10 +812,10 @@ def admin_users_list(request):
     from django.db.models import Q
     role = request.query_params.get('role')
     qs = User.objects.select_related('electricianProfile').filter(
-        ~Q(role=User.Role.ELECTRICIAN) | Q(electricianProfile__verificationStatus='APPROVED')
+        ~Q(role__in=[User.Role.SERVICE_PROVIDER, 'ELECTRICIAN']) | Q(electricianProfile__verificationStatus='APPROVED')
     )
     if role:
-        qs = qs.filter(role=role.upper())
+        qs = qs.filter(role=_normalize_role(role))
     return api_success(data=UserSerializer(qs, many=True).data)
 
 @api_view(['PATCH'])
