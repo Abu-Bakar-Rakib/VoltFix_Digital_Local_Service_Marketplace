@@ -235,17 +235,18 @@ export const AdminDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pt-3 pb-8 px-4 sm:px-6 lg:px-8 transition-colors">
-      <div className="max-w-7xl mx-auto space-y-5">
-        {/* Hidden File Input for Avatar Upload */}
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleAvatarFileSelect}
-          accept="image/*"
-          className="hidden"
-        />
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pt-2 pb-8 px-4 sm:px-6 lg:px-8 transition-colors">
+      {/* Hidden File Input for Avatar Upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleAvatarFileSelect}
+        accept="image/*"
+        className="hidden"
+        hidden
+      />
 
+      <div className="max-w-7xl mx-auto space-y-4">
         {/* Modern Clean Admin Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
           <div className="flex items-center gap-3">
