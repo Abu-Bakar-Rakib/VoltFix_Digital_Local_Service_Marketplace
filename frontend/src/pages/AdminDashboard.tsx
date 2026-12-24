@@ -26,7 +26,7 @@ import {
   ShieldCheck,
   Check,
   X,
-  Filter,
+  ChevronDown,
   Layers,
   Download,
   Plus,
@@ -61,6 +61,9 @@ export const AdminDashboard: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN'>('ALL');
+  const [roleMenuPos, setRoleMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const roleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Verification modal state
   const [selectedProfile, setSelectedProfile] = useState<ElectricianProfile | null>(null);
@@ -141,6 +144,31 @@ export const AdminDashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!roleMenuPos) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (roleBtnRef.current?.contains(target) || roleMenuRef.current?.contains(target)) {
+        return;
+      }
+      setRoleMenuPos(null);
+    };
+    const handleClose = () => setRoleMenuPos(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRoleMenuPos(null);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [roleMenuPos]);
+
+  useEffect(() => {
     const tabParam = searchParams.get('tab');
     if (
       tabParam === 'overview' ||
@@ -218,16 +246,31 @@ export const AdminDashboard: React.FC = () => {
 
   const normalizeUserRole = (r?: string) => (r === 'ELECTRICIAN' ? 'SERVICE_PROVIDER' : (r || 'CUSTOMER'));
 
-  const roleCounts = users.reduce(
-    (acc, u) => {
-      const nr = normalizeUserRole(u.role);
-      if (nr === 'CUSTOMER') acc.CUSTOMER += 1;
-      else if (nr === 'SERVICE_PROVIDER') acc.SERVICE_PROVIDER += 1;
-      else if (nr === 'ADMIN') acc.ADMIN += 1;
-      return acc;
-    },
-    { CUSTOMER: 0, SERVICE_PROVIDER: 0, ADMIN: 0 }
-  );
+  const ROLE_OPTIONS: Array<{ value: 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN'; en: string; bn: string }> = [
+    { value: 'CUSTOMER', en: 'Customer', bn: 'গ্রাহক' },
+    { value: 'SERVICE_PROVIDER', en: 'Service Provider', bn: 'সার্ভিস প্রোভাইডার' },
+    { value: 'ADMIN', en: 'Admin', bn: 'অ্যাডমিন' },
+  ];
+
+  const activeRoleOption = ROLE_OPTIONS.find((opt) => opt.value === roleFilter);
+  const roleButtonLabel = activeRoleOption
+    ? isBn
+      ? activeRoleOption.bn
+      : activeRoleOption.en
+    : 'Role';
+
+  const toggleRoleMenu = () => {
+    if (roleMenuPos) {
+      setRoleMenuPos(null);
+      return;
+    }
+    const rect = roleBtnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setRoleMenuPos({
+      top: rect.bottom + 6,
+      left: rect.left,
+    });
+  };
 
   const filteredUsers = users.filter((u) => {
     const normRole = normalizeUserRole(u.role);
@@ -726,26 +769,55 @@ export const AdminDashboard: React.FC = () => {
                       <tr>
                         <th className="py-3 px-4">User</th>
                         <th className="py-3 px-4">
-                          <div className="inline-flex items-center gap-2">
-                            <span>Role</span>
-                            <div className="relative inline-flex items-center">
-                              <Filter className={`w-3 h-3 absolute left-2 pointer-events-none ${roleFilter !== 'ALL' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
-                              <select
-                                aria-label={isBn ? 'রোল ফিল্টার' : 'Filter by role'}
-                                value={roleFilter}
-                                onChange={(e) => setRoleFilter(e.target.value as 'ALL' | 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN')}
-                                className={`pl-6 pr-2 py-1 rounded-lg border text-[10px] font-sans font-semibold normal-case tracking-normal focus:outline-none focus:border-amber-500 cursor-pointer transition-colors ${roleFilter !== 'ALL'
-                                  ? 'bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
-                                  }`}
-                              >
-                                <option value="ALL">{isBn ? `সব (${users.length})` : `All (${users.length})`}</option>
-                                <option value="CUSTOMER">{isBn ? `গ্রাহক (${roleCounts.CUSTOMER})` : `Customer (${roleCounts.CUSTOMER})`}</option>
-                                <option value="SERVICE_PROVIDER">{isBn ? `সার্ভিস প্রোভাইডার (${roleCounts.SERVICE_PROVIDER})` : `Service Provider (${roleCounts.SERVICE_PROVIDER})`}</option>
-                                <option value="ADMIN">{isBn ? `অ্যাডমিন (${roleCounts.ADMIN})` : `Admin (${roleCounts.ADMIN})`}</option>
-                              </select>
+                          <button
+                            ref={roleBtnRef}
+                            type="button"
+                            onClick={toggleRoleMenu}
+                            aria-haspopup="listbox"
+                            aria-expanded={Boolean(roleMenuPos)}
+                            aria-label={isBn ? 'রোল ফিল্টার' : 'Filter by role'}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 -mx-2 -my-1 font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer ${roleFilter !== 'ALL'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40'
+                              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-slate-200'
+                              }`}
+                          >
+                            <span>{roleButtonLabel}</span>
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${roleMenuPos ? 'rotate-180' : ''}`} />
+                          </button>
+                          {roleMenuPos && (
+                            <div
+                              ref={roleMenuRef}
+                              role="listbox"
+                              aria-label={isBn ? 'রোল নির্বাচন করুন' : 'Select role'}
+                              style={{ top: roleMenuPos.top, left: roleMenuPos.left }}
+                              className="fixed z-50 min-w-[175px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl py-1 font-sans normal-case tracking-normal"
+                            >
+                              {ROLE_OPTIONS.map((opt) => {
+                                const isSelected = roleFilter === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => {
+                                      setRoleFilter((prev) => (prev === opt.value ? 'ALL' : opt.value));
+                                      setRoleMenuPos(null);
+                                    }}
+                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-3 transition-colors cursor-pointer ${isSelected
+                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold'
+                                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 font-medium'
+                                      }`}
+                                  >
+                                    <span>{isBn ? opt.bn : opt.en}</span>
+                                    {isSelected && (
+                                      <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })}
                             </div>
-                          </div>
+                          )}
                         </th>
                         <th className="py-3 px-4">Access Status</th>
                         <th className="py-3 px-4">Registration Date</th>
