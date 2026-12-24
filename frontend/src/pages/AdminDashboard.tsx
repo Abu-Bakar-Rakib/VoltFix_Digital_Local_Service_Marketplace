@@ -252,6 +252,17 @@ export const AdminDashboard: React.FC = () => {
     { value: 'ADMIN', en: 'Admin', bn: 'অ্যাডমিন' },
   ];
 
+  const roleCounts = users.reduce<Record<'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN', number>>(
+    (acc, u) => {
+      const nr = normalizeUserRole(u.role);
+      if (nr === 'CUSTOMER' || nr === 'SERVICE_PROVIDER' || nr === 'ADMIN') {
+        acc[nr] += 1;
+      }
+      return acc;
+    },
+    { CUSTOMER: 0, SERVICE_PROVIDER: 0, ADMIN: 0 }
+  );
+
   const activeRoleOption = ROLE_OPTIONS.find((opt) => opt.value === roleFilter);
   const roleButtonLabel = activeRoleOption
     ? isBn
@@ -790,7 +801,7 @@ export const AdminDashboard: React.FC = () => {
                               role="listbox"
                               aria-label={isBn ? 'রোল নির্বাচন করুন' : 'Select role'}
                               style={{ top: roleMenuPos.top, left: roleMenuPos.left }}
-                              className="fixed z-50 min-w-[175px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl py-1 font-sans normal-case tracking-normal"
+                              className="fixed z-50 min-w-[205px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl py-1 font-sans normal-case tracking-normal"
                             >
                               {ROLE_OPTIONS.map((opt) => {
                                 const isSelected = roleFilter === opt.value;
@@ -804,15 +815,25 @@ export const AdminDashboard: React.FC = () => {
                                       setRoleFilter((prev) => (prev === opt.value ? 'ALL' : opt.value));
                                       setRoleMenuPos(null);
                                     }}
-                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-3 transition-colors cursor-pointer ${isSelected
+                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-4 transition-colors cursor-pointer ${isSelected
                                       ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold'
                                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 font-medium'
                                       }`}
                                   >
                                     <span>{isBn ? opt.bn : opt.en}</span>
-                                    {isSelected && (
-                                      <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                                    )}
+                                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                                      {isSelected && (
+                                        <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                      )}
+                                      <span
+                                        className={`min-w-[24px] px-1.5 py-0.5 rounded-full text-center text-[11px] font-semibold tabular-nums ${isSelected
+                                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                          }`}
+                                      >
+                                        {roleCounts[opt.value]}
+                                      </span>
+                                    </span>
                                   </button>
                                 );
                               })}
