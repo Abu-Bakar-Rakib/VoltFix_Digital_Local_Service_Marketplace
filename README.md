@@ -9,7 +9,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg)](https://www.typescriptlang.org)
 [![Admin Panel](https://img.shields.io/badge/Django_Admin-Active-0C4B33.svg)](http://localhost:8000/admin/)
 
-> **VoltFix** is a full-stack **digital local service marketplace** connecting homeowners and businesses with verified local specialists across **17 household & commercial categories** — including electrical, plumbing, AC & HVAC, carpentry, appliance repair, painting, cleaning, pest control, solar/inverter, EV charger installation, and 24/7 emergency handyman services. Built with a **Django 5.2 & Django REST Framework backend** and **React 18 + TypeScript frontend**, it features Haversine geospatial search, interactive Leaflet/Google mapping, atomic double-booking & schedule conflict prevention, provider-managed direct hourly billing vs. fixed open-request quotes, **10% platform commission & cash due governance (`24h` grace + `৳500` auto-suspension)**, itemized invoicing, real-time chat & calendar-grouped notifications, and role-based administration.
+> **VoltFix** is a full-stack **digital local service marketplace** connecting homeowners and businesses with verified local specialists across **17 household & commercial categories** — including electrical, plumbing, AC & HVAC, carpentry, appliance repair, painting, cleaning, pest control, solar/inverter, EV charger installation, and 24/7 emergency handyman services. Built with a **Django 5.2 & Django REST Framework backend** and **React 18 + TypeScript frontend**, it features Haversine geospatial search, interactive Leaflet/Google mapping, atomic double-booking & schedule conflict prevention, provider-managed direct hourly billing vs. fixed open-request quotes, **10% platform commission, cash due governance (`7-day` grace + `৳500` auto-suspension), instant Mobile Banking withdrawals (`bKash` / `Nagad` / `Rocket`)**, itemized invoicing, real-time chat & calendar-grouped notifications, and role-based administration.
 
 ---
 
@@ -45,7 +45,7 @@ Finding reliable, certified household and office repair specialists in emergency
 2. **Geospatial Proximity Search (Bounding-Box + Haversine)** with word-boundary, category-aware matching across all 17 trade categories.
 3. **Double-Booking & Schedule Conflict Prevention** using atomic database transactions, interval overlap checks, and a dedicated provider **Confirmed Schedule** for future-day jobs.
 4. **Conditional Privacy Masking:** Public profiles and search cards expose area/city only (no documents, email, phone, or exact coordinates), and booking street addresses/phone numbers remain strictly masked until the booking advances to `ACCEPTED`.
-5. **Direct Hourly Billing vs. Bid Quotes & 10% Commission Ledger:** Customers pay the agreed quote (or provider-set post-work bill on direct hourly jobs) with zero added customer surcharge; online payments deduct 10% platform commission automatically, while cash jobs track **Commission Due** with a `24h` grace period and `৳500` auto-suspension safeguard.
+5. **Direct Hourly Billing vs. Bid Quotes, 10% Commission & Instant Withdrawals:** Customers pay the agreed quote (or provider-set post-work bill on direct hourly jobs) with zero added customer surcharge; online payments deduct 10% platform commission automatically and credit the provider's withdrawable online balance (`bKash` / `Nagad` / `Rocket`, instant self-service with no admin approval), while cash jobs stay in hand and track **Commission Due** with a `7-day` (`DUE_GRACE_HOURS = 168`) grace period and `৳500` auto-suspension + withdrawal lock.
 6. **Per-Booking Chat, Calendar-Day Notifications & Bilingual UX (`EN`/`বাংলা`):** Photo sharing, read receipts, `Today / Yesterday / Date` (`Asia/Dhaka`) notification grouping, and outside-click safe popups.
 7. **Homepage AI Assistant Bot (`POST /api/chat/assistant`):** Bilingual (`EN`/`বাংলা`) floating assistant answering category rate queries (`৳min–৳max/hr`) from live specialist data with direct `/search` deep-links, plus optional Gemini (`GEMINI_API_KEY`) support.
 
@@ -81,7 +81,7 @@ graph TD
     end
 
     subgraph Data ["Data & Storage Layer"]
-        Database[("Relational Database (SQLite / Relational Schema, 23 Models)")]
+        Database[("Relational Database (SQLite / Relational Schema, 24 Models)")]
         Cloudinary[("Cloudinary / Local Media Uploads Storage")]
     end
 
@@ -132,11 +132,11 @@ flowchart LR
         UC10["Sign In (Email + Password + NID after Approval)"]
         UC11["Manage Confirmed Schedule (Future) & Job Map"]
         UC12["Accept / Quote (Edit/Withdraw) / Advance Status"]
-        UC13["Bill Worked Hours, Issue Invoices & Pay Cash Due"]
+        UC13["Bill Worked Hours, Issue Invoices, Pay Cash Due & Withdraw Online Earnings"]
 
         UC14["Monitor Analytics & 10% Commission Ledger"]
         UC15["Inspect & Approve/Reject Provider NID & License"]
-        UC16["Manage Verified Users & Due Suspensions"]
+        UC16["Manage Users (Role Filter) & Due Suspensions"]
         UC17["Resolve Disputes, Categories & Audit Logs"]
         UC18["Manage Profile Avatar & Django Admin Portal"]
     end
@@ -185,8 +185,9 @@ flowchart LR
   - **Confirmed Schedule:** Dedicated tab positioned directly before `New Requests`, strictly displaying **future-day accepted bookings (tomorrow onwards in `Asia/Dhaka`)** with locked time slots so overlapping bookings are blocked automatically while keeping present-day jobs cleanly in **Assigned Jobs**.
   - **New Requests:** Direct pending booking requests (with 1-hour accept/reject timer) and Open Bid Requests (empty-start quote input, inline `> ৳0` validation, commission preview, confirm dialog, plus **Edit** & **Withdraw** before customer acceptance).
   - **Previous Activity & Job Map:** Newest-first completed/cancelled job history (`WorkDurationTimer` + invoice totals) and interactive **Job Map** (`5`–`50 km` radius filtering, GPS + fixed center pin).
-- **Wallet, Commission Due & Direct Billing (`InvoiceModal`):**
-  - **Wallet & Earnings:** Displays **Total Balance** (net), **Commission Due (Cash)**, breakdown rows (`Deducted`/`Due`/`Paid`/`Waived`/`Reversed`), `24h` grace countdown & suspension banners, and **Pay Due** via **Total Balance** or personal **bKash / Nagad / Rocket / SSLCommerz** (supporting partial oldest-first payoff).
+- **Wallet, Commission Due (`PayDueModal`), Instant Withdrawals (`WithdrawModal`) & Direct Billing (`InvoiceModal`):**
+  - **Wallet & Earnings:** Displays **Total Balance** split clearly into **Cash (after commission)** and **Online (after commission)** (`Withdrawable left`), **Commission Due (Cash)**, breakdown rows (`Deducted`/`Due`/`Paid`/`Waived`/`Reversed`), `7-day` (`168h`) grace countdown & suspension banners, and a single **Pay Due** button opening `PayDueModal` (pay full or partial due via **Main Balance**, **Mobile Banking** `bKash`/`Nagad`/`Rocket`, or **Card**).
+  - **Withdrawals Tab (`/service-provider/dashboard?tab=withdrawals`):** Dedicated sidebar tab showing **Online Withdrawable Balance**, **Total Withdrawn**, **Withdrawal Transaction Records** (`#WD-...`), and the **Withdraw** button opening `WithdrawModal` (**Mobile Banking only**: `bKash`, `Nagad`, `Rocket`; min `৳100`; instant self-service with no admin approval; automatically locked if the account is suspended due to unpaid `≥ ৳500` cash due past 7 days).
   - **Direct Hourly vs. Bid Billing:** For completed **Direct Bookings**, providers manage final billing after clicking **Mark Job Completed** by entering **Hours Worked** (calculated from their hourly rate) or custom Labor/Parts amounts without any "agreed quote" lock; **Open Request Bids** keep separate accepted-quote verification.
 
 ### 3. Admin Panel (`/admin` & Django Admin `/admin/`)
@@ -194,14 +195,14 @@ flowchart LR
   - **Overview:** Live KPI cards (**Total Revenue**, **Platform Earnings** 10% commission, **Total Bookings**, **Registered Users**) + interactive **Business Analytics** (`AdminBusinessAnalytics`) with **Daily (`7D`/`14D`/`30D`)**, **Month-wise (`Jan`–`Dec`)**, and **Year-wise** selectors, **Revenue vs. Bookings** toggle, clickable drill-downs, **Booking Funnel**, **Payment Channels**, **Top Categories**, **Business Health**, and **Export CSV**.
   - **Commission Ledger:** Dedicated admin ledger reconciling **Commission Collected (Online)**, **Commission Due Outstanding (Cash)**, **Total Collected**, and **Commission This Month (`Asia/Dhaka`)**, plus per-job commission rows (`Deducted` / `Due` / `Paid` / `Waived` / `Reversed`), legacy-job markers, and **Provider Commission Due & Suspended Accounts** with audited manual **Mark Paid** / **Waive** actions.
   - **Verification Queue:** Inspect pending applicants' profile photo, NID number, Trade License, skills, primary category, and hourly rate — then **Approve** or **Deny** with reason.
-  - **User Directory, Dispute Desk, Categories & Audit Logs:** Manage verified users (`Suspend`/`Activate`), resolve disputes, create/toggle all **17** service categories, and review immutable chronological `AuditLog` entries.
+  - **User Directory, Dispute Desk, Categories & Audit Logs:** Manage directory users with an interactive **`ROLE`** header dropdown filter (`Customer`, `Service Provider`, `Admin` with per-role counts) and `Suspend`/`Activate` controls, resolve disputes, create/toggle all **17** service categories, and review immutable chronological `AuditLog` entries.
 - **Tools & Portal:** Upload admin avatar (`jpg`/`png`/`webp`), preview full-size avatar, or open **Django Admin** (`http://localhost:8000/admin/`).
 
 ---
 
 ## 🗄️ Database Schema & ER Diagram
 
-The Django backend normalizes the platform across **23 core relational models**:
+The Django backend normalizes the platform across **24 core relational models**:
 
 ```mermaid
 erDiagram
@@ -224,6 +225,7 @@ erDiagram
     ElectricianProfile ||--o{ Booking : "assigned to"
     ElectricianProfile ||--o{ Quote : "submits"
     ElectricianProfile ||--o{ CommissionLedger : "tracked in"
+    ElectricianProfile ||--o{ WithdrawalRequest : "withdraws via"
 
     Category ||--o{ Service : "categorizes"
 
@@ -277,8 +279,21 @@ erDiagram
         float grossAmount
         float commissionRate
         float commissionAmount
+        float settledAmount
+        float walletSettledAmount
         float netPayout
         enum status "DEDUCTED | DUE | SETTLED | WAIVED | REVERSED"
+    }
+
+    WithdrawalRequest {
+        uuid id PK
+        string referenceCode UK
+        uuid electricianId FK
+        float amount
+        enum method "BKASH | NAGAD | ROCKET"
+        string accountNumber
+        enum status "COMPLETED | FAILED"
+        datetime createdAt
     }
 
     VerificationDocument {
@@ -402,11 +417,11 @@ erDiagram
 - **Persistent Choice:** Automatically remembers your preferred theme in `localStorage` and honors system `prefers-color-scheme`.
 - **Refined Aesthetics:** Dark mode provides high-contrast neon volt accents over deep slate surfaces, while Light mode delivers clean, crisp typography with elegant glassmorphism.
 
-### 9. 10% Commission Model, Cash Due Governance & Direct Hourly Billing
+### 9. 10% Commission Model, Cash Due Governance (`7-Day` Grace) & Instant Mobile Banking Withdrawals
 - **Zero Customer Fee Markup:** Customers pay the agreed quote (`OPEN_REQUEST`) or provider-billed final work total (`DIRECT`) without any added platform surcharge (`1.0×` customer total).
 - **Direct Hourly vs. Bid Separation:** Accepting a direct booking does not credit or preview `"You receive"` earnings prematurely. After completing a direct job, the provider enters **Hours Worked** (`hours × hourlyRate`) or custom labor/parts amounts in `InvoiceModal`; net earnings finalize only after customer payment.
-- **Online vs. Cash Commission:** `PLATFORM_COMMISSION_RATE = 0.10` (`10%`) is deducted automatically on completed online/SSLCommerz payments (90% net payout to provider wallet), while Cash (`CASH` / `COD`) payments add 10% to **Commission Due (Cash)** in `CommissionLedger`.
-- **24h Grace Period & Auto-Suspension:** Reaching `COMMISSION_DUE_LIMIT` (`৳500`; warning at `৳400`) triggers an automated notification and a **`24`-hour (`DUE_GRACE_HOURS = 24`)** countdown. Unsettled balances `>= ৳500` past the deadline auto-suspend search visibility, job acceptance, and quoting while keeping wallet access, active chat, and **Pay Due** (from **Total Balance** or personal bKash/Nagad/Rocket) open for immediate auto-reactivation once paid below `৳500`.
+- **Online vs. Cash Commission & Withdrawals:** `PLATFORM_COMMISSION_RATE = 0.10` (`10%`) is deducted automatically on completed online/SSLCommerz payments (90% net payout credited to **Online Withdrawable Balance**), while Cash (`CASH` / `COD`) payments stay in the provider's hand (not withdrawable) and add 10% to **Commission Due (Cash)** in `CommissionLedger`. Providers withdraw online earnings anytime (`due < ৳500` or active) via **Mobile Banking (`bKash`, `Nagad`, `Rocket`)** in `WithdrawModal` with instant self-service settlement (no admin approval needed).
+- **7-Day Grace Period, Suspension & Withdraw Lock:** Reaching `COMMISSION_DUE_LIMIT` (`৳500`; warning at `৳400`) triggers an automated notification and a **`7-day` (`DUE_GRACE_HOURS = 168`)** countdown. Unsettled balances `>= ৳500` past the 7-day deadline auto-suspend search visibility, job acceptance, quoting, and **online balance withdrawals** while keeping wallet access, active chat, and **Pay Due** (`PayDueModal` via **Main Balance**, **Mobile Banking**, or **Card**) open for immediate auto-reactivation and withdrawal unlock once paid below `৳500`.
 
 ---
 
@@ -423,7 +438,7 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | `POST` | `/api/auth/logout` | Blacklist refresh token (`RevokedToken`) and clear cookie | Authenticated |
 | `GET` / `PATCH` | `/api/auth/me` | Fetch or update currently authenticated user's profile (`PATCH` / `/api/auth/me/avatar`) | Bearer |
 | `POST` | `/api/auth/forgot-password` & `/reset-password` | Request email/console password reset link and confirm token reset | No |
-| `GET` / `POST` | `/api/notifications/` & `/read-all` | List user notifications (including `24h` due warnings & job reminders) or mark read | Bearer |
+| `GET` / `POST` | `/api/notifications/` & `/read-all` | List user notifications (including `7-day` due warnings, withdrawals & job reminders) or mark read | Bearer |
 
 ### Admin Console (`/api/admin`)
 | Method | Endpoint | Description | Auth Required |
@@ -469,9 +484,10 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 | `PATCH` | `/api/invoices/:id/approve` | Customer approves invoice | Customer |
 | `POST` | `/api/payments/` | Submit Cash (`COD`) payment for `COMPLETED` invoiced booking (server-enforced invoice total) | Customer |
 | `POST` | `/api/payments/sslcommerz/init` & `/success` | Initiate SSLCommerz gateway / dev sandbox checkout (`ALLOW_SANDBOX_PAYMENTS` / `DEBUG`) & verify settlement | Customer / Gateway |
-| `POST` | `/api/payments/:id/acknowledge` | Provider acknowledges cash receipt, creating `CommissionLedger` `DUE` entry & syncing `24h` grace | Service Provider |
-| `GET` | `/api/payments/earnings` | Fetch provider wallet balance, net earnings, cash commission due breakdown, and `CommissionLedger` history | Service Provider |
-| `POST` | `/api/payments/commission-due/pay` | Pay full or partial cash commission due from **Total Balance** or sandbox bKash/Nagad/Rocket/SSLCommerz | Service Provider |
+| `POST` | `/api/payments/:id/acknowledge` | Provider acknowledges cash receipt, creating `CommissionLedger` `DUE` entry & syncing `7-day` grace | Service Provider |
+| `GET` | `/api/payments/earnings` | Fetch provider `totalBalance`, `withdrawableBalance`, `cashNetEarned`, `onlineNetEarned`, cash due breakdown, `CommissionLedger`, & `withdrawalHistory` | Service Provider |
+| `POST` | `/api/payments/commission-due/pay` | Pay full or partial cash commission due from **Main Balance** (`WALLET_BALANCE`), **Mobile Banking**, or **Card** | Service Provider |
+| `POST` / `GET` | `/api/payments/withdraw` & `/withdrawals` | Instant self-service withdrawal (`BKASH`/`NAGAD`/`ROCKET`, min `৳100`) from online balance & list withdrawal history (blocked when suspended) | Service Provider |
 
 ### Real-Time Chat & AI Assistant (`/api/chat`)
 | Method | Endpoint | Description | Auth Required |
@@ -548,7 +564,7 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 5. **Real-Time Per-Booking Chat Drawer & Calendar Notifications:**
    - Conversation-list preview with last-message snippets and unread badges, locked chat until `ACCEPTED`, photo attachments, and `Today / Yesterday / 18 Dec 2026` (`Asia/Dhaka`, **আজ / গতকাল** in বাংলা) notification grouping.
 6. **Service Provider Operations Dashboard (`/service-provider/dashboard`):**
-   - **Assigned Jobs** (`Rate ৳X/hr · Bill after work` for direct jobs / `Quoted ৳X` for bids — earnings finalize after completion & payment), dedicated **Confirmed Schedule** (future-day slots before `New Requests`), **New Requests** (Direct Requests + Open Bid quotes with confirm/edit/withdraw), **Previous Activity**, **Wallet & Earnings** (**Total Balance**, **Commission Due**, `24h` grace warnings, **Pay Due** via balance or mobile banking), and **Job Map**.
+   - **Assigned Jobs** (`Rate ৳X/hr · Bill after work` for direct jobs / `Quoted ৳X` for bids — earnings finalize after completion & payment), dedicated **Confirmed Schedule** (future-day slots before `New Requests`), **New Requests** (Direct Requests + Open Bid quotes with confirm/edit/withdraw), **Previous Activity**, **Wallet & Earnings** (**Total Balance** with Cash vs. Online net breakdown, **Commission Due**, `7-day` grace warnings, **Pay Due** popup), dedicated **Withdrawals** tab (**Online Withdrawable Balance**, **Withdraw** popup for `bKash`/`Nagad`/`Rocket`, and transaction records), and **Job Map**.
 7. **Customer Hub (`/dashboard`), Live Detail (`/bookings/:id`) & Billing (`InvoiceModal`):**
    - Consolidated active card, honest **Scheduled** status until **On The Way** (**Sample preview** route), real-time **Work Timer**, invoice- and completion-gated **Pay** flow (SSLCommerz / Sandbox Mobile Banking & Cards / Cash, with provider `Hours Worked` billing on direct completed jobs and 10% commission deduction after payment), un-preselected star reviews (`ReviewModal`), Saved Specialists, and `/previous-activity`.
 8. **Admin Control Panel (`/admin`):**
@@ -636,11 +652,11 @@ cd frontend && npm run dev
 VoltFix includes automated test suites for both **Django REST Framework** and **Vitest + React Testing Library**:
 
 ```bash
-# Run backend Django test suite (71 tests; requires DJANGO_SECRET_KEY in backend/.env or environment)
+# Run backend Django test suite (74 tests; requires DJANGO_SECRET_KEY in backend/.env or environment)
 cd backend
 python manage.py test
 
-# Run frontend TypeScript check, Vite build, and Vitest suite (15 files / 55 tests)
+# Run frontend TypeScript check, Vite build, and Vitest suite (16 files / 64 tests)
 cd frontend
 npx tsc --noEmit && npm run build && npx vitest run
 ```
@@ -648,8 +664,8 @@ npx tsc --noEmit && npm run build && npx vitest run
 ### Test Coverage Highlights:
 - ✅ **Authentication, Security & Verification (`accounts`):** Role-escalation block (`ADMIN` blocked from public register), min-8 + common password enforcement, `5/min` login throttling, refresh token rotation + `RevokedToken` blacklisting, upload header verification (`jpg`/`png`/`webp`/`pdf`), and Admin NID approval workflow.
 - ✅ **Booking Lifecycle, Schedule Conflicts & Reminders (`bookings`):** Direct & Open Request creation, quote submit/edit/withdraw/accept validation, future-slot overlap prevention (`409 SCHEDULE_CONFLICT`), upcoming job reminders, 1-hour auto-discard (`BOOKING_EXPIRED`), participant-only booking detail & contact masking, and lock enforcement.
-- ✅ **10% Commission, Invoices & Cash Due Governance (`invoices`):** Provider-managed invoices, `৳0` zero-cost invoices, server-authoritative totals, SSLCommerz validation & dev sandbox gating (`ALLOW_SANDBOX_PAYMENTS`), Cash acknowledgement -> `CommissionLedger` `DUE` entry, `৳400` warn / `৳500` `24h` grace countdown / auto-suspension & auto-reactivation, partial due payoff via balance/mobile banking, refund reversals, and idempotent `migrate_commission_model` + `seed_voltfix` checks (`71` Django tests total).
-- ✅ **Frontend Unit & UI Tests (`15` files / `55` Vitest tests):** Covers `bookingUtils` (commission split, Direct vs. Bid helpers, future-only `Confirmed Schedule` filtering, 1-hour auto-discard countdown), `walletAndReceipt` (customer total-only receipt, provider 10% split, direct hours billing without quote-change lock), `bookingSchedule` (slot conflict blocking in Step 4), `search` (all 17 category pills, `"Showing X of Y"`, Bangla localization, `Load More`, `EmptyState`), `notificationDate` (`Today / Yesterday / date` & Bangla in `Asia/Dhaka`), `dateTime`, `numberInput`, `geocoding`, `workTimer`, `LanguageContext`, `StarRating`, `JobProgressTracker`, `ReviewModal`, `AdminBusinessAnalytics`, and `ElectricianMap`.
+- ✅ **10% Commission, Cash Due (`7-Day` Grace) & Mobile Banking Withdrawals (`invoices`):** Provider-managed invoices, `৳0` zero-cost invoices, server-authoritative totals, SSLCommerz validation & dev sandbox gating (`ALLOW_SANDBOX_PAYMENTS`), Cash acknowledgement -> `CommissionLedger` `DUE` entry, `৳400` warn / `৳500` `7-day` (`168h`) grace countdown / auto-suspension + withdrawal block / auto-reactivation, partial due payoff via **Main Balance** / **Mobile Banking** / **Card**, instant `bKash`/`Nagad`/`Rocket` withdrawals excluding cash-in-hand, refund reversals, and idempotent `migrate_commission_model` + `seed_voltfix` checks (`74` Django tests total).
+- ✅ **Frontend Unit & UI Tests (`16` files / `64` Vitest tests):** Covers `bookingUtils` (commission split, Direct vs. Bid helpers, future-only `Confirmed Schedule` filtering, 1-hour auto-discard countdown), `walletAndReceipt` (customer total-only receipt, provider 10% split, direct hours billing, `PayDueModal`, and `WithdrawModal`), `bookingSchedule` (slot conflict blocking in Step 4), `search` (all 17 category pills, `"Showing X of Y"`, Bangla localization, `Load More`, `EmptyState`), `notificationDate` (`Today / Yesterday / date` & Bangla in `Asia/Dhaka`), `dateTime`, `numberInput`, `geocoding`, `workTimer`, `authRefresh`, `LanguageContext`, `StarRating`, `JobProgressTracker`, `ReviewModal`, `AdminBusinessAnalytics`, and `ElectricianMap`.
 - ✅ **CI Pipeline (GitHub Actions):** Automated backend (`python manage.py test` with CI test env vars) and frontend (`npm run build`) workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ---
