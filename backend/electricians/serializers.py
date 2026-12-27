@@ -155,7 +155,7 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
 
     def get_dueGraceHours(self, instance):
         from django.conf import settings
-        return float(getattr(settings, 'DUE_GRACE_HOURS', 24.0))
+        return float(getattr(settings, 'DUE_GRACE_HOURS', 168.0))
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

@@ -838,14 +838,14 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertFalse(self.electrician_profile.isSuspended)
         self.assertIsNotNone(self.electrician_profile.dueGraceDeadline)
         self.assertTrue(AuditLog.objects.filter(action='PROVIDER_DUE_GRACE_STARTED', entityId=str(self.electrician_profile.id)).exists())
-        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='24 Hours').exists())
+        self.assertTrue(Notification.objects.filter(user=self.electrician_user, title__icontains='7 Days').exists())
 
-        # Still active & visible during 24h grace period; wallet reports graceActive=True
+        # Still active & visible during 7-day grace period; wallet reports graceActive=True
         self.client.force_authenticate(user=self.electrician_user)
         grace_wallet = self.client.get('/api/payments/earnings').json()['data']
         self.assertFalse(grace_wallet['isSuspended'])
         self.assertTrue(grace_wallet['graceActive'])
-        self.assertEqual(grace_wallet['dueGraceHours'], 24.0)
+        self.assertEqual(grace_wallet['dueGraceHours'], 168.0)
         self.assertEqual(grace_wallet['commissionDueLimit'], 500.0)
 
         self.client.force_authenticate(user=None)
@@ -893,7 +893,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertFalse(self.electrician_profile.isSuspended)
         self.assertIsNotNone(self.electrician_profile.dueGraceDeadline)
 
-        # Simulate 24h deadline elapsed -> search triggers auto-suspension!
+        # Simulate 7-day deadline elapsed -> search triggers auto-suspension!
         ElectricianProfile.objects.filter(id=self.electrician_profile.id).update(
             dueGraceDeadline=timezone.now() - timezone.timedelta(minutes=1)
         )
@@ -995,6 +995,16 @@ class PaymentBusinessLogicTests(TestCase):
         )
         self._pay_via_sandbox_sslcommerz(channel='Visa', booking=ongoing_job)
 
+        # Suspended provider CANNOT withdraw online balance
+        self.client.force_authenticate(user=self.electrician_user)
+        wd_blocked = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 200, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_blocked.status_code, 403)
+        self.assertEqual(wd_blocked.json()['error']['code'], 'PROVIDER_SUSPENDED')
+
         # Partial payment 20 via bKash sandbox reduces due from 510 to 490 (< 500) -> AUTO-REACTIVATED without admin approval!
         self.client.force_authenticate(user=self.electrician_user)
         pay_part = self.client.post('/api/payments/commission-due/pay', {'amount': 20, 'method': 'BKASH_SANDBOX'}, format='json')
@@ -1003,6 +1013,16 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertFalse(pay_part.json()['data']['isSuspended'])
         self.assertTrue(pay_part.json()['data']['reactivated'])
         self.assertIsNone(pay_part.json()['data']['dueGraceDeadline'])
+
+        # Now due < 500 & reactivated -> withdrawal works immediately!
+        wd_ok = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 200, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_ok.status_code, 201)
+        self.assertEqual(wd_ok.json()['data']['withdrawal']['status'], 'COMPLETED')
+        self.assertEqual(wd_ok.json()['data']['withdrawableBalance'], 250.0)
 
         self.electrician_profile.refresh_from_db()
         self.assertFalse(self.electrician_profile.isSuspended)
@@ -1124,7 +1144,7 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertTrue(
                 Notification.objects.filter(
                     user=self.electrician_user,
-                    title__icontains='24 Hours',
+                    title__icontains='7 Days',
                     message__icontains='will be suspended',
                 ).exists()
             )
@@ -1194,3 +1214,107 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(card_res.json()['data']['paymentMethod'], 'Card (Visa ••••4242)')
             self.assertEqual(card_res.json()['data']['remainingTotalDue'], 0.0)
             self.assertEqual(card_res.json()['data']['totalBalance'], 700.0)
+
+    def test_online_mobile_banking_withdrawal_excludes_cash_and_needs_no_admin_approval(self):
+        admin_user = User.objects.create_user(
+            email='admin_wd@test.com',
+            password='Password@123!',
+            name='Admin Withdraw Check',
+            role='ADMIN',
+        )
+        # 1. Online job 1200 -> net 1080 (withdrawable via Mobile Banking)
+        self._issue_invoice(labor=1200.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        # 2. Cash job 1200 -> cash collected in hand (NOT withdrawable), due 120 (< 500 -> active)
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Cash wiring check',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 9, Banani',
+            addressCity='Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_cash,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1200.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=120.0,
+            totalAmount=1200.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=1200.0, booking=b_cash)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['withdrawableBalance'], 1080.0)
+        self.assertEqual(earn['onlineNetEarned'], 1080.0)
+        self.assertEqual(earn['cashNetEarned'], 1080.0)
+        self.assertEqual(earn['cashGrossCollected'], 1200.0)
+        self.assertEqual(earn['totalBalance'], 2280.0)
+        self.assertTrue(earn['canWithdraw'])
+
+        # Validation: non-MFS method, invalid phone, below min, and attempting to withdraw cash portion are rejected
+        bad_method = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'BANK', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(bad_method.status_code, 400)
+        self.assertEqual(bad_method.json()['error']['code'], 'INVALID_WITHDRAWAL_METHOD')
+
+        bad_phone = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'BKASH', 'mobileAccount': '12345'},
+            format='json',
+        )
+        self.assertEqual(bad_phone.status_code, 400)
+        self.assertEqual(bad_phone.json()['error']['code'], 'INVALID_MOBILE_ACCOUNT')
+
+        too_small = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 50, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(too_small.status_code, 400)
+        self.assertEqual(too_small.json()['error']['code'], 'BELOW_MINIMUM_WITHDRAWAL')
+
+        try_cash = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 1200, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(try_cash.status_code, 400)
+        self.assertEqual(try_cash.json()['error']['code'], 'INSUFFICIENT_WITHDRAWABLE_BALANCE')
+
+        # Valid instant withdrawal via Rocket (no admin approval needed)
+        wd_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'ROCKET', 'mobileAccount': '01811223344'},
+            format='json',
+        )
+        self.assertEqual(wd_res.status_code, 201)
+        wd_data = wd_res.json()['data']
+        self.assertEqual(wd_data['withdrawal']['status'], 'COMPLETED')
+        self.assertEqual(wd_data['withdrawal']['method'], 'ROCKET')
+        self.assertEqual(wd_data['withdrawal']['maskedAccount'], '••••3344')
+        self.assertEqual(wd_data['withdrawableBalance'], 580.0)
+        self.assertEqual(wd_data['totalBalance'], 1780.0)
+
+        # History endpoint lists completed withdrawal; Admin commissions remain completely untouched
+        hist_res = self.client.get('/api/payments/withdrawals')
+        self.assertEqual(hist_res.status_code, 200)
+        self.assertEqual(hist_res.json()['data']['withdrawableBalance'], 580.0)
+        self.assertEqual(len(hist_res.json()['data']['withdrawals']), 1)
+
+        self.client.force_authenticate(user=admin_user)
+        adm_comm = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(adm_comm['onlineCommission'], 120.0)
+        self.assertEqual(adm_comm['summary']['commissionDueCash'], 120.0)

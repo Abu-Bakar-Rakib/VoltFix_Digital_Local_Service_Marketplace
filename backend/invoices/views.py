@@ -17,8 +17,23 @@ from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from voltfix.response import api_success, api_error
-from .models import Invoice, InvoiceStatus, Payment, PaymentStatus, CommissionLedger, CommissionStatus
-from .serializers import InvoiceSerializer, PaymentSerializer, CommissionLedgerSerializer
+from .models import (
+    Invoice,
+    InvoiceStatus,
+    Payment,
+    PaymentStatus,
+    CommissionLedger,
+    CommissionStatus,
+    WithdrawalMethod,
+    WithdrawalStatus,
+    WithdrawalRequest,
+)
+from .serializers import (
+    InvoiceSerializer,
+    PaymentSerializer,
+    CommissionLedgerSerializer,
+    WithdrawalRequestSerializer,
+)
 from bookings.models import Booking, BookingStatus, BookingStatusHistory
 from accounts.models import Notification, AuditLog
 
@@ -46,9 +61,68 @@ def get_warn_limit() -> float:
 
 def get_grace_hours() -> float:
     try:
-        return float(getattr(settings, 'DUE_GRACE_HOURS', 24.0))
+        return float(getattr(settings, 'DUE_GRACE_HOURS', 168.0))
     except (TypeError, ValueError):
-        return 24.0
+        return 168.0
+
+
+def format_grace_duration_label(grace_hours: float):
+    if float(grace_hours) >= 24.0 and float(grace_hours) % 24.0 == 0.0:
+        days = int(float(grace_hours) // 24)
+        unit_title = 'Day' if days == 1 else 'Days'
+        unit_lower = 'day' if days == 1 else 'days'
+        return f'{days} {unit_title}', f'{days} {unit_lower}', f'{days}-day'
+    hrs = int(grace_hours) if float(grace_hours).is_integer() else grace_hours
+    return f'{hrs} Hours', f'{hrs} hours', f'{hrs}-hour'
+
+
+def get_min_withdrawal_amount() -> float:
+    try:
+        return max(1.0, float(getattr(settings, 'MIN_WITHDRAWAL_AMOUNT', 100.0)))
+    except (TypeError, ValueError):
+        return 100.0
+
+
+def get_provider_withdrawn_total(profile) -> float:
+    if not profile:
+        return 0.0
+    from django.db.models import Sum
+    total = WithdrawalRequest.objects.filter(
+        electrician=profile,
+        status=WithdrawalStatus.COMPLETED,
+    ).aggregate(sum=Sum('amount'))['sum'] or 0.0
+    return round(float(total), 2)
+
+
+def get_provider_online_withdrawable_balance(profile):
+    if not profile:
+        return 0.0, 0.0, 0.0
+    from django.db.models import Sum
+    online_entries = CommissionLedger.objects.filter(
+        electrician=profile,
+    ).exclude(
+        status=CommissionStatus.REVERSED,
+    ).exclude(
+        paymentMethod__in=['COD', 'CASH'],
+    )
+    if online_entries.exists():
+        online_net = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+    else:
+        has_any_ledger = CommissionLedger.objects.filter(electrician=profile).exists()
+        if has_any_ledger:
+            online_net = 0.0
+        else:
+            completed_online = Payment.objects.filter(
+                booking__electrician=profile,
+                status=PaymentStatus.COMPLETED,
+            ).exclude(method__in=['COD', 'CASH']).distinct()
+            online_net = round(
+                float(sum(calculate_commission_split(p.amount)[2] for p in completed_online)),
+                2,
+            )
+    withdrawn_total = get_provider_withdrawn_total(profile)
+    withdrawable = round(max(0.0, online_net - withdrawn_total), 2)
+    return online_net, withdrawn_total, withdrawable
 
 
 def get_provider_due_balance(profile) -> float:
@@ -61,8 +135,8 @@ def get_provider_due_balance(profile) -> float:
     )
 
 
-def compute_provider_total_balance(active_entries) -> float:
-    """Online jobs credit net payout (commission auto-deducted); cash jobs credit gross minus wallet-deducted due."""
+def compute_provider_total_balance(active_entries, withdrawn_total: float = 0.0) -> float:
+    """Online jobs credit net payout minus withdrawals; cash jobs credit gross minus wallet-deducted due."""
     total = 0.0
     for entry in active_entries:
         method_upper = str(entry.paymentMethod or '').upper()
@@ -75,7 +149,7 @@ def compute_provider_total_balance(active_entries) -> float:
         else:
             wallet_deducted = float(getattr(entry, 'walletSettledAmount', 0.0) or 0.0)
             total += max(0.0, float(entry.grossAmount or 0.0) - wallet_deducted)
-    return round(total, 2)
+    return round(max(0.0, total - float(withdrawn_total or 0.0)), 2)
 
 
 def compute_min_to_reactivate(due_amount: float, suspend_limit: float) -> float:
@@ -122,7 +196,7 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
     now = now or timezone.now()
     changed = False
     transition = None
-    grace_hours_label = int(grace_hours) if float(grace_hours).is_integer() else grace_hours
+    title_dur, msg_dur, hyphen_dur = format_grace_duration_label(grace_hours)
 
     if due_amount >= suspend_limit:
         if profile.isSuspended:
@@ -138,10 +212,10 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
             try:
                 Notification.objects.create(
                     user=profile.user,
-                    title=f'Action Required: Pay Commission Due Within {grace_hours_label} Hours',
+                    title=f'Action Required: Pay Commission Due Within {title_dur}',
                     message=(
-                        f'Commission due ৳{due_amount:,.0f}. Pay within {grace_hours_label} hours, '
-                        f'otherwise your account will be suspended. Deadline: {deadline_str} (Asia/Dhaka).'
+                        f'Commission due ৳{due_amount:,.0f}. Pay within {msg_dur}, '
+                        f'otherwise your account will be suspended and withdrawals disabled. Deadline: {deadline_str} (Asia/Dhaka).'
                     ),
                     type='SYSTEM',
                     entityType='ElectricianProfile',
@@ -165,7 +239,7 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
             min_pay = compute_min_to_reactivate(due_amount, suspend_limit)
             reason = (
                 f'Commission due remained ৳{due_amount:,.0f} '
-                f'(limit ৳{suspend_limit:,.0f}) past {grace_hours_label}h grace deadline.'
+                f'(limit ৳{suspend_limit:,.0f}) past {msg_dur} grace deadline.'
             )
             profile.isSuspended = True
             profile.suspendedAt = now
@@ -179,7 +253,7 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
                     title='Account Suspended — Due Grace Period Expired',
                     message=(
                         f'Your account was automatically suspended because cash commission due remained ৳{due_amount:,.0f} '
-                        f'past the {grace_hours_label}-hour deadline. Pay at least ৳{min_pay:,.0f} to reactivate immediately.'
+                        f'past the {hyphen_dur} deadline. Withdrawals and new jobs are blocked until you pay at least ৳{min_pay:,.0f}.'
                     ),
                     type='SYSTEM',
                     entityType='ElectricianProfile',
@@ -670,6 +744,8 @@ def get_earnings(request):
     all_entries = CommissionLedger.objects.filter(electrician=profile)
     active_entries = all_entries.exclude(status=CommissionStatus.REVERSED)
 
+    withdrawn_total = get_provider_withdrawn_total(profile)
+
     if all_entries.exists():
         total_gross = round(float(active_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
         deducted_commission = round(float(active_entries.filter(status=CommissionStatus.DEDUCTED).aggregate(sum=Sum('commissionAmount'))['sum'] or 0.0), 2)
@@ -687,10 +763,17 @@ def get_earnings(request):
         )
         total_commission = round(commission_paid + commission_due, 2)
         total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
-        total_balance = compute_provider_total_balance(active_entries)
-        # Available balance reflects online net payouts collected via platform (cash collected on site stays outside online wallet)
+        total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_total)
+        # Available/withdrawable balance reflects online net payouts collected via platform minus withdrawals
         online_entries = active_entries.exclude(paymentMethod__in=['COD', 'CASH'])
-        available_balance = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        online_net_earned = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        available_balance = round(max(0.0, online_net_earned - withdrawn_total), 2)
+        cash_entries = active_entries.filter(
+            Q(paymentMethod__in=['COD', 'CASH'])
+            | Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED])
+        )
+        cash_gross_collected = round(float(cash_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
+        cash_net_earned = round(float(cash_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
         total_payouts_count = active_entries.count()
     else:
         deducted_commission = 0.0
@@ -719,12 +802,15 @@ def get_earnings(request):
             2,
         )
         online_payments = completed_payments.exclude(method__in=['COD', 'CASH'])
-        available_balance = round(
+        online_net_earned = round(
             float(sum(calculate_commission_split(p.amount)[2] for p in online_payments)),
             2,
         )
+        available_balance = round(max(0.0, online_net_earned - withdrawn_total), 2)
         cash_gross = round(float(sum(float(p.amount or 0.0) for p in cash_payments)), 2)
-        total_balance = round(available_balance + cash_gross, 2)
+        cash_gross_collected = cash_gross
+        cash_net_earned = round(float(sum(calculate_commission_split(p.amount)[2] for p in cash_payments)), 2)
+        total_balance = round(max(0.0, online_net_earned + cash_gross - withdrawn_total), 2)
         deducted_commission = round(max(0.0, total_commission - commission_due), 2)
         commission_paid = deducted_commission
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
@@ -734,14 +820,22 @@ def get_earnings(request):
         | Q(paymentMethod__in=['COD', 'CASH'])
     ).select_related('booking', 'customer').order_by('-createdAt')
     all_ledger_qs = all_entries.select_related('booking', 'customer').order_by('-createdAt')
+    withdrawal_qs = WithdrawalRequest.objects.filter(electrician=profile).order_by('-createdAt')
     sync_provider_due_and_suspension(profile, actor=request.user)
     profile.refresh_from_db()
     suspend_limit = get_suspend_limit()
     warn_limit = get_warn_limit()
     grace_hours = get_grace_hours()
+    min_withdrawal = get_min_withdrawal_amount()
     is_suspended = bool(profile.isSuspended)
     due_grace_deadline = profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None
     grace_active = bool(not is_suspended and profile.dueGraceDeadline is not None and commission_due >= suspend_limit)
+    can_withdraw = bool((not is_suspended) and available_balance >= min_withdrawal)
+    withdraw_blocked_reason = (
+        'SUSPENDED'
+        if is_suspended
+        else ('BELOW_MINIMUM' if available_balance < min_withdrawal else None)
+    )
 
     return api_success(data={
         'totalBalance': total_balance,
@@ -772,11 +866,20 @@ def get_earnings(request):
         'canPayFromTotalBalance': bool(commission_due > 0 and total_balance >= commission_due),
         'walletShortfall': round(max(0.0, commission_due - total_balance), 2),
         'availableBalance': available_balance,
+        'withdrawableBalance': available_balance,
+        'onlineNetEarned': online_net_earned,
+        'cashNetEarned': cash_net_earned,
+        'cashGrossCollected': cash_gross_collected,
+        'withdrawnTotal': withdrawn_total,
+        'minWithdrawalAmount': min_withdrawal,
+        'canWithdraw': can_withdraw,
+        'withdrawBlockedReason': withdraw_blocked_reason,
         'completedPayouts': total_payouts_count,
         'completedJobs': total_payouts_count,
         'totalPayouts': total_payouts_count,
         'cashLedgerEntries': CommissionLedgerSerializer(cash_ledger_qs, many=True).data,
         'ledgerEntries': CommissionLedgerSerializer(all_ledger_qs, many=True).data,
+        'withdrawalHistory': WithdrawalRequestSerializer(withdrawal_qs, many=True).data,
     })
 
 
@@ -858,8 +961,9 @@ def settle_provider_commission(request):
     else:
         target_amount = total_available_due
 
+    withdrawn_total = get_provider_withdrawn_total(profile)
     all_active_before = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
-    current_total_balance = compute_provider_total_balance(all_active_before)
+    current_total_balance = compute_provider_total_balance(all_active_before, withdrawn_total=withdrawn_total)
     if method == 'WALLET_BALANCE' and target_amount > current_total_balance + 0.01:
         return api_error(
             f'Your Total Balance (৳{current_total_balance:,.2f}) is less than ৳{target_amount:,.2f}. Please pay via personal Mobile Banking (bKash / Nagad / Rocket).',
@@ -896,7 +1000,7 @@ def settle_provider_commission(request):
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
     remaining_total = sync_res['commissionDue']
     active_after = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
-    updated_total_balance = compute_provider_total_balance(active_after)
+    updated_total_balance = compute_provider_total_balance(active_after, withdrawn_total=withdrawn_total)
 
     try:
         from accounts.models import Notification
@@ -934,6 +1038,153 @@ def settle_provider_commission(request):
         },
         message=f'Paid ৳{target_amount:,.0f} commission due via {method_label}.',
     )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def withdraw_online_balance(request):
+    from electricians.models import ElectricianProfile
+    import re
+
+    profile_ref = getattr(request.user, 'electricianProfile', None)
+    if not profile_ref:
+        return api_error('Only service providers can withdraw balance', code='FORBIDDEN', status_code=403)
+
+    profile = ElectricianProfile.objects.select_for_update().select_related('user').filter(id=profile_ref.id).first()
+    if not profile:
+        return api_error('Service provider profile not found', code='FORBIDDEN', status_code=403)
+
+    enforce_expired_due_grace_periods([profile], actor=request.user)
+    profile.refresh_from_db()
+
+    if profile.isSuspended:
+        due_amt = get_provider_due_balance(profile)
+        min_pay = compute_min_to_reactivate(due_amt, get_suspend_limit())
+        return api_error(
+            f'Your account is suspended due to unpaid commission (৳{due_amt:,.0f}). Pay at least ৳{min_pay:,.0f} to reactivate and unlock withdrawals.',
+            code='PROVIDER_SUSPENDED',
+            status_code=403,
+        )
+
+    method = str(request.data.get('method') or '').upper().strip()
+    if method not in (WithdrawalMethod.BKASH, WithdrawalMethod.NAGAD, WithdrawalMethod.ROCKET):
+        return api_error(
+            'Select a valid Mobile Banking method (bKash, Nagad, or Rocket).',
+            code='INVALID_WITHDRAWAL_METHOD',
+            status_code=400,
+        )
+
+    raw_account = str(request.data.get('mobileAccount') or request.data.get('accountNumber') or '').strip()
+    digits = ''.join(ch for ch in raw_account if ch.isdigit())
+    if digits.startswith('880') and len(digits) == 13:
+        digits = f'0{digits[3:]}'
+    if not re.match(r'^01[3-9]\d{8}$', digits):
+        return api_error(
+            'Enter a valid 11-digit Bangladesh Mobile Banking number (e.g. 017XXXXXXXX).',
+            code='INVALID_MOBILE_ACCOUNT',
+            status_code=400,
+        )
+
+    online_net, withdrawn_before, withdrawable = get_provider_online_withdrawable_balance(profile)
+    min_amount = get_min_withdrawal_amount()
+    raw_amount = request.data.get('amount')
+
+    if raw_amount is None or str(raw_amount).strip() == '':
+        target_amount = withdrawable
+    else:
+        try:
+            target_amount = round(float(raw_amount), 2)
+        except (TypeError, ValueError):
+            return api_error('Enter a valid withdrawal amount.', code='INVALID_AMOUNT', status_code=400)
+
+    if target_amount <= 0 or target_amount < min_amount:
+        return api_error(
+            f'Minimum withdrawal amount is ৳{min_amount:,.0f}.',
+            code='BELOW_MINIMUM_WITHDRAWAL',
+            status_code=400,
+        )
+
+    if target_amount > withdrawable + 0.01:
+        return api_error(
+            f'Withdrawal amount (৳{target_amount:,.0f}) exceeds your withdrawable online balance (৳{withdrawable:,.0f}). Cash collected directly from customers cannot be withdrawn.',
+            code='INSUFFICIENT_WITHDRAWABLE_BALANCE',
+            status_code=400,
+        )
+
+    target_amount = min(target_amount, withdrawable)
+    ref_code = f'WD-{uuid.uuid4().hex[:8].upper()}'
+    withdrawal = WithdrawalRequest.objects.create(
+        referenceCode=ref_code,
+        electrician=profile,
+        amount=target_amount,
+        method=method,
+        accountNumber=digits,
+        status=WithdrawalStatus.COMPLETED,
+    )
+
+    withdrawn_after = round(withdrawn_before + target_amount, 2)
+    remaining_withdrawable = round(max(0.0, online_net - withdrawn_after), 2)
+    active_entries = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
+    updated_total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_after)
+    method_label = withdrawal.get_method_display()
+
+    try:
+        Notification.objects.create(
+            user=request.user,
+            title=f'Withdrawal Successful via {method_label}',
+            message=f'৳{target_amount:,.0f} withdrawn to {method_label} (••••{digits[-4:]}) (Ref: {ref_code}). Remaining online balance: ৳{remaining_withdrawable:,.0f}.',
+            type='PAYMENT',
+            entityType='WithdrawalRequest',
+            entityId=str(withdrawal.id),
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            action='PROVIDER_ONLINE_WITHDRAWAL',
+            entityType='WithdrawalRequest',
+            entityId=str(withdrawal.id),
+            details={
+                'referenceCode': ref_code,
+                'amount': target_amount,
+                'method': method,
+                'maskedAccount': f'••••{digits[-4:]}',
+                'remainingWithdrawableBalance': remaining_withdrawable,
+            },
+        )
+    except Exception:
+        pass
+
+    return api_success(
+        data={
+            'withdrawal': WithdrawalRequestSerializer(withdrawal).data,
+            'withdrawableBalance': remaining_withdrawable,
+            'availableBalance': remaining_withdrawable,
+            'totalBalance': updated_total_balance,
+            'withdrawnTotal': withdrawn_after,
+        },
+        message=f'Withdrew ৳{target_amount:,.0f} via {method_label} (••••{digits[-4:]}).',
+        status_code=201,
+    )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def list_provider_withdrawals(request):
+    profile = getattr(request.user, 'electricianProfile', None)
+    if not profile:
+        return api_error('Only service providers can view withdrawals', code='FORBIDDEN', status_code=403)
+    enforce_expired_due_grace_periods([profile], actor=request.user)
+    profile.refresh_from_db()
+    online_net, withdrawn_total, withdrawable = get_provider_online_withdrawable_balance(profile)
+    rows = WithdrawalRequest.objects.filter(electrician=profile).order_by('-createdAt')
+    return api_success(data={
+        'withdrawableBalance': withdrawable,
+        'onlineNetEarned': online_net,
+        'withdrawnTotal': withdrawn_total,
+        'minWithdrawalAmount': get_min_withdrawal_amount(),
+        'isSuspended': bool(profile.isSuspended),
+        'withdrawals': WithdrawalRequestSerializer(rows, many=True).data,
+    })
 
 
 @api_view(['POST'])

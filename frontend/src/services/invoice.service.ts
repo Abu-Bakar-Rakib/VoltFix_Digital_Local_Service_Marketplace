@@ -69,4 +69,19 @@ export const invoiceService = {
     window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },
+
+  async withdrawBalance(payload: {
+    amount?: number;
+    method: 'BKASH' | 'NAGAD' | 'ROCKET';
+    mobileAccount: string;
+  }): Promise<any> {
+    const res = await api.post<ApiResponse<any>>('/payments/withdraw', payload);
+    window.dispatchEvent(new Event('voltfix_refresh_notifications'));
+    return res.data.data;
+  },
+
+  async getWithdrawals(): Promise<any> {
+    const res = await api.get<ApiResponse<any>>('/payments/withdrawals');
+    return res.data.data;
+  },
 };

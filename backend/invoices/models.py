@@ -125,3 +125,35 @@ class CommissionLedger(models.Model):
 
     def __str__(self):
         return f"{self.booking.bookingNumber} · ৳{self.commissionAmount:.0f} ({self.status})"
+
+
+class WithdrawalMethod(models.TextChoices):
+    BKASH = 'BKASH', 'bKash'
+    NAGAD = 'NAGAD', 'Nagad'
+    ROCKET = 'ROCKET', 'Rocket'
+
+
+class WithdrawalStatus(models.TextChoices):
+    COMPLETED = 'COMPLETED', 'Completed'
+    FAILED = 'FAILED', 'Failed'
+
+
+class WithdrawalRequest(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    referenceCode = models.CharField(max_length=50, unique=True)
+    electrician = models.ForeignKey(ElectricianProfile, on_delete=models.RESTRICT, related_name='withdrawals')
+    amount = models.FloatField()
+    method = models.CharField(max_length=20, choices=WithdrawalMethod.choices, default=WithdrawalMethod.BKASH)
+    accountNumber = models.CharField(max_length=30)
+    status = models.CharField(max_length=20, choices=WithdrawalStatus.choices, default=WithdrawalStatus.COMPLETED, db_index=True)
+    createdAt = models.DateTimeField(auto_now_add=True)
+    updatedAt = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'withdrawal_requests'
+        verbose_name = 'Provider Withdrawal'
+        verbose_name_plural = 'Provider Withdrawals'
+        ordering = ['-createdAt']
+
+    def __str__(self):
+        return f"{self.referenceCode} · ৳{self.amount:.0f} ({self.method})"

@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.conf import settings
 from accounts.serializers import UserSerializer
 from electricians.serializers import ElectricianProfileSerializer
-from .models import Invoice, Payment, CommissionLedger
+from .models import Invoice, Payment, CommissionLedger, WithdrawalRequest
 
 class InvoiceSerializer(serializers.ModelSerializer):
     customer = UserSerializer(read_only=True)
@@ -77,3 +77,26 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
 
     def get_isPaid(self, instance):
         return instance.status == 'SETTLED'
+
+
+class WithdrawalRequestSerializer(serializers.ModelSerializer):
+    methodLabel = serializers.SerializerMethodField()
+    maskedAccount = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WithdrawalRequest
+        fields = [
+            'id', 'referenceCode', 'amount', 'method', 'methodLabel',
+            'accountNumber', 'maskedAccount', 'status', 'createdAt',
+        ]
+        read_only_fields = fields
+
+    def get_methodLabel(self, instance):
+        return instance.get_method_display()
+
+    def get_maskedAccount(self, instance):
+        raw = str(instance.accountNumber or '')
+        digits = ''.join(ch for ch in raw if ch.isdigit())
+        if len(digits) >= 4:
+            return f'••••{digits[-4:]}'
+        return raw

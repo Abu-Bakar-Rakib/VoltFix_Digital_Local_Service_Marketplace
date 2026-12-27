@@ -55,6 +55,7 @@ import { getBookingDistanceKm } from '../utils/distance';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 import { handleBoundedNumberChange, MAX_SERVICE_AMOUNT } from '../utils/numberInput';
 import { PayDueModal } from '../components/wallet/PayDueModal';
+import { WithdrawModal } from '../components/wallet/WithdrawModal';
 
 export const ElectricianDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -82,9 +83,11 @@ export const ElectricianDashboard: React.FC = () => {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submittingQuote, setSubmittingQuote] = useState(false);
 
-  // Cash commission due payment modal state
+  // Cash commission due payment & Online withdrawal modal state
   const [showPayDueModal, setShowPayDueModal] = useState(false);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [duePayNotice, setDuePayNotice] = useState<string | null>(null);
+  const [withdrawNotice, setWithdrawNotice] = useState<string | null>(null);
   const [suspensionActionError, setSuspensionActionError] = useState<string | null>(null);
   const [clockTick, setClockTick] = useState(0);
 
@@ -151,7 +154,14 @@ export const ElectricianDashboard: React.FC = () => {
   const commissionDueAmount = Number(earnings?.commissionDue ?? profile?.commissionDue ?? 0);
   const suspendLimitAmount = Number(earnings?.commissionDueLimit ?? earnings?.commissionDueSuspendLimit ?? profile?.commissionDueLimit ?? profile?.commissionDueSuspendLimit ?? 500);
   const warnLimitAmount = Number(earnings?.commissionDueWarnLimit ?? profile?.commissionDueWarnLimit ?? 400);
-  const dueGraceHours = Number(earnings?.dueGraceHours ?? profile?.dueGraceHours ?? 24);
+  const dueGraceHours = Number(earnings?.dueGraceHours ?? profile?.dueGraceHours ?? 168);
+  const dueGraceDurationText = (() => {
+    if (dueGraceHours >= 24 && dueGraceHours % 24 === 0) {
+      const days = Math.round(dueGraceHours / 24);
+      return isBn ? `${days} দিন` : `${days} ${days === 1 ? 'day' : 'days'}`;
+    }
+    return isBn ? `${dueGraceHours} ঘণ্টা` : `${dueGraceHours} hours`;
+  })();
   const dueGraceDeadline = earnings?.dueGraceDeadline ?? profile?.dueGraceDeadline ?? null;
   const isSuspended = Boolean(profile?.isSuspended || earnings?.isSuspended);
   const graceActive = Boolean(!isSuspended && dueGraceDeadline && commissionDueAmount >= suspendLimitAmount);
@@ -162,9 +172,10 @@ export const ElectricianDashboard: React.FC = () => {
     if (!dueGraceDeadline) return null;
     void clockTick;
     const diffMs = Math.max(0, new Date(dueGraceDeadline).getTime() - Date.now());
-    const hrs = Math.floor(diffMs / 3600000);
+    const days = Math.floor(diffMs / 86400000);
+    const hrs = Math.floor((diffMs % 86400000) / 3600000);
     const mins = Math.floor((diffMs % 3600000) / 60000);
-    return { diffMs, hrs, mins };
+    return { diffMs, days, hrs, mins };
   })();
 
   const handleAcceptBooking = async (bookingId: string) => {
@@ -377,8 +388,8 @@ export const ElectricianDashboard: React.FC = () => {
                 </h4>
                 <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5">
                   {isBn
-                    ? `বর্তমান বকেয়া কমিশন: ৳${Math.round(commissionDueAmount).toLocaleString('en-US')} (সীমা: ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')})। নতুন কাজ ও সার্চ তালিকা বন্ধ, তবে চলমান কাজ, চ্যাট, পেমেন্ট ও ওয়ালেট চালু আছে।`
-                    : `Current due: ৳${Math.round(commissionDueAmount).toLocaleString('en-US')} (limit ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')}). Hidden from search & new jobs/quotes blocked, while ongoing jobs, chat, payouts & wallet stay active.`}
+                    ? `বর্তমান বকেয়া কমিশন: ৳${Math.round(commissionDueAmount).toLocaleString('en-US')} (সীমা: ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')})। নতুন কাজ, সার্চ তালিকা ও টাকা উইথড্র বন্ধ রয়েছে — ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')}-এর নিচে পরিশোধ করলে সাথে সাথে সক্রিয় হবে।`
+                    : `Current due: ৳${Math.round(commissionDueAmount).toLocaleString('en-US')} (limit ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')}). Hidden from search, withdrawals & new jobs blocked until due drops below ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')}.`}
                 </p>
               </div>
             </div>
@@ -399,13 +410,13 @@ export const ElectricianDashboard: React.FC = () => {
               <div>
                 <h4 className="text-xs sm:text-sm font-bold">
                   {isBn
-                    ? `বকেয়া কমিশন ৳${Math.round(commissionDueAmount).toLocaleString('en-US')}। ${dueGraceHours} ঘণ্টার মধ্যে পরিশোধ করুন, অন্যথায় আপনার অ্যাকাউন্ট স্থগিত হয়ে যাবে।`
-                    : `Commission due ৳${Math.round(commissionDueAmount).toLocaleString('en-US')}. Pay within ${dueGraceHours} hours, otherwise your account will be suspended.`}
+                    ? `বকেয়া কমিশন ৳${Math.round(commissionDueAmount).toLocaleString('en-US')}। ${dueGraceDurationText}-এর মধ্যে পরিশোধ করুন, অন্যথায় আপনার অ্যাকাউন্ট স্থগিত হয়ে যাবে এবং টাকা তোলা বন্ধ হবে।`
+                    : `Commission due ৳${Math.round(commissionDueAmount).toLocaleString('en-US')}. Pay within ${dueGraceDurationText}, otherwise your account will be suspended and withdrawals blocked.`}
                 </h4>
                 <p className="text-xs text-amber-900/80 dark:text-amber-200/90 mt-0.5">
                   {isBn
-                    ? `শেষ সময়: ${formatNotificationDate(dueGraceDeadline, language)} · ${graceCountdown && graceCountdown.diffMs > 0 ? `বাকি ${graceCountdown.hrs} ঘণ্টা ${graceCountdown.mins} মিনিট` : 'সময়সীমা শেষ — এখনই পরিশোধ করুন'}`
-                    : `Deadline: ${formatNotificationDate(dueGraceDeadline, language)} · ${graceCountdown && graceCountdown.diffMs > 0 ? `${graceCountdown.hrs}h ${graceCountdown.mins}m remaining` : 'Deadline reached — pay due immediately'}`}
+                    ? `শেষ সময়: ${formatNotificationDate(dueGraceDeadline, language)} · ${graceCountdown && graceCountdown.diffMs > 0 ? `বাকি ${graceCountdown.days > 0 ? `${graceCountdown.days} দিন ` : ''}${graceCountdown.hrs} ঘণ্টা ${graceCountdown.mins} মিনিট` : 'সময়সীমা শেষ — এখনই পরিশোধ করুন'}`
+                    : `Deadline: ${formatNotificationDate(dueGraceDeadline, language)} · ${graceCountdown && graceCountdown.diffMs > 0 ? `${graceCountdown.days > 0 ? `${graceCountdown.days}d ` : ''}${graceCountdown.hrs}h ${graceCountdown.mins}m remaining` : 'Deadline reached — pay due immediately'}`}
                 </p>
               </div>
             </div>
@@ -426,7 +437,7 @@ export const ElectricianDashboard: React.FC = () => {
               <div>
                 <h4 className="text-xs font-bold">
                   {isBn
-                    ? `সতর্কতা: ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')} বকেয়া হলে ${dueGraceHours} ঘণ্টার মধ্যে পরিশোধ না করলে অ্যাকাউন্ট স্থগিত হবে`
+                    ? `সতর্কতা: ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')} বকেয়া হলে ${dueGraceDurationText}-এর মধ্যে পরিশোধ না করলে অ্যাকাউন্ট স্থগিত হবে`
                     : `Cash due approaching ৳${Math.round(suspendLimitAmount).toLocaleString('en-US')} limit`}
                 </h4>
                 <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">
@@ -1375,6 +1386,12 @@ export const ElectricianDashboard: React.FC = () => {
               const computedPaidNet = paidRows.reduce((acc, b) => acc + rowNet(b), 0);
               const totalEarnedNet = Number(earnings?.totalNet ?? earnings?.totalEarnings ?? computedPaidNet);
               const totalBalanceAmt = Number(earnings?.totalBalance ?? totalEarnedNet);
+              const onlineNetEarnedAmt = Number(earnings?.onlineNetEarned ?? earnings?.availableBalance ?? 0);
+              const cashNetEarnedAmt = Number(earnings?.cashNetEarned ?? Math.max(0, totalEarnedNet - onlineNetEarnedAmt));
+              const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
+              const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
+              const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
+              const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
               const paidCashCommission = Number(earnings?.paidCommission ?? 0);
               const activePaidCount = paidRows.filter((b) => {
                 const ledger = ledgerByBookingId.get(String(b.id));
@@ -1386,28 +1403,80 @@ export const ElectricianDashboard: React.FC = () => {
                 (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
               );
               const pendingJobs = jobRows.filter((b) => b.invoice?.status !== 'PAID' && !ledgerByBookingId.has(String(b.id)));
+              const canClickWithdraw = !isSuspended && withdrawableOnlineAmt >= minWithdrawAmt;
 
               return (
                 <div className="space-y-4">
                   {/* Provider Wallet Summary Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-500/30">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
-                      </p>
-                      <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-                        ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {commissionDueCash > 0
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-500/30 flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
+                            </p>
+                            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                              ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canClickWithdraw}
+                            title={
+                              isSuspended
+                                ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
+                                : withdrawableOnlineAmt < minWithdrawAmt
+                                  ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} অনলাইন ব্যালেন্স প্রয়োজন` : `Minimum ৳${minWithdrawAmt} online balance required to withdraw`)
+                                  : undefined
+                            }
+                            onClick={() => {
+                              setWithdrawNotice(null);
+                              setShowWithdrawModal(true);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors ${canClickWithdraw
+                              ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                              }`}
+                          >
+                            {isBn ? 'টাকা তুলুন' : 'Withdraw'}
+                          </button>
+                        </div>
+                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1 text-[11px] tabular-nums">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {isBn ? 'নগদ আয় (কমিশন বাদে)' : 'Cash (after commission)'}
+                            </span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              ৳{cashNetEarnedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {isBn ? 'অনলাইন আয় (কমিশন বাদে)' : 'Online (after commission)'}
+                            </span>
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                              ৳{onlineNetEarnedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          {withdrawnTotalAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {isBn ? 'উত্তোলনযোগ্য অবশিষ্ট' : 'Withdrawable left'}
+                              </span>
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                ৳{withdrawableOnlineAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        {isSuspended
                           ? (isBn
-                            ? `${activePaidCount} টি কাজ · ডিউ পরিশোধের পর নিট: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`
-                            : `${activePaidCount} ${activePaidCount === 1 ? 'job' : 'jobs'} · Net after due: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`)
-                          : Math.round(totalBalanceAmt) !== Math.round(totalEarnedNet)
-                            ? (isBn
-                              ? `${activePaidCount} টি কাজ · নিট আয়: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`
-                              : `${activePaidCount} ${activePaidCount === 1 ? 'job' : 'jobs'} · Net earning: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`)
-                            : `${activePaidCount} ${isBn ? 'টি কাজ (অনলাইন + নগদ নিট)' : `${activePaidCount === 1 ? 'job' : 'jobs'} (online + cash net)`}`}
+                            ? 'অ্যাকাউন্ট স্থগিত থাকায় উইথড্র বন্ধ রয়েছে'
+                            : 'Withdraw blocked while suspended (pay due < ৳500)')
+                          : `${activePaidCount} ${isBn ? 'টি কাজ' : activePaidCount === 1 ? 'job' : 'jobs'}`}
                       </p>
                     </div>
                     <div className={`p-4 rounded-2xl bg-white dark:bg-[#0D1322] border ${commissionDueCash > 0 ? 'border-rose-500/60 bg-rose-50/40 dark:bg-rose-500/[0.06] ring-1 ring-rose-500/20' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
@@ -1428,6 +1497,51 @@ export const ElectricianDashboard: React.FC = () => {
                       </p>
                     </div>
                   </div>
+
+                  {withdrawNotice && (
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                      {withdrawNotice}
+                    </div>
+                  )}
+
+                  {/* Mobile Banking Withdrawals History */}
+                  {withdrawalHistory.length > 0 && (
+                    <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-emerald-500/25 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] bg-emerald-50/40 dark:bg-emerald-500/[0.04] flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          {isBn ? 'মোবাইল ব্যাংকিং উইথড্র ইতিহাস' : 'Mobile Banking Withdrawals'}
+                        </h3>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          {withdrawalHistory.length} {isBn ? 'টি' : withdrawalHistory.length === 1 ? 'payout' : 'payouts'}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                        {withdrawalHistory.map((wd) => (
+                          <div key={wd.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white">#{wd.referenceCode}</span>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                  {wd.methodLabel || wd.method} {wd.maskedAccount}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {formatNotificationDate(wd.createdAt, language)}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                ৳{Math.round(Number(wd.amount || 0)).toLocaleString('en-US')}
+                              </p>
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                {isBn ? 'সম্পন্ন' : 'Completed'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Cash Commission Due Breakdown & Single Pay Due Button */}
                   {(cashLedgerEntries.length > 0 || commissionDueCash > 0) && (
@@ -1890,6 +2004,19 @@ export const ElectricianDashboard: React.FC = () => {
           isBn={isBn}
           onSuccess={async (noticeMessage) => {
             setDuePayNotice(noticeMessage);
+            await fetchData(true);
+          }}
+        />
+
+        <WithdrawModal
+          isOpen={showWithdrawModal}
+          onClose={() => setShowWithdrawModal(false)}
+          withdrawableBalance={Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0)}
+          minWithdrawalAmount={Number(earnings?.minWithdrawalAmount ?? 100)}
+          defaultPhone={user?.phone || profile?.user?.phone}
+          isBn={isBn}
+          onSuccess={async (noticeMessage) => {
+            setWithdrawNotice(noticeMessage);
             await fetchData(true);
           }}
         />

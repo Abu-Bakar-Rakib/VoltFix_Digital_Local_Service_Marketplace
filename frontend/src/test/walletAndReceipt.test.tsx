@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { PayDueModal } from '../components/wallet/PayDueModal';
+import { WithdrawModal } from '../components/wallet/WithdrawModal';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import { invoiceService } from '../services/invoice.service';
 import { Invoice } from '../types';
@@ -213,6 +214,86 @@ describe('PayDueModal Commission Due Popup', () => {
     });
     expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('via Nagad (Personal)'));
     expect(onClose).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe('WithdrawModal Mobile Banking Popup', () => {
+  it('shows only bKash, Nagad, and Rocket options, validates mobile number & minimum, and submits withdrawal', async () => {
+    const spy = vi.spyOn(invoiceService, 'withdrawBalance').mockResolvedValueOnce({
+      withdrawableBalance: 1400,
+      withdrawal: {
+        id: 'wd-1',
+        referenceCode: 'WD-TEST1234',
+        amount: 1000,
+        method: 'NAGAD',
+        methodLabel: 'Nagad',
+        maskedAccount: '••••3344',
+        status: 'COMPLETED',
+      },
+    });
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <WithdrawModal
+        isOpen={true}
+        onClose={onClose}
+        withdrawableBalance={2400}
+        minWithdrawalAmount={100}
+        defaultPhone="+8801711223344"
+        isBn={false}
+        onSuccess={onSuccess}
+      />
+    );
+
+    // Only the 3 Mobile Banking options exist (no Card / Bank)
+    expect(screen.getByRole('button', { name: 'bKash' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nagad' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rocket' })).toBeInTheDocument();
+    expect(screen.queryByText(/Bank Transfer/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Card/i)).not.toBeInTheDocument();
+
+    // Prefills full withdrawable amount and normalized phone
+    const amountInput = screen.getByLabelText(/Amount \(৳\)/i) as HTMLInputElement;
+    expect(amountInput.value).toBe('2400');
+    const phoneInput = screen.getByLabelText(/Mobile Banking Number/i) as HTMLInputElement;
+    expect(phoneInput.value).toBe('01711223344');
+
+    fireEvent.change(amountInput, { target: { value: '1000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Nagad' }));
+    expect(screen.getByText(/৳2,400 → ৳1,400/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw ৳1,000$/i }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith({
+        amount: 1000,
+        method: 'NAGAD',
+        mobileAccount: '01711223344',
+      });
+    });
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('Withdrew ৳1,000 to Nagad'));
+    expect(onClose).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('rejects invalid Bangladesh mobile number without calling API', () => {
+    const spy = vi.spyOn(invoiceService, 'withdrawBalance');
+    render(
+      <WithdrawModal
+        isOpen={true}
+        onClose={vi.fn()}
+        withdrawableBalance={500}
+        minWithdrawalAmount={100}
+        isBn={false}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Mobile Banking Number/i), { target: { value: '12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw ৳500$/i }));
+    expect(screen.getByText(/Enter a valid 11-digit BD Mobile Banking number/i)).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 });

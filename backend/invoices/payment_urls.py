@@ -23,4 +23,8 @@ urlpatterns = [
     path('commission-due/pay/', views.settle_provider_commission),
     path('commission-due/settle', views.settle_provider_commission),
     path('commission-due/settle/', views.settle_provider_commission),
+    path('withdraw', views.withdraw_online_balance),
+    path('withdraw/', views.withdraw_online_balance),
+    path('withdrawals', views.list_provider_withdrawals),
+    path('withdrawals/', views.list_provider_withdrawals),
 ]
