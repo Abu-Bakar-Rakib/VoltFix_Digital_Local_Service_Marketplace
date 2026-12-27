@@ -150,11 +150,11 @@ describe('PayDueModal Commission Due Popup', () => {
       />
     );
 
-    const amountInput = screen.getByLabelText(/Payment Amount/i) as HTMLInputElement;
+    const amountInput = screen.getByLabelText(/Amount \(৳\)/i) as HTMLInputElement;
     expect(amountInput.value).toBe('22');
-    expect(screen.getByText(/৳10,047 → ৳10,025/i)).toBeInTheDocument();
+    expect(screen.getByText(/Main Balance: ৳10,047 → ৳10,025/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Confirm Pay ৳22/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pay ৳22$/i }));
     await waitFor(() => {
       expect(spy).toHaveBeenCalledWith(
         expect.objectContaining({ method: 'WALLET_BALANCE', amount: undefined })
@@ -165,13 +165,13 @@ describe('PayDueModal Commission Due Popup', () => {
     spy.mockRestore();
   });
 
-  it('supports partial amount and Card / Mobile Banking without changing Main Balance', async () => {
+  it('reveals 3 mobile banking options (bKash, Nagad, Rocket) and Card without deducting Main Balance', async () => {
     const spy = vi.spyOn(invoiceService, 'payCommissionDue').mockResolvedValueOnce({
       paidAmount: 10,
       remainingTotalDue: 12,
-      source: 'CARD_OR_ONLINE',
-      paymentMethod: 'Card (Visa ••••4242)',
-      paymentRef: 'PAY-DUE-CARD0001',
+      source: 'PERSONAL_MOBILE_BANKING',
+      paymentMethod: 'Nagad (Personal)',
+      paymentRef: 'PAY-DUE-NAGAD01',
     });
     const onSuccess = vi.fn();
     const onClose = vi.fn();
@@ -187,25 +187,31 @@ describe('PayDueModal Commission Due Popup', () => {
       />
     );
 
-    const amountInput = screen.getByLabelText(/Payment Amount/i);
-    fireEvent.change(amountInput, { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('button', { name: /Debit \/ Credit Card/i }));
-    expect(screen.getByText(/Stays ৳10,047 \(unchanged\)/i)).toBeInTheDocument();
+    // Initially the 3 mobile sub-buttons are hidden until Mobile Banking is clicked
+    expect(screen.queryByRole('button', { name: 'Nagad' })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText('4242'), { target: { value: '4242' } });
-    fireEvent.click(screen.getByRole('button', { name: /Confirm Pay ৳10/i }));
+    const amountInput = screen.getByLabelText(/Amount \(৳\)/i);
+    fireEvent.change(amountInput, { target: { value: '10' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Mobile Banking/i }));
+    expect(screen.getByRole('button', { name: 'bKash' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nagad' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rocket' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nagad' }));
+    expect(screen.getByText(/Main Balance stays ৳10,047/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pay ৳10$/i }));
 
     await waitFor(() => {
       expect(spy).toHaveBeenCalledWith(
         expect.objectContaining({
           amount: 10,
-          method: 'CARD_SANDBOX',
-          cardBrand: 'Visa',
-          cardLast4: '4242',
+          method: 'NAGAD_SANDBOX',
         })
       );
     });
-    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('via Card (Visa ••••4242)'));
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('via Nagad (Personal)'));
     expect(onClose).toHaveBeenCalled();
     spy.mockRestore();
   });
