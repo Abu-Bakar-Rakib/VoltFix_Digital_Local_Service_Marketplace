@@ -54,6 +54,7 @@ import {
 import { getBookingDistanceKm } from '../utils/distance';
 import { WorkDurationTimer } from '../components/booking/WorkDurationTimer';
 import { handleBoundedNumberChange, MAX_SERVICE_AMOUNT } from '../utils/numberInput';
+import { PayDueModal } from '../components/wallet/PayDueModal';
 
 export const ElectricianDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -81,13 +82,9 @@ export const ElectricianDashboard: React.FC = () => {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submittingQuote, setSubmittingQuote] = useState(false);
 
-  // Cash commission due payment state (Total Balance / Personal Mobile Banking)
-  const [partialPayInput, setPartialPayInput] = useState<string>('');
-  const [payingDueKey, setPayingDueKey] = useState<string | null>(null);
-  const [duePayMethod, setDuePayMethod] = useState<'WALLET_BALANCE' | 'BKASH_SANDBOX' | 'NAGAD_SANDBOX' | 'ROCKET_SANDBOX' | 'SSLCOMMERZ_SANDBOX'>('WALLET_BALANCE');
-  const [personalMobileNumber, setPersonalMobileNumber] = useState<string>('');
+  // Cash commission due payment modal state
+  const [showPayDueModal, setShowPayDueModal] = useState(false);
   const [duePayNotice, setDuePayNotice] = useState<string | null>(null);
-  const [duePayError, setDuePayError] = useState<string | null>(null);
   const [suspensionActionError, setSuspensionActionError] = useState<string | null>(null);
   const [clockTick, setClockTick] = useState(0);
 
@@ -385,16 +382,15 @@ export const ElectricianDashboard: React.FC = () => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                selectTab('earnings');
-                setTimeout(() => document.getElementById('provider-pay-due-section')?.scrollIntoView({ behavior: 'smooth' }), 120);
-              }}
-              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
-            >
-              {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
-            </button>
+            {activeTab !== 'earnings' && (
+              <button
+                type="button"
+                onClick={() => setShowPayDueModal(true)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
+              </button>
+            )}
           </div>
         ) : graceActive && dueGraceDeadline ? (
           <div className="px-4 py-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/50 text-amber-950 dark:text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -413,16 +409,15 @@ export const ElectricianDashboard: React.FC = () => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                selectTab('earnings');
-                setTimeout(() => document.getElementById('provider-pay-due-section')?.scrollIntoView({ behavior: 'smooth' }), 120);
-              }}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 cursor-pointer transition-colors"
-            >
-              {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
-            </button>
+            {activeTab !== 'earnings' && (
+              <button
+                type="button"
+                onClick={() => setShowPayDueModal(true)}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
+              </button>
+            )}
           </div>
         ) : commissionDueAmount >= warnLimitAmount ? (
           <div className="px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -441,16 +436,15 @@ export const ElectricianDashboard: React.FC = () => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                selectTab('earnings');
-                setTimeout(() => document.getElementById('provider-pay-due-section')?.scrollIntoView({ behavior: 'smooth' }), 120);
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 cursor-pointer transition-colors"
-            >
-              {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
-            </button>
+            {activeTab !== 'earnings' && (
+              <button
+                type="button"
+                onClick={() => setShowPayDueModal(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
+              </button>
+            )}
           </div>
         ) : null}
 
@@ -823,52 +817,52 @@ export const ElectricianDashboard: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {futureConfirmedSchedule.map((sb) => {
-                          const startMs = new Date(sb.scheduledAt).getTime();
-                          const durMs = Math.max(30, sb.estimatedDurationMin || 60) * 60_000;
-                          const endDate = new Date(startMs + durMs + 30 * 60_000);
-                          const diffMins = Math.round((startMs - Date.now()) / 60_000);
-                          const isDueNow = sb.status === 'ACCEPTED' && diffMins <= 60;
-                          return (
-                            <div
-                              key={`sched-${sb.id}`}
-                              className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${isDueNow
-                                  ? 'bg-amber-500/10 border-amber-500/40'
-                                  : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-white/[0.06]'
-                                }`}
-                            >
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                    #{sb.bookingNumber}
+                        const startMs = new Date(sb.scheduledAt).getTime();
+                        const durMs = Math.max(30, sb.estimatedDurationMin || 60) * 60_000;
+                        const endDate = new Date(startMs + durMs + 30 * 60_000);
+                        const diffMins = Math.round((startMs - Date.now()) / 60_000);
+                        const isDueNow = sb.status === 'ACCEPTED' && diffMins <= 60;
+                        return (
+                          <div
+                            key={`sched-${sb.id}`}
+                            className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${isDueNow
+                              ? 'bg-amber-500/10 border-amber-500/40'
+                              : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/80 dark:border-white/[0.06]'
+                              }`}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                  #{sb.bookingNumber}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
+                                  {sb.customer?.name}
+                                </span>
+                                {isDueNow ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
+                                    {diffMins <= 0
+                                      ? (isBn ? 'এখনই শুরু করুন' : 'Due Now')
+                                      : (isBn ? `${diffMins}মি বাকি` : `In ${diffMins}m`)}
                                   </span>
-                                  <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
-                                    {sb.customer?.name}
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-semibold">
+                                    {isBn ? 'লকড স্লট' : 'Slot Locked'}
                                   </span>
-                                  {isDueNow ? (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">
-                                      {diffMins <= 0
-                                        ? (isBn ? 'এখনই শুরু করুন' : 'Due Now')
-                                        : (isBn ? `${diffMins}মি বাকি` : `In ${diffMins}m`)}
-                                    </span>
-                                  ) : (
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-semibold">
-                                      {isBn ? 'লকড স্লট' : 'Slot Locked'}
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                  {formatNotificationDate(sb.scheduledAt, language)} – {formatBdTime(endDate)} · {sb.addressCity || 'Dhaka'}
-                                </p>
+                                )}
                               </div>
-                              <Link
-                                to={`/bookings/${sb.id}`}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 shrink-0"
-                              >
-                                {isBn ? 'দেখুন' : 'Open'}
-                              </Link>
+                              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                {formatNotificationDate(sb.scheduledAt, language)} – {formatBdTime(endDate)} · {sb.addressCity || 'Dhaka'}
+                              </p>
                             </div>
-                          );
-                        })}
+                            <Link
+                              to={`/bookings/${sb.id}`}
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 shrink-0"
+                            >
+                              {isBn ? 'দেখুন' : 'Open'}
+                            </Link>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1392,68 +1386,6 @@ export const ElectricianDashboard: React.FC = () => {
                 (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
               );
               const pendingJobs = jobRows.filter((b) => b.invoice?.status !== 'PAID' && !ledgerByBookingId.has(String(b.id)));
-              const insufficientForFullDue = commissionDueCash > totalBalanceAmt + 0.01;
-              const isMobileMethod = (m: string) => m === 'BKASH_SANDBOX' || m === 'NAGAD_SANDBOX' || m === 'ROCKET_SANDBOX';
-              const activePayMethod =
-                duePayMethod === 'WALLET_BALANCE' && insufficientForFullDue && !partialPayInput
-                  ? 'BKASH_SANDBOX'
-                  : duePayMethod;
-
-              const handlePayDue = async (payload: { ledgerId?: string; amount?: number; rowAmount?: number }, key: string) => {
-                setDuePayError(null);
-                setDuePayNotice(null);
-                const targetAmt = payload.amount ?? payload.rowAmount ?? commissionDueCash;
-                if (activePayMethod === 'WALLET_BALANCE' && targetAmt > totalBalanceAmt + 0.01) {
-                  setDuePayMethod('BKASH_SANDBOX');
-                  setDuePayError(
-                    isBn
-                      ? `আপনার মোট ব্যালেন্স (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')}) এই বকেয়ার (৳${Math.round(targetAmt).toLocaleString('en-US')}) চেয়ে কম। আপনার ব্যক্তিগত মোবাইল ব্যাংকিং (বিকাশ / নগদ / রকেট) নির্বাচন করে পরিশোধ করুন।`
-                      : `Your Total Balance (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')}) is less than ৳${Math.round(targetAmt).toLocaleString('en-US')}. Switched to personal Mobile Banking — enter your mobile number (optional) and click Pay.`
-                  );
-                  return;
-                }
-                const trimmedPhone = personalMobileNumber.trim();
-                const phoneDigits = trimmedPhone.replace(/\D/g, '');
-                if (isMobileMethod(activePayMethod) && trimmedPhone && (phoneDigits.length < 10 || phoneDigits.length > 15)) {
-                  setDuePayError(
-                    isBn
-                      ? 'সঠিক ব্যক্তিগত মোবাইল ব্যাংকিং নম্বর (১০–১৫ সংখ্যা) দিন বা খালি রাখুন।'
-                      : 'Enter a valid personal mobile banking number (10-15 digits) or leave blank.'
-                  );
-                  return;
-                }
-                setPayingDueKey(key);
-                try {
-                  const res = await invoiceService.payCommissionDue({
-                    ledgerId: payload.ledgerId,
-                    amount: payload.amount,
-                    method: activePayMethod,
-                    mobileAccount: isMobileMethod(activePayMethod) && trimmedPhone ? trimmedPhone : undefined,
-                  });
-                  setPartialPayInput('');
-                  const paidAmt = Math.round(Number(res.paidAmount || 0)).toLocaleString('en-US');
-                  const refCode = res.paymentRef || '';
-                  const methodUsed = res.paymentMethod || activePayMethod;
-                  const reactivatedNote = res.reactivated
-                    ? (isBn ? ' অ্যাকাউন্ট পুনরায় সক্রিয় হয়েছে!' : ' Account automatically reactivated!')
-                    : res.graceCleared
-                      ? (isBn ? ' সতর্কবার্তা বাতিল হয়েছে!' : ' Grace warning cleared!')
-                      : '';
-                  setDuePayNotice(
-                    isBn
-                      ? `${res.source === 'TOTAL_BALANCE' ? 'মোট ব্যালেন্স থেকে' : `${methodUsed} এর মাধ্যমে`} ৳${paidAmt} বকেয়া কমিশন পরিশোধ হয়েছে (রেফ: ${refCode})। বাকি ডিউ: ৳${Math.round(Number(res.remainingTotalDue || 0)).toLocaleString('en-US')}।${reactivatedNote}`
-                      : `Paid ৳${paidAmt} ${res.source === 'TOTAL_BALANCE' ? 'from Total Balance' : `via ${methodUsed}`} (Ref: ${refCode}). Remaining due: ৳${Math.round(Number(res.remainingTotalDue || 0)).toLocaleString('en-US')}.${reactivatedNote}`
-                  );
-                  await fetchData(true);
-                } catch (err: any) {
-                  setDuePayError(
-                    err?.response?.data?.error?.message ||
-                    (isBn ? 'কমিশন পরিশোধ করা যায়নি।' : 'Could not complete due payment.')
-                  );
-                } finally {
-                  setPayingDueKey(null);
-                }
-              };
 
               return (
                 <div className="space-y-4">
@@ -1471,24 +1403,17 @@ export const ElectricianDashboard: React.FC = () => {
                           ? (isBn
                             ? `${activePaidCount} টি কাজ · ডিউ পরিশোধের পর নিট: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`
                             : `${activePaidCount} ${activePaidCount === 1 ? 'job' : 'jobs'} · Net after due: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`)
-                          : `${activePaidCount} ${isBn ? 'টি কাজ (অনলাইন + নগদ নিট)' : `${activePaidCount === 1 ? 'job' : 'jobs'} (online + cash net)`}`}
+                          : Math.round(totalBalanceAmt) !== Math.round(totalEarnedNet)
+                            ? (isBn
+                              ? `${activePaidCount} টি কাজ · নিট আয়: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`
+                              : `${activePaidCount} ${activePaidCount === 1 ? 'job' : 'jobs'} · Net earning: ৳${Math.round(totalEarnedNet).toLocaleString('en-US')}`)
+                            : `${activePaidCount} ${isBn ? 'টি কাজ (অনলাইন + নগদ নিট)' : `${activePaidCount === 1 ? 'job' : 'jobs'} (online + cash net)`}`}
                       </p>
                     </div>
                     <div className={`p-4 rounded-2xl bg-white dark:bg-[#0D1322] border ${commissionDueCash > 0 ? 'border-rose-500/60 bg-rose-50/40 dark:bg-rose-500/[0.06] ring-1 ring-rose-500/20' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                          {isBn ? 'কমিশন বাকি / ডিউ (নগদ)' : 'Commission Due (Cash)'}
-                        </p>
-                        {commissionDueCash > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => document.getElementById('provider-pay-due-section')?.scrollIntoView({ behavior: 'smooth' })}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer shrink-0 transition-colors"
-                          >
-                            {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
-                          </button>
-                        )}
-                      </div>
+                      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        {isBn ? 'কমিশন বাকি / ডিউ (নগদ)' : 'Commission Due (Cash)'}
+                      </p>
                       <p className={`text-2xl font-bold mt-1 tabular-nums ${commissionDueCash > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'}`}>
                         ৳{commissionDueCash.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
@@ -1504,122 +1429,31 @@ export const ElectricianDashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Cash Commission Due Breakdown & Online / bKash Payment */}
+                  {/* Cash Commission Due Breakdown & Single Pay Due Button */}
                   {(cashLedgerEntries.length > 0 || commissionDueCash > 0) && (
                     <div id="provider-pay-due-section" className="rounded-2xl bg-white dark:bg-[#0D1322] border border-rose-500/25 overflow-hidden">
-                      <div className="px-4 py-3.5 border-b border-slate-200 dark:border-white/[0.08] bg-rose-50/50 dark:bg-rose-500/[0.05] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="px-4 py-3.5 border-b border-slate-200 dark:border-white/[0.08] bg-rose-50/50 dark:bg-rose-500/[0.05] flex flex-wrap items-center justify-between gap-3">
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                           {isBn ? 'নগদ কাজের বকেয়া কমিশন বিবরণ ও পরিশোধ' : 'Commission Due Breakdown (Cash Jobs)'}
                         </h3>
 
                         {commissionDueCash > 0 && (
-                          <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
-                            {insufficientForFullDue && (
-                              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1">
-                                {isBn
-                                  ? `মোট ব্যালেন্স (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')}) বকেয়ার চেয়ে কম — নিচ থেকে ব্যক্তিগত মোবাইল ব্যাংকিং (বিকাশ / নগদ / রকেট) দিয়ে পরিশোধ করুন।`
-                                  : `Total Balance (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')}) is less than due — pay from your personal Mobile Banking account below.`}
-                              </p>
-                            )}
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {([
-                                { id: 'WALLET_BALANCE', label: isBn ? `মোট ব্যালেন্স (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')})` : `Total Balance (৳${Math.round(totalBalanceAmt).toLocaleString('en-US')})` },
-                                { id: 'BKASH_SANDBOX', label: isBn ? 'ব্যক্তিগত বিকাশ' : 'Personal bKash' },
-                                { id: 'NAGAD_SANDBOX', label: isBn ? 'ব্যক্তিগত নগদ' : 'Personal Nagad' },
-                                { id: 'ROCKET_SANDBOX', label: isBn ? 'ব্যক্তিগত রকেট' : 'Personal Rocket' },
-                                { id: 'SSLCOMMERZ_SANDBOX', label: isBn ? 'অনলাইন (SSLCommerz)' : 'Online (SSLCommerz)' },
-                              ] as const).map((m) => (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  disabled={m.id === 'WALLET_BALANCE' && totalBalanceAmt <= 0}
-                                  onClick={() => {
-                                    setDuePayMethod(m.id);
-                                    if (duePayError) setDuePayError(null);
-                                  }}
-                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${activePayMethod === m.id
-                                    ? 'bg-pink-600 text-white border-pink-600 shadow-xs'
-                                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                                    }`}
-                                >
-                                  {m.label}
-                                </button>
-                              ))}
-                            </div>
-                            {isMobileMethod(activePayMethod) && (
-                              <input
-                                type="tel"
-                                value={personalMobileNumber}
-                                onChange={(e) => {
-                                  setPersonalMobileNumber(e.target.value);
-                                  if (duePayError) setDuePayError(null);
-                                }}
-                                placeholder={isBn ? 'ব্যক্তিগত মোবাইল নম্বর (যেমন 017XXXXXXXX)' : 'Personal mobile number (e.g. 017XXXXXXXX)'}
-                                className="w-full sm:w-64 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                              />
-                            )}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={commissionDueCash}
-                                  step="1"
-                                  value={partialPayInput}
-                                  onChange={(e) => {
-                                    setPartialPayInput(e.target.value);
-                                    if (duePayError) setDuePayError(null);
-                                  }}
-                                  placeholder={isBn ? 'আংশিক ৳ পরিমাণ' : 'Partial amount (৳)'}
-                                  className="w-36 h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={payingDueKey !== null || !partialPayInput}
-                                  onClick={() => {
-                                    const amt = Number(partialPayInput);
-                                    if (!amt || amt <= 0 || amt > commissionDueCash) {
-                                      setDuePayError(
-                                        isBn
-                                          ? `১ থেকে ৳${commissionDueCash.toLocaleString('en-US')} এর মধ্যে পরিমাণ লিখুন।`
-                                          : `Enter a valid amount between ৳1 and ৳${commissionDueCash.toLocaleString('en-US')}.`
-                                      );
-                                      return;
-                                    }
-                                    handlePayDue({ amount: amt }, 'CUSTOM');
-                                  }}
-                                  className="btn-secondary !h-9 !px-3 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                                >
-                                  {payingDueKey === 'CUSTOM'
-                                    ? (isBn ? 'প্রক্রিয়াধীন...' : 'Processing...')
-                                    : (isBn ? 'আংশিক পরিশোধ' : 'Pay Partial')}
-                                </button>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={payingDueKey !== null}
-                                onClick={() => handlePayDue({}, 'ALL')}
-                                className="btn-primary !h-9 !px-3.5 text-xs font-bold cursor-pointer disabled:opacity-50"
-                              >
-                                {payingDueKey === 'ALL'
-                                  ? (isBn ? 'পরিশোধ হচ্ছে...' : 'Paying...')
-                                  : (isBn
-                                    ? `পরিশোধ করুন ৳${commissionDueCash.toLocaleString('en-US')}`
-                                    : `Pay Due ৳${commissionDueCash.toLocaleString('en-US')}`)}
-                              </button>
-                            </div>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDuePayNotice(null);
+                              setShowPayDueModal(true);
+                            }}
+                            className="btn-primary !h-9 !px-4 text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            {isBn ? 'পরিশোধ করুন' : 'Pay Due'}
+                          </button>
                         )}
                       </div>
 
                       {duePayNotice && (
-                        <div className="mx-4 mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                        <div className="mx-4 my-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
                           {duePayNotice}
-                        </div>
-                      )}
-                      {duePayError && (
-                        <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-medium">
-                          {duePayError}
                         </div>
                       )}
 
@@ -1713,16 +1547,9 @@ export const ElectricianDashboard: React.FC = () => {
                                   </td>
                                   <td className="py-2.5 px-3 text-right">
                                     {row.status === 'DUE' ? (
-                                      <button
-                                        type="button"
-                                        disabled={payingDueKey !== null}
-                                        onClick={() => handlePayDue({ ledgerId: row.id, rowAmount: remDue }, row.id)}
-                                        className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-[10px] font-bold hover:opacity-90 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                                      >
-                                        {payingDueKey === row.id
-                                          ? (isBn ? 'পরিশোধ হচ্ছে...' : 'Paying...')
-                                          : (isBn ? `পরিশোধ করুন ৳${remDue.toLocaleString('en-US')}` : `Pay ৳${remDue.toLocaleString('en-US')}`)}
-                                      </button>
+                                      <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold">
+                                        {isBn ? 'পরিশোধ বাকি' : 'Pending'}
+                                      </span>
                                     ) : (
                                       <span className="text-[10px] text-slate-400">{row.paymentMethodLabel || '—'}</span>
                                     )}
@@ -2054,6 +1881,18 @@ export const ElectricianDashboard: React.FC = () => {
             </div>
           </div>
         )}
+
+        <PayDueModal
+          isOpen={showPayDueModal}
+          onClose={() => setShowPayDueModal(false)}
+          commissionDue={commissionDueAmount}
+          totalBalance={Number(earnings?.totalBalance ?? earnings?.totalNet ?? earnings?.totalEarnings ?? 0)}
+          isBn={isBn}
+          onSuccess={async (noticeMessage) => {
+            setDuePayNotice(noticeMessage);
+            await fetchData(true);
+          }}
+        />
       </div>
     </div>
   );

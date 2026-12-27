@@ -62,7 +62,7 @@ def get_provider_due_balance(profile) -> float:
 
 
 def compute_provider_total_balance(active_entries) -> float:
-    """Online jobs credit net payout (commission auto-deducted); cash jobs credit gross minus paid due."""
+    """Online jobs credit net payout (commission auto-deducted); cash jobs credit gross minus wallet-deducted due."""
     total = 0.0
     for entry in active_entries:
         method_upper = str(entry.paymentMethod or '').upper()
@@ -73,8 +73,8 @@ def compute_provider_total_balance(active_entries) -> float:
         if not is_cash:
             total += float(entry.netPayout or 0.0)
         else:
-            paid = float(entry.commissionAmount or 0.0) if entry.status == CommissionStatus.SETTLED else float(entry.settledAmount or 0.0)
-            total += max(0.0, float(entry.grossAmount or 0.0) - paid)
+            wallet_deducted = float(getattr(entry, 'walletSettledAmount', 0.0) or 0.0)
+            total += max(0.0, float(entry.grossAmount or 0.0) - wallet_deducted)
     return round(total, 2)
 
 
@@ -799,6 +799,8 @@ def settle_provider_commission(request):
     raw_amount = request.data.get('amount')
     method = str(request.data.get('method') or 'BKASH_SANDBOX').upper().strip()
     raw_mobile = str(request.data.get('mobileAccount') or '').strip()
+    raw_card_last4 = ''.join(ch for ch in str(request.data.get('cardLast4') or '') if ch.isdigit())[-4:]
+    raw_card_brand = str(request.data.get('cardBrand') or '').strip()[:24]
     mobile_digits = ''.join(ch for ch in raw_mobile if ch.isdigit())[:15]
     allowed_methods = {
         'WALLET_BALANCE': 'Total Balance',
@@ -817,6 +819,9 @@ def settle_provider_commission(request):
             return api_error('Enter a valid personal mobile banking number (10-15 digits).', code='INVALID_MOBILE_ACCOUNT', status_code=400)
         brand_name = method_label.split(' ')[0]
         method_label = f'{brand_name} (Personal ••••{mobile_digits[-4:]})'
+    elif method == 'CARD_SANDBOX' and (raw_card_brand or raw_card_last4):
+        card_tag = f'{raw_card_brand or "Card"} ••••{raw_card_last4}' if raw_card_last4 else raw_card_brand
+        method_label = f'Card ({card_tag})'
 
     due_qs = CommissionLedger.objects.select_for_update().select_related('booking').filter(
         electrician=profile,
@@ -875,6 +880,8 @@ def settle_provider_commission(request):
             continue
         applied = round(min(row_rem, remaining_to_apply), 2)
         entry.settledAmount = round(float(entry.settledAmount or 0.0) + applied, 2)
+        if method == 'WALLET_BALANCE':
+            entry.walletSettledAmount = round(float(getattr(entry, 'walletSettledAmount', 0.0) or 0.0) + applied, 2)
         entry.settlementMethod = method
         entry.settlementRef = ref_code
         new_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
@@ -882,7 +889,7 @@ def settle_provider_commission(request):
             entry.settledAmount = float(entry.commissionAmount)
             entry.status = CommissionStatus.SETTLED
             entry.settledAt = now
-        entry.save(update_fields=['settledAmount', 'settlementMethod', 'settlementRef', 'status', 'settledAt', 'updatedAt'])
+        entry.save(update_fields=['settledAmount', 'walletSettledAmount', 'settlementMethod', 'settlementRef', 'status', 'settledAt', 'updatedAt'])
         touched_entries.append(entry)
         remaining_to_apply = round(remaining_to_apply - applied, 2)
 
@@ -915,7 +922,7 @@ def settle_provider_commission(request):
             'settledAmount': target_amount,
             'remainingTotalDue': remaining_total,
             'totalBalance': updated_total_balance,
-            'source': 'TOTAL_BALANCE' if method == 'WALLET_BALANCE' else 'PERSONAL_MOBILE_BANKING',
+            'source': 'TOTAL_BALANCE' if method == 'WALLET_BALANCE' else ('CARD_OR_ONLINE' if method in ('CARD_SANDBOX', 'SSLCOMMERZ_SANDBOX') else 'PERSONAL_MOBILE_BANKING'),
             'isSuspended': sync_res['isSuspended'],
             'dueGraceDeadline': sync_res['dueGraceDeadline'],
             'reactivated': sync_res['transition'] == 'REACTIVATED',

@@ -533,15 +533,17 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(len(earn['cashLedgerEntries']), 2)
 
             # Partial payment of 130 via bKash sandbox allocates 120 to older job (PAID/SETTLED) + 10 to newer job (DUE with 10 remaining)
-            # and deducts 130 from Total Balance (1400 -> 1270)
+            # without deducting from Total Balance (remains 1400.0)
             part_res = self.client.post('/api/payments/commission-due/pay', {'amount': 130, 'method': 'BKASH_SANDBOX'}, format='json')
             self.assertEqual(part_res.status_code, 200)
             self.assertEqual(part_res.json()['data']['paidAmount'], 130.0)
             self.assertEqual(part_res.json()['data']['paymentMethod'], 'bKash (Personal)')
             self.assertEqual(part_res.json()['data']['remainingTotalDue'], 10.0)
-            self.assertEqual(part_res.json()['data']['totalBalance'], 1270.0)
+            self.assertEqual(part_res.json()['data']['totalBalance'], 1400.0)
             self.assertEqual(part_res.json()['data']['settledEntries'][0]['displayStatus'], 'PAID')
 
+            # Paying 5 from Total Balance (WALLET_BALANCE) deducts 5 from Total Balance (1400 -> 1395),
+            # then paying remaining 5 via SSLCommerz Sandbox leaves Total Balance unchanged at 1395.0
             l_old = CommissionLedger.objects.get(booking=self.booking)
             l_new = CommissionLedger.objects.get(booking=booking2)
             self.assertEqual(l_old.status, CommissionStatus.SETTLED)
@@ -553,11 +555,19 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(adm['totalCommissionEarned'], 130.0)
             self.assertEqual(adm['commissionDueCash'], 10.0)
 
-            # Pay remaining due
+            self.client.force_authenticate(user=self.electrician_user)
+            wallet_final = self.client.post('/api/payments/commission-due/pay', {'amount': 5, 'method': 'WALLET_BALANCE'}, format='json')
+            self.assertEqual(wallet_final.status_code, 200)
+            self.assertEqual(wallet_final.json()['data']['source'], 'TOTAL_BALANCE')
+            self.assertEqual(wallet_final.json()['data']['remainingTotalDue'], 5.0)
+            self.assertEqual(wallet_final.json()['data']['totalBalance'], 1395.0)
+
+            # Pay remaining due via SSLCommerz Sandbox -> Total Balance remains 1395.0
             self.client.force_authenticate(user=self.electrician_user)
             full_res = self.client.post('/api/payments/commission-due/pay', {'method': 'SSLCOMMERZ_SANDBOX'}, format='json')
             self.assertEqual(full_res.status_code, 200)
             self.assertEqual(full_res.json()['data']['remainingTotalDue'], 0.0)
+            self.assertEqual(full_res.json()['data']['totalBalance'], 1395.0)
 
     def test_cash_due_reversal_clears_provider_due_and_admin_totals(self):
         from invoices.views import reverse_booking_commission
@@ -726,9 +736,9 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn2['ledgerEntries'][0]['bookingNumber'], b_cash.bookingNumber)
         self.assertEqual(earn2['ledgerEntries'][0]['status'], CommissionStatus.DUE)
 
-        # 3. Pay Cash due 120 -> commissionDue 0, totalBalance drops 2280 -> 2160 (without double-counting), admin cash-due outstanding 0
+        # 3. Pay Cash due 120 from WALLET_BALANCE -> commissionDue 0, totalBalance drops 2280 -> 2160, admin cash-due outstanding 0
         with self.settings(DEBUG=True):
-            settle_res = self.client.post('/api/payments/commission-due/pay', {}, format='json')
+            settle_res = self.client.post('/api/payments/commission-due/pay', {'method': 'WALLET_BALANCE'}, format='json')
             self.assertEqual(settle_res.status_code, 200)
             self.assertEqual(settle_res.json()['data']['totalBalance'], 2160.0)
         earn3 = self.client.get('/api/payments/earnings').json()['data']
@@ -1126,7 +1136,7 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(blocked_res.status_code, 400)
             self.assertEqual(blocked_res.json()['error']['code'], 'INSUFFICIENT_BALANCE')
 
-            # Provider pays full 500 due from their personal bKash account instead -> succeeds cleanly!
+            # Provider pays full 500 due from their personal bKash account instead -> succeeds cleanly without deducting Total Balance (200 stays 200)!
             mobile_res = self.client.post(
                 '/api/payments/commission-due/pay',
                 {'method': 'BKASH_SANDBOX', 'mobileAccount': '01711223344'},
@@ -1136,3 +1146,51 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(mobile_res.json()['data']['source'], 'PERSONAL_MOBILE_BANKING')
             self.assertEqual(mobile_res.json()['data']['paymentMethod'], 'bKash (Personal ••••3344)')
             self.assertEqual(mobile_res.json()['data']['remainingTotalDue'], 0.0)
+            self.assertEqual(mobile_res.json()['data']['totalBalance'], 200.0)
+
+            # Card sandbox payment pays due without deducting from Total Balance
+            b_card = Booking.objects.create(
+                customer=self.customer,
+                electrician=self.electrician_profile,
+                problemDescription='Card due payment test',
+                scheduledAt=timezone.now(),
+                addressStreet='Road 4, Banani',
+                addressCity='Dhaka',
+                addressLat=23.79,
+                addressLng=90.40,
+                customerPhone='01711223344',
+                status=BookingStatus.COMPLETED,
+            )
+            inv_card = Invoice.objects.create(
+                booking=b_card,
+                electrician=self.electrician_profile,
+                customer=self.customer,
+                laborCost=500.0,
+                partsCost=0.0,
+                tax=0.0,
+                platformFee=50.0,
+                totalAmount=500.0,
+                status=InvoiceStatus.PAID,
+            )
+            CommissionLedger.objects.create(
+                booking=b_card,
+                invoice=inv_card,
+                electrician=self.electrician_profile,
+                customer=self.customer,
+                grossAmount=500.0,
+                commissionRate=0.10,
+                commissionAmount=50.0,
+                netPayout=450.0,
+                paymentMethod='COD',
+                status=CommissionStatus.DUE,
+            )
+            card_res = self.client.post(
+                '/api/payments/commission-due/pay',
+                {'method': 'CARD_SANDBOX', 'cardBrand': 'Visa', 'cardLast4': '4242'},
+                format='json',
+            )
+            self.assertEqual(card_res.status_code, 200)
+            self.assertEqual(card_res.json()['data']['source'], 'CARD_OR_ONLINE')
+            self.assertEqual(card_res.json()['data']['paymentMethod'], 'Card (Visa ••••4242)')
+            self.assertEqual(card_res.json()['data']['remainingTotalDue'], 0.0)
+            self.assertEqual(card_res.json()['data']['totalBalance'], 700.0)

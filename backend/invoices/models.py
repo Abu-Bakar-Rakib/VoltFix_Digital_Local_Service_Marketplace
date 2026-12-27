@@ -106,6 +106,7 @@ class CommissionLedger(models.Model):
     commissionRate = models.FloatField(default=0.10)
     commissionAmount = models.FloatField()
     settledAmount = models.FloatField(default=0.0)
+    walletSettledAmount = models.FloatField(default=0.0)
     netPayout = models.FloatField()
     paymentMethod = models.CharField(max_length=30, default='ONLINE')
     isLegacy = models.BooleanField(default=False)

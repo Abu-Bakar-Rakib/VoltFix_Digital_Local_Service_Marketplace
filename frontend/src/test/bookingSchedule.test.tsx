@@ -6,6 +6,11 @@ import { AuthProvider } from '../contexts/AuthContext';
 import { BookingWizardModal } from '../components/booking/BookingWizardModal';
 import { electricianService } from '../services/electrician.service';
 import { ElectricianProfile } from '../types';
+import { formatBdDate, getBdDateInputValue, getBdDisplayDateValue } from '../utils/dateTime';
+
+const TOMORROW_ISO = getBdDateInputValue(1);
+const TOMORROW_DMY = getBdDisplayDateValue(1);
+const TOMORROW_DISPLAY = formatBdDate(`${TOMORROW_ISO}T10:00:00+06:00`);
 
 vi.mock('../services/electrician.service', () => ({
   electricianService: {
@@ -60,13 +65,13 @@ describe('BookingWizardModal Schedule Conflict Guard', () => {
         createdAt: '',
       })
     );
-    // Lock 25/12/2026 10:00 AM - 11:30 AM (Asia/Dhaka +06:00)
+    // Lock tomorrow 10:00 AM - 11:30 AM (Asia/Dhaka +06:00)
     vi.mocked(electricianService.getBookedSlots).mockResolvedValue([
       {
-        start: '2026-12-25T10:00:00+06:00',
-        end: '2026-12-25T11:30:00+06:00',
-        date: '2026-12-25',
-        displayDate: '25 Dec 2026',
+        start: `${TOMORROW_ISO}T10:00:00+06:00`,
+        end: `${TOMORROW_ISO}T11:30:00+06:00`,
+        date: TOMORROW_ISO,
+        displayDate: TOMORROW_DISPLAY,
         timeRange: '10:00 AM – 11:30 AM',
         durationMin: 60,
       },
@@ -109,16 +114,16 @@ describe('BookingWizardModal Schedule Conflict Guard', () => {
     fireEvent.change(textInputs[1], { target: { value: 'Dhaka' } });
     fireEvent.click(screen.getByRole('button', { name: /Next Step/i }));
 
-    // Step 4: Choose 25/12/2026 at conflicting 10:30
+    // Step 4: Choose tomorrow at conflicting 10:30
     await waitFor(() => expect(screen.getByPlaceholderText('dd/mm/yyyy')).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText('dd/mm/yyyy'), {
-      target: { value: '25/12/2026' },
+      target: { value: TOMORROW_DMY },
     });
     const timeInput = container.querySelector('input[type="time"]') as HTMLInputElement;
     fireEvent.change(timeInput, { target: { value: '10:30' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/Already scheduled on 25\/12\/2026/i)).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`Already scheduled on ${TOMORROW_DMY.replace(/\//g, '\\/')}`, 'i'))).toBeInTheDocument();
       expect(screen.getAllByText(/10:00 AM – 11:30 AM/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByRole('alert')).toHaveTextContent(/unavailable at this time/i);
     });

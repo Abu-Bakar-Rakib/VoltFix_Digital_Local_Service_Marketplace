@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
+import { PayDueModal } from '../components/wallet/PayDueModal';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import { invoiceService } from '../services/invoice.service';
 import { Invoice } from '../types';
@@ -124,5 +125,88 @@ describe('Customer Receipt & Provider Commission Split', () => {
     );
 
     expect(screen.queryByText(/Hours & Work Billing/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('PayDueModal Commission Due Popup', () => {
+  it('defaults to full due with editable partial amount and pays from Main Balance', async () => {
+    const spy = vi.spyOn(invoiceService, 'payCommissionDue').mockResolvedValueOnce({
+      paidAmount: 22,
+      remainingTotalDue: 0,
+      source: 'TOTAL_BALANCE',
+      paymentRef: 'PAY-DUE-WALLET01',
+    });
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <PayDueModal
+        isOpen={true}
+        onClose={onClose}
+        commissionDue={22}
+        totalBalance={10047}
+        isBn={false}
+        onSuccess={onSuccess}
+      />
+    );
+
+    const amountInput = screen.getByLabelText(/Payment Amount/i) as HTMLInputElement;
+    expect(amountInput.value).toBe('22');
+    expect(screen.getByText(/৳10,047 → ৳10,025/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Pay ৳22/i }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'WALLET_BALANCE', amount: undefined })
+      );
+    });
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('from Main Balance'));
+    expect(onClose).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('supports partial amount and Card / Mobile Banking without changing Main Balance', async () => {
+    const spy = vi.spyOn(invoiceService, 'payCommissionDue').mockResolvedValueOnce({
+      paidAmount: 10,
+      remainingTotalDue: 12,
+      source: 'CARD_OR_ONLINE',
+      paymentMethod: 'Card (Visa ••••4242)',
+      paymentRef: 'PAY-DUE-CARD0001',
+    });
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <PayDueModal
+        isOpen={true}
+        onClose={onClose}
+        commissionDue={22}
+        totalBalance={10047}
+        isBn={false}
+        onSuccess={onSuccess}
+      />
+    );
+
+    const amountInput = screen.getByLabelText(/Payment Amount/i);
+    fireEvent.change(amountInput, { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: /Debit \/ Credit Card/i }));
+    expect(screen.getByText(/Stays ৳10,047 \(unchanged\)/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('4242'), { target: { value: '4242' } });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Pay ৳10/i }));
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 10,
+          method: 'CARD_SANDBOX',
+          cardBrand: 'Visa',
+          cardLast4: '4242',
+        })
+      );
+    });
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('via Card (Visa ••••4242)'));
+    expect(onClose).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

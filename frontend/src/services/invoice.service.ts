@@ -60,8 +60,10 @@ export const invoiceService = {
   async payCommissionDue(payload: {
     ledgerId?: string;
     amount?: number;
-    method?: 'WALLET_BALANCE' | 'BKASH_SANDBOX' | 'NAGAD_SANDBOX' | 'ROCKET_SANDBOX' | 'SSLCOMMERZ_SANDBOX';
+    method?: 'WALLET_BALANCE' | 'BKASH_SANDBOX' | 'NAGAD_SANDBOX' | 'ROCKET_SANDBOX' | 'CARD_SANDBOX' | 'SSLCOMMERZ_SANDBOX';
     mobileAccount?: string;
+    cardBrand?: string;
+    cardLast4?: string;
   }): Promise<any> {
     const res = await api.post<ApiResponse<any>>('/payments/commission-due/pay', payload);
     window.dispatchEvent(new Event('voltfix_refresh_notifications'));
