@@ -296,4 +296,46 @@ describe('WithdrawModal Mobile Banking Popup', () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
+
+  it('hides Mobile Banking/Card options in InvoiceModal until customer clicks Pay via SSLCommerz', async () => {
+    const unpaidInvoice: Invoice = {
+      ...paidInvoice,
+      status: 'ISSUED',
+    };
+    const spy = vi.spyOn(invoiceService, 'initSslCommerzPayment').mockResolvedValueOnce({
+      gatewayUrl: 'http://localhost:8000/api/payments/sslcommerz/sandbox-checkout?tran_id=test-1',
+      tranId: 'test-1',
+      mode: 'SANDBOX',
+    });
+
+    render(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-1200"
+          invoice={unpaidInvoice}
+          isElectrician={false}
+          canPay={true}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText('SSLCommerz')).toBeInTheDocument();
+    expect(screen.getByText('Cash')).toBeInTheDocument();
+    expect(screen.queryByText('bKash')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nagad')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rocket')).not.toBeInTheDocument();
+    expect(screen.queryByText('Upay')).not.toBeInTheDocument();
+
+    const payBtn = screen.getByRole('button', { name: /Pay ৳1200\.00 via SSLCommerz/i });
+    expect(payBtn).toBeInTheDocument();
+    fireEvent.click(payBtn);
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith('bk-1200');
+    });
+    spy.mockRestore();
+  });
 });

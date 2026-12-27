@@ -1535,11 +1535,20 @@ def sslcommerz_sandbox_checkout(request):
     .brand span {{ color: #38bdf8; }}
     .badge {{ background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }}
     .body {{ padding: 22px; }}
-    .summary {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 18px; }}
+    .summary {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 16px; }}
     .row {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: #475569; }}
     .row:last-child {{ margin-bottom: 0; padding-top: 8px; border-top: 1px dashed #cbd5e1; font-weight: 700; font-size: 15px; color: #0f172a; }}
-    label {{ display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 8px; }}
-    select {{ width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 13px; margin-bottom: 18px; background: #ffffff; }}
+    .tab-input {{ display: none; }}
+    .tab-bar {{ display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 14px; background: #f8fafc; }}
+    .tab-label {{ text-align: center; padding: 10px 8px; font-size: 12px; font-weight: 700; color: #64748b; cursor: pointer; }}
+    #tab-mobile:checked ~ .tab-bar label[for="tab-mobile"],
+    #tab-card:checked ~ .tab-bar label[for="tab-card"] {{ background: #ffffff; color: #0284c7; box-shadow: inset 0 -2px 0 #0284c7; }}
+    .panel {{ display: none; margin-bottom: 16px; }}
+    #tab-mobile:checked ~ .panel-mobile {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }}
+    #tab-card:checked ~ .panel-card {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }}
+    .ch-opt input {{ display: none; }}
+    .ch-card {{ display: block; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 8px; text-align: center; font-size: 12px; font-weight: 700; color: #334155; background: #f8fafc; cursor: pointer; }}
+    .ch-opt input:checked + .ch-card {{ border-color: #0284c7; background: #e0f2fe; color: #0369a1; box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }}
     .actions {{ display: flex; flex-direction: column; gap: 10px; }}
     button {{ width: 100%; padding: 11px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; border: none; cursor: pointer; }}
     .btn-success {{ background: #10b981; color: #ffffff; }}
@@ -1566,17 +1575,26 @@ def sslcommerz_sandbox_checkout(request):
         <input type="hidden" name="tran_id" value="{escape(tran_id)}" />
         <input type="hidden" name="val_id" value="SANDBOX-{escape(tran_id)}" />
         <input type="hidden" name="sandbox_sig" value="{escape(sandbox_sig)}" />
-        <label for="card_type">Select Payment Channel</label>
-        <select id="card_type" name="card_type">
-          <option value="bKash">bKash (MFS)</option>
-          <option value="Nagad">Nagad (MFS)</option>
-          <option value="Rocket">Rocket (DBBL MFS)</option>
-          <option value="VISA-City Bank">VISA Card</option>
-          <option value="MASTER-BRAC Bank">Mastercard</option>
-          <option value="IBBL Net Banking">Internet Banking</option>
-        </select>
+        <input class="tab-input" type="radio" id="tab-mobile" name="channel_group" checked />
+        <input class="tab-input" type="radio" id="tab-card" name="channel_group" />
+        <div class="tab-bar">
+          <label class="tab-label" for="tab-mobile">Mobile Banking</label>
+          <label class="tab-label" for="tab-card">Cards &amp; Net</label>
+        </div>
+        <div class="panel panel-mobile">
+          <label class="ch-opt"><input type="radio" name="card_type" value="bKash" checked /><span class="ch-card" style="color:#db2777;">bKash</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="Nagad" /><span class="ch-card" style="color:#ea580c;">Nagad</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="Rocket" /><span class="ch-card" style="color:#7e22ce;">Rocket</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="Upay" /><span class="ch-card" style="color:#d97706;">Upay</span></label>
+        </div>
+        <div class="panel panel-card">
+          <label class="ch-opt"><input type="radio" name="card_type" value="VISA-City Bank" /><span class="ch-card" style="color:#1d4ed8;">VISA</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="MASTER-BRAC Bank" /><span class="ch-card" style="color:#dc2626;">Mastercard</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="AMEX" /><span class="ch-card" style="color:#0e7490;">AMEX</span></label>
+          <label class="ch-opt"><input type="radio" name="card_type" value="IBBL Net Banking" /><span class="ch-card" style="color:#047857;">Net Banking</span></label>
+        </div>
         <div class="actions">
-          <button type="submit" class="btn-success">Confirm Payment (Success)</button>
+          <button type="submit" class="btn-success">Pay &#2547;{payment.amount:.2f} Now (Confirm)</button>
         </div>
       </form>
 
