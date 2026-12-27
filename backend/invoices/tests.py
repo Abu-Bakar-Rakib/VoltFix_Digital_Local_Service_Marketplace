@@ -1215,6 +1215,7 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(card_res.json()['data']['remainingTotalDue'], 0.0)
             self.assertEqual(card_res.json()['data']['totalBalance'], 700.0)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True)
     def test_online_mobile_banking_withdrawal_excludes_cash_and_needs_no_admin_approval(self):
         admin_user = User.objects.create_user(
             email='admin_wd@test.com',
