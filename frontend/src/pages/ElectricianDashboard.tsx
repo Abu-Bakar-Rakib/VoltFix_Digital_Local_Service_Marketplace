@@ -69,7 +69,7 @@ export const ElectricianDashboard: React.FC = () => {
   const [openRequests, setOpenRequests] = useState<Booking[]>([]);
   const [earnings, setEarnings] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'schedule' | 'bids' | 'map' | 'previous-activity' | 'earnings'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'schedule' | 'bids' | 'map' | 'previous-activity' | 'earnings' | 'withdrawals'>('jobs');
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -135,12 +135,12 @@ export const ElectricianDashboard: React.FC = () => {
       navigate('/settings#rates', { replace: true });
       return;
     }
-    if (tabParam === 'bids' || tabParam === 'jobs' || tabParam === 'schedule' || tabParam === 'map' || tabParam === 'previous-activity' || tabParam === 'earnings') {
+    if (tabParam === 'bids' || tabParam === 'jobs' || tabParam === 'schedule' || tabParam === 'map' || tabParam === 'previous-activity' || tabParam === 'earnings' || tabParam === 'withdrawals') {
       setActiveTab(tabParam);
     }
   }, [searchParams, navigate]);
 
-  const selectTab = (tab: 'jobs' | 'schedule' | 'bids' | 'map' | 'previous-activity' | 'earnings') => {
+  const selectTab = (tab: 'jobs' | 'schedule' | 'bids' | 'map' | 'previous-activity' | 'earnings' | 'withdrawals') => {
     setActiveTab(tab);
     const next = new URLSearchParams(searchParams);
     if (tab === 'jobs') {
@@ -513,6 +513,13 @@ export const ElectricianDashboard: React.FC = () => {
                       icon: TakaIcon,
                       count: undefined,
                       alert: commissionDueAmount > 0,
+                    },
+                    {
+                      id: 'withdrawals' as const,
+                      label: isBn ? 'উইথড্র ইতিহাস' : 'Withdrawals',
+                      icon: ArrowUpRight,
+                      count: Array.isArray(earnings?.withdrawalHistory) && earnings.withdrawalHistory.length > 0 ? earnings.withdrawalHistory.length : undefined,
+                      alert: false,
                     },
                     {
                       id: 'map' as const,
@@ -1504,45 +1511,6 @@ export const ElectricianDashboard: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Mobile Banking Withdrawals History */}
-                  {withdrawalHistory.length > 0 && (
-                    <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-emerald-500/25 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] bg-emerald-50/40 dark:bg-emerald-500/[0.04] flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {isBn ? 'মোবাইল ব্যাংকিং উইথড্র ইতিহাস' : 'Mobile Banking Withdrawals'}
-                        </h3>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                          {withdrawalHistory.length} {isBn ? 'টি' : withdrawalHistory.length === 1 ? 'payout' : 'payouts'}
-                        </span>
-                      </div>
-                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                        {withdrawalHistory.map((wd) => (
-                          <div key={wd.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono font-bold text-slate-900 dark:text-white">#{wd.referenceCode}</span>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                  {wd.methodLabel || wd.method} {wd.maskedAccount}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {formatNotificationDate(wd.createdAt, language)}
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                                ৳{Math.round(Number(wd.amount || 0)).toLocaleString('en-US')}
-                              </p>
-                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                {isBn ? 'সম্পন্ন' : 'Completed'}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   {/* Cash Commission Due Breakdown & Single Pay Due Button */}
                   {(cashLedgerEntries.length > 0 || commissionDueCash > 0) && (
                     <div id="provider-pay-due-section" className="rounded-2xl bg-white dark:bg-[#0D1322] border border-rose-500/25 overflow-hidden">
@@ -1809,6 +1777,119 @@ export const ElectricianDashboard: React.FC = () => {
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* TAB 5: MOBILE BANKING WITHDRAWALS */}
+            {activeTab === 'withdrawals' && (() => {
+              const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
+              const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
+              const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
+              const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
+              const canClickWithdraw = !isSuspended && withdrawableOnlineAmt >= minWithdrawAmt;
+
+              return (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-emerald-500/30 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {isBn ? 'উত্তোলনযোগ্য অনলাইন ব্যালেন্স' : 'Online Withdrawable Balance'}
+                        </p>
+                        <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                          ৳{withdrawableOnlineAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {isSuspended
+                            ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে আনুন' : 'Blocked while suspended (pay due < ৳500)')
+                            : (isBn ? 'বিকাশ / নগদ / রকেট-এ তোলা যাবে' : 'Withdraw via bKash, Nagad, or Rocket')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canClickWithdraw}
+                        title={
+                          isSuspended
+                            ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
+                            : withdrawableOnlineAmt < minWithdrawAmt
+                              ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
+                              : undefined
+                        }
+                        onClick={() => {
+                          setWithdrawNotice(null);
+                          setShowWithdrawModal(true);
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors ${canClickWithdraw
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                          }`}
+                      >
+                        {isBn ? 'টাকা তুলুন' : 'Withdraw'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'মোট উত্তোলিত (মোবাইল ব্যাংকিং)' : 'Total Withdrawn (Mobile Banking)'}
+                      </p>
+                      <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                        ৳{withdrawnTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {withdrawalHistory.length} {isBn ? 'টি সফল লেনদেন' : withdrawalHistory.length === 1 ? 'completed withdrawal' : 'completed withdrawals'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {withdrawNotice && (
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                      {withdrawNotice}
+                    </div>
+                  )}
+
+                  <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {isBn ? 'উইথড্র লেনদেনের রেকর্ড' : 'Withdrawal Transaction Records'}
+                      </h3>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {withdrawalHistory.length} {isBn ? 'টি রেকর্ড' : withdrawalHistory.length === 1 ? 'record' : 'records'}
+                      </span>
+                    </div>
+
+                    {withdrawalHistory.length === 0 ? (
+                      <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                        {isBn
+                          ? 'এখনো কোনো মোবাইল ব্যাংকিং উইথড্র করা হয়নি।'
+                          : 'No mobile banking withdrawals yet.'}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                        {withdrawalHistory.map((wd) => (
+                          <div key={wd.id} className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white">#{wd.referenceCode}</span>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                  {wd.methodLabel || wd.method} {wd.maskedAccount}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300">
+                                  {isBn ? 'সম্পন্ন' : 'Completed'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {formatNotificationDate(wd.createdAt, language)}
+                              </p>
+                            </div>
+                            <p className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                              ৳{Math.round(Number(wd.amount || 0)).toLocaleString('en-US')}
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
