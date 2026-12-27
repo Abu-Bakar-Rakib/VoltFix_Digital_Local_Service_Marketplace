@@ -158,7 +158,7 @@ export const Navbar: React.FC = () => {
 
           {/* Role-Tailored Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-1">
-            {isAdmin || isElectrician ? null : (
+            {isAdmin || isElectrician || isCustomer ? null : (
               <>
                 <Link
                   to="/search"
@@ -584,7 +584,7 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl px-4 pt-3 pb-6 space-y-3">
-          {!isElectrician && !isAdmin && (
+          {!isElectrician && !isAdmin && !isCustomer && (
             <>
               <Link
                 to="/search"
