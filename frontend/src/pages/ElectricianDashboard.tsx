@@ -1397,8 +1397,6 @@ export const ElectricianDashboard: React.FC = () => {
               const cashNetEarnedAmt = Number(earnings?.cashNetEarned ?? Math.max(0, totalEarnedNet - onlineNetEarnedAmt));
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
-              const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
-              const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
               const paidCashCommission = Number(earnings?.paidCommission ?? 0);
               const activePaidCount = paidRows.filter((b) => {
                 const ledger = ledgerByBookingId.get(String(b.id));
@@ -1410,7 +1408,6 @@ export const ElectricianDashboard: React.FC = () => {
                 (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
               );
               const pendingJobs = jobRows.filter((b) => b.invoice?.status !== 'PAID' && !ledgerByBookingId.has(String(b.id)));
-              const canClickWithdraw = !isSuspended && withdrawableOnlineAmt >= minWithdrawAmt;
 
               return (
                 <div className="space-y-4">
@@ -1418,37 +1415,12 @@ export const ElectricianDashboard: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-500/30 flex flex-col justify-between gap-2">
                       <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
-                            </p>
-                            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-                              ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={!canClickWithdraw}
-                            title={
-                              isSuspended
-                                ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
-                                : withdrawableOnlineAmt < minWithdrawAmt
-                                  ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} অনলাইন ব্যালেন্স প্রয়োজন` : `Minimum ৳${minWithdrawAmt} online balance required to withdraw`)
-                                  : undefined
-                            }
-                            onClick={() => {
-                              setWithdrawNotice(null);
-                              setShowWithdrawModal(true);
-                            }}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors ${canClickWithdraw
-                              ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
-                              : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                              }`}
-                          >
-                            {isBn ? 'টাকা তুলুন' : 'Withdraw'}
-                          </button>
-                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
+                        </p>
+                        <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                          ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
                         <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1 text-[11px] tabular-nums">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-500 dark:text-slate-400">
