@@ -158,18 +158,13 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
       if (onLocationChange) {
         onLocationChange(resolved.lat, resolved.lng);
       }
-      const msg =
-        resolved.source === 'network'
-          ? isBn
-            ? `নেটওয়ার্ক থেকে আনুমানিক অবস্থান সেট হয়েছে${resolved.city ? ` (${resolved.city})` : ''}`
-            : `Approximate network location set${resolved.city ? ` (${resolved.city})` : ''} — HTTP LAN blocks exact GPS`
-          : t('locationFixedSuccess') || 'Device location fixed successfully!';
-      setLocationToast(msg);
-      setTimeout(() => setLocationToast(null), 4500);
-    } catch (err) {
+      setLocationToast(t('locationFixedSuccess') || 'Device location fixed successfully!');
+      setTimeout(() => setLocationToast(null), 4000);
+    } catch (err: any) {
       console.warn('Geolocation error:', err);
       setIsPickingLocation(true);
-      setLocationToast(null);
+      setLocationToast(err?.message || 'Turn on Device Location or zoom map to place pin.');
+      setTimeout(() => setLocationToast(null), 5000);
     } finally {
       setIsLocating(false);
     }

@@ -330,26 +330,19 @@ export function useCustomerWorkMap({
         if (onUpdateLocation) {
           await onUpdateLocation(nextLat, nextLng);
         }
-        if (resolved.source === 'network') {
-          setLocationNotice(
-            isBn
-              ? `নেটওয়ার্ক থেকে আনুমানিক অবস্থান সেট হয়েছে${resolved.city ? ` (${resolved.city})` : ''} — প্রয়োজনে পিন ড্র্যাগ করে ঠিক করুন`
-              : `Approximate network location set${resolved.city ? ` (${resolved.city})` : ''} — drag pin if needed`
-          );
-        } else {
-          setLocationNotice(
-            isBn ? 'আপনার বর্তমান জিপিএস অবস্থান সেট করা হয়েছে' : 'Updated to your current GPS location'
-          );
-        }
+        setLocationNotice(
+          isBn ? 'আপনার বর্তমান জিপিএস অবস্থান সেট করা হয়েছে' : 'Updated to your current GPS location'
+        );
       } catch {
-        setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current location');
+        setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current GPS location');
       }
-    } catch {
+    } catch (err: any) {
       setIsSettingLocation(true);
       setLocationNotice(
-        isBn
-          ? 'লোকেশন অনুমতি মেলেনি — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
-          : 'Location unavailable — zoom & move map to place the pin, then click Set'
+        err?.message ||
+          (isBn
+            ? 'লোকেশন অনুমতি মেলেনি — ডিভাইস লোকেশন চালু করুন অথবা পিন ঠিক অবস্থানে এনে Set চাপুন'
+            : 'Location permission not granted — enable Device Location or move pin and click Set')
       );
     } finally {
       setLocating(false);

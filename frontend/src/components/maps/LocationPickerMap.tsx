@@ -119,13 +119,8 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
       const resolved = await resolveCurrentLocation();
       setShowManualPicker(false);
       handleLocationPicked(resolved.lat, resolved.lng);
-      if (resolved.source === 'network') {
-        setLocateNotice(
-          `Centered on approximate network location${resolved.city ? ` (${resolved.city})` : ''} — drag the pin or tap Set Location to fine-tune.`
-        );
-      }
-    } catch {
-      setLocateError('GPS unavailable — tap Set Location or click/drag the map pin.');
+    } catch (err: any) {
+      setLocateError(err?.message || 'GPS unavailable — turn on Device Location or tap Set Location.');
       setShowManualPicker(true);
     } finally {
       setIsLocating(false);

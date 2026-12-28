@@ -3,7 +3,6 @@ import { resolveCurrentLocation, GeolocationResolutionError } from '../utils/geo
 
 describe('resolveCurrentLocation', () => {
   const originalGeolocation = navigator.geolocation;
-  const originalFetch = globalThis.fetch;
   const originalIsSecureContext = window.isSecureContext;
 
   beforeEach(() => {
@@ -22,14 +21,15 @@ describe('resolveCurrentLocation', () => {
       value: originalIsSecureContext,
       configurable: true,
     });
-    globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
   it('returns exact GPS coordinates when high-accuracy geolocation succeeds', async () => {
-    const getCurrentPosition = vi.fn((success) => {
-      success({ coords: { latitude: 23.810312, longitude: 90.412519 } } as GeolocationPosition);
-    });
+    const getCurrentPosition = vi.fn(
+      (success: PositionCallback, _error?: PositionErrorCallback | null, _options?: PositionOptions) => {
+        success({ coords: { latitude: 23.810312, longitude: 90.412519 } } as GeolocationPosition);
+      }
+    );
     Object.defineProperty(navigator, 'geolocation', {
       value: { getCurrentPosition },
       configurable: true,
@@ -38,9 +38,10 @@ describe('resolveCurrentLocation', () => {
     const result = await resolveCurrentLocation();
     expect(result).toEqual({ lat: 23.810312, lng: 90.412519, source: 'gps' });
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(getCurrentPosition.mock.calls[0][2]).toMatchObject({ enableHighAccuracy: true, maximumAge: 0 });
   });
 
-  it('retries with low-accuracy GPS when high-accuracy times out', async () => {
+  it('retries with Wi-Fi/device positioning when high-accuracy times out', async () => {
     const getCurrentPosition = vi
       .fn()
       .mockImplementationOnce((_success, error) => {
@@ -62,39 +63,38 @@ describe('resolveCurrentLocation', () => {
     expect(getCurrentPosition.mock.calls[1][2]).toMatchObject({ enableHighAccuracy: false });
   });
 
-  it('falls back to network IP geolocation when accessed over non-HTTPS LAN (isSecureContext = false)', async () => {
+  it('throws clear HTTPS guidance on non-HTTPS origins instead of wrong IP fallback', async () => {
     Object.defineProperty(window, 'isSecureContext', {
       value: false,
       configurable: true,
     });
-    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition: vi.fn() },
+      configurable: true,
+    });
+
+    await expect(resolveCurrentLocation()).rejects.toMatchObject({
+      name: 'GeolocationResolutionError',
+      code: 'INSECURE_ORIGIN',
+    });
+  });
+
+  it('throws PERMISSION_DENIED error when user/device blocks location', async () => {
+    const getCurrentPosition = vi.fn((_success, error) => {
+      error({ code: 1, message: 'Permission denied' } as GeolocationPositionError);
+    });
     Object.defineProperty(navigator, 'geolocation', {
       value: { getCurrentPosition },
       configurable: true,
     });
-    globalThis.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ success: true, latitude: 23.7104326, longitude: 90.4074407, city: 'Dhaka' }),
-    } as any);
 
-    const result = await resolveCurrentLocation();
-    expect(getCurrentPosition).not.toHaveBeenCalled();
-    expect(result).toEqual({
-      lat: 23.710433,
-      lng: 90.407441,
-      city: 'Dhaka',
-      source: 'network',
-      insecureContext: true,
-    });
-  });
-
-  it('throws GeolocationResolutionError when both browser GPS and network fallback fail', async () => {
-    Object.defineProperty(window, 'isSecureContext', {
-      value: false,
-      configurable: true,
-    });
-    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network offline'));
-
-    await expect(resolveCurrentLocation()).rejects.toBeInstanceOf(GeolocationResolutionError);
+    let caught: any;
+    try {
+      await resolveCurrentLocation();
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(GeolocationResolutionError);
+    expect(caught.code).toBe('PERMISSION_DENIED');
   });
 });

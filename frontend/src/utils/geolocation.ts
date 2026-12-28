@@ -1,160 +1,93 @@
-export type LocationSource = 'gps' | 'network';
+export type LocationSource = 'gps';
 
 export interface ResolvedDeviceLocation {
   lat: number;
   lng: number;
   source: LocationSource;
-  city?: string;
-  insecureContext?: boolean;
 }
 
 export class GeolocationResolutionError extends Error {
-  readonly insecureContext: boolean;
+  readonly code: 'UNSUPPORTED' | 'INSECURE_ORIGIN' | 'PERMISSION_DENIED' | 'UNAVAILABLE';
 
-  constructor(message: string, insecureContext = false) {
+  constructor(
+    message: string,
+    code: 'UNSUPPORTED' | 'INSECURE_ORIGIN' | 'PERMISSION_DENIED' | 'UNAVAILABLE' = 'UNAVAILABLE'
+  ) {
     super(message);
     this.name = 'GeolocationResolutionError';
-    this.insecureContext = insecureContext;
+    this.code = code;
   }
 }
-
-const isValidCoordinatePair = (lat: unknown, lng: unknown): boolean => {
-  const numLat = typeof lat === 'number' ? lat : Number(lat);
-  const numLng = typeof lng === 'number' ? lng : Number(lng);
-  return (
-    Number.isFinite(numLat) &&
-    Number.isFinite(numLng) &&
-    numLat >= -90 &&
-    numLat <= 90 &&
-    numLng >= -180 &&
-    numLng <= 180 &&
-    !(numLat === 0 && numLng === 0)
-  );
-};
 
 const getPositionAsync = (options: PositionOptions): Promise<GeolocationPosition> =>
   new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, options);
   });
 
-const fetchJsonWithTimeout = async (url: string, timeoutMs = 4000): Promise<any> => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
-const resolveNetworkLocation = async (insecureContext: boolean): Promise<ResolvedDeviceLocation | null> => {
-  if (typeof fetch !== 'function') {
-    return null;
-  }
-
-  const providers: Array<{ url: string; parse: (data: any) => { lat: number; lng: number; city?: string } | null }> = [
-    {
-      url: 'https://ipwho.is/',
-      parse: (data) => {
-        if (data?.success === false || !isValidCoordinatePair(data?.latitude, data?.longitude)) {
-          return null;
-        }
-        return {
-          lat: Number(Number(data.latitude).toFixed(6)),
-          lng: Number(Number(data.longitude).toFixed(6)),
-          city: typeof data?.city === 'string' ? data.city : undefined,
-        };
-      },
-    },
-    {
-      url: 'https://get.geojs.io/v1/ip/geo.json',
-      parse: (data) => {
-        if (!isValidCoordinatePair(data?.latitude, data?.longitude)) {
-          return null;
-        }
-        return {
-          lat: Number(Number(data.latitude).toFixed(6)),
-          lng: Number(Number(data.longitude).toFixed(6)),
-          city: typeof data?.city === 'string' ? data.city : undefined,
-        };
-      },
-    },
-  ];
-
-  for (const provider of providers) {
-    try {
-      const data = await fetchJsonWithTimeout(provider.url);
-      const parsed = provider.parse(data);
-      if (parsed) {
-        return {
-          lat: parsed.lat,
-          lng: parsed.lng,
-          city: parsed.city,
-          source: 'network',
-          insecureContext,
-        };
-      }
-    } catch {
-      // Try next fallback provider
-    }
-  }
-
-  return null;
-};
-
 /**
- * Resolves device coordinates using high-accuracy GPS, low-accuracy browser geolocation,
- * and HTTPS IP-geolocation fallback when browser GPS is unavailable or blocked on non-HTTPS LAN origins.
+ * Resolves the user's actual device GPS coordinates via navigator.geolocation.
+ * Triggers the browser/OS location prompt when needed and retries once with network-assisted
+ * device location if high-accuracy GPS times out. Never substitutes inaccurate remote IP coordinates.
  */
 export async function resolveCurrentLocation(): Promise<ResolvedDeviceLocation> {
-  const isSecure = typeof window === 'undefined' || window.isSecureContext !== false;
-  const hasGeoApi = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    throw new GeolocationResolutionError(
+      'Device GPS is not supported by this browser — click or drag the pin on the map.',
+      'UNSUPPORTED'
+    );
+  }
 
-  if (hasGeoApi && isSecure) {
+  const isSecure = typeof window === 'undefined' || window.isSecureContext !== false;
+  if (!isSecure) {
+    const host = typeof window !== 'undefined' ? window.location.host : 'localhost:5173';
+    throw new GeolocationResolutionError(
+      `Browser GPS requires HTTPS — open https://${host} and allow Location permission.`,
+      'INSECURE_ORIGIN'
+    );
+  }
+
+  try {
+    const pos = await getPositionAsync({
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 0,
+    });
+    return {
+      lat: Number(pos.coords.latitude.toFixed(6)),
+      lng: Number(pos.coords.longitude.toFixed(6)),
+      source: 'gps',
+    };
+  } catch (err: any) {
+    if (err?.code === 1) {
+      throw new GeolocationResolutionError(
+        'Location permission denied — turn on Device Location & allow browser location access, then try again.',
+        'PERMISSION_DENIED'
+      );
+    }
+
+    // Retry once with standard device/Wi-Fi location if high-accuracy satellite lock timed out
     try {
-      const pos = await getPositionAsync({
-        enableHighAccuracy: true,
-        timeout: 6000,
-        maximumAge: 60000,
+      const fallbackPos = await getPositionAsync({
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 30000,
       });
       return {
-        lat: Number(pos.coords.latitude.toFixed(6)),
-        lng: Number(pos.coords.longitude.toFixed(6)),
+        lat: Number(fallbackPos.coords.latitude.toFixed(6)),
+        lng: Number(fallbackPos.coords.longitude.toFixed(6)),
         source: 'gps',
       };
-    } catch (err: any) {
-      if (err?.code !== 1) {
-        try {
-          const fallbackPos = await getPositionAsync({
-            enableHighAccuracy: false,
-            timeout: 8000,
-            maximumAge: 300000,
-          });
-          return {
-            lat: Number(fallbackPos.coords.latitude.toFixed(6)),
-            lng: Number(fallbackPos.coords.longitude.toFixed(6)),
-            source: 'gps',
-          };
-        } catch {
-          // Fall through to network location fallback
-        }
+    } catch (retryErr: any) {
+      if (retryErr?.code === 1) {
+        throw new GeolocationResolutionError(
+          'Location permission denied — turn on Device Location & allow browser location access, then try again.',
+          'PERMISSION_DENIED'
+        );
       }
+      throw new GeolocationResolutionError(
+        'Unable to detect your device location — ensure Device Location / GPS is turned on in your device settings and retry.',
+        'UNAVAILABLE'
+      );
     }
   }
-
-  const networkLocation = await resolveNetworkLocation(!isSecure);
-  if (networkLocation) {
-    return networkLocation;
-  }
-
-  throw new GeolocationResolutionError(
-    !isSecure
-      ? 'Browser GPS is blocked on non-HTTPS LAN connections and network fallback failed.'
-      : 'Unable to detect device GPS location.',
-    !isSecure
-  );
 }
