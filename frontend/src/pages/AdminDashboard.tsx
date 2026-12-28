@@ -72,6 +72,9 @@ export const AdminDashboard: React.FC = () => {
   const [withdrawalThreshold, setWithdrawalThreshold] = useState<number>(0);
   const [reviewingWithdrawalId, setReviewingWithdrawalId] = useState<string | null>(null);
   const [withdrawalTrxMap, setWithdrawalTrxMap] = useState<Record<string, string>>({});
+  const [withdrawalModal, setWithdrawalModal] = useState<{ item: any; mode: 'APPROVE' | 'REJECT' } | null>(null);
+  const [withdrawalModalInput, setWithdrawalModalInput] = useState<string>('');
+  const [withdrawalModalError, setWithdrawalModalError] = useState<string | null>(null);
   const [payingCommissionId, setPayingCommissionId] = useState<string | null>(null);
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilterSelection>({ view: 'all' });
   const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
@@ -1471,26 +1474,10 @@ export const AdminDashboard: React.FC = () => {
                                       <button
                                         type="button"
                                         disabled={reviewingWithdrawalId === w.id}
-                                        onClick={async () => {
-                                          const enteredTrx = window.prompt(
-                                            isBn
-                                              ? `৳${Number(w.amount || 0).toLocaleString('en-US')} পাঠানোর Payout TrxID লিখুন:`
-                                              : `Enter Payout TrxID for ৳${Number(w.amount || 0).toLocaleString('en-US')} (${w.methodLabel || w.method} ${w.accountNumber || w.maskedAccount}):`,
-                                            withdrawalTrxMap[w.id] || ''
-                                          );
-                                          if (enteredTrx === null) return;
-                                          const cleanTrx = enteredTrx.trim();
-                                          if (!cleanTrx) {
-                                            window.alert(isBn ? 'অনুমোদনের জন্য TrxID আবশ্যক।' : 'Payout TrxID is required to approve.');
-                                            return;
-                                          }
-                                          setReviewingWithdrawalId(w.id);
-                                          try {
-                                            await adminService.reviewWithdrawal(w.id, 'APPROVE', undefined, cleanTrx);
-                                            await fetchAdminData(false);
-                                          } finally {
-                                            setReviewingWithdrawalId(null);
-                                          }
+                                        onClick={() => {
+                                          setWithdrawalModal({ item: w, mode: 'APPROVE' });
+                                          setWithdrawalModalInput(withdrawalTrxMap[w.id] || '');
+                                          setWithdrawalModalError(null);
                                         }}
                                         className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
                                       >
@@ -1499,16 +1486,10 @@ export const AdminDashboard: React.FC = () => {
                                       <button
                                         type="button"
                                         disabled={reviewingWithdrawalId === w.id}
-                                        onClick={async () => {
-                                          const reason = window.prompt(isBn ? 'বাতিলের কারণ লিখুন:' : 'Enter rejection reason:');
-                                          if (reason === null) return;
-                                          setReviewingWithdrawalId(w.id);
-                                          try {
-                                            await adminService.reviewWithdrawal(w.id, 'REJECT', reason.trim() || 'Rejected by admin');
-                                            await fetchAdminData(false);
-                                          } finally {
-                                            setReviewingWithdrawalId(null);
-                                          }
+                                        onClick={() => {
+                                          setWithdrawalModal({ item: w, mode: 'REJECT' });
+                                          setWithdrawalModalInput('');
+                                          setWithdrawalModalError(null);
                                         }}
                                         className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer"
                                       >
@@ -1672,15 +1653,10 @@ export const AdminDashboard: React.FC = () => {
                               <button
                                 type="button"
                                 disabled={reviewingWithdrawalId === w.id}
-                                onClick={async () => {
-                                  const reason = window.prompt(isBn ? 'বাতিলের কারণ লিখুন:' : 'Reason for rejecting withdrawal:') || 'Rejected by admin';
-                                  setReviewingWithdrawalId(w.id);
-                                  try {
-                                    await adminService.reviewWithdrawal(w.id, 'REJECT', reason);
-                                    await fetchAdminData(false);
-                                  } finally {
-                                    setReviewingWithdrawalId(null);
-                                  }
+                                onClick={() => {
+                                  setWithdrawalModal({ item: w, mode: 'REJECT' });
+                                  setWithdrawalModalInput('');
+                                  setWithdrawalModalError(null);
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer"
                               >
@@ -2030,6 +2006,148 @@ export const AdminDashboard: React.FC = () => {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Modal for approving (with TrxID) or rejecting (with reason) a provider withdrawal */}
+        {withdrawalModal && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="withdrawal-review-modal-title"
+            onClick={() => {
+              if (!reviewingWithdrawalId) setWithdrawalModal(null);
+            }}
+          >
+            <form
+              className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const target = withdrawalModal.item;
+                const cleanInput = withdrawalModalInput.trim();
+                if (withdrawalModal.mode === 'APPROVE' && !cleanInput) {
+                  setWithdrawalModalError(
+                    isBn ? 'অনুমোদনের জন্য Payout TrxID লিখুন।' : 'Please enter the Payout TrxID to approve.'
+                  );
+                  return;
+                }
+                if (withdrawalModal.mode === 'REJECT' && !cleanInput) {
+                  setWithdrawalModalError(
+                    isBn ? 'বাতিলের কারণ লিখুন।' : 'Please enter a rejection reason.'
+                  );
+                  return;
+                }
+                setReviewingWithdrawalId(target.id);
+                setWithdrawalModalError(null);
+                try {
+                  if (withdrawalModal.mode === 'APPROVE') {
+                    await adminService.reviewWithdrawal(target.id, 'APPROVE', undefined, cleanInput);
+                  } else {
+                    await adminService.reviewWithdrawal(target.id, 'REJECT', cleanInput);
+                  }
+                  setWithdrawalModal(null);
+                  setWithdrawalModalInput('');
+                  await fetchAdminData(false);
+                } catch (err: any) {
+                  setWithdrawalModalError(
+                    err?.response?.data?.error?.message ||
+                    (isBn ? 'রিকোয়েস্ট প্রসেস করা যায়নি। আবার চেষ্টা করুন।' : 'Could not update withdrawal request. Please try again.')
+                  );
+                } finally {
+                  setReviewingWithdrawalId(null);
+                }
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 id="withdrawal-review-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
+                    {withdrawalModal.mode === 'APPROVE'
+                      ? (isBn ? 'উইথড্র অনুমোদন ও TrxID দিন' : 'Approve Withdrawal & Enter TrxID')
+                      : (isBn ? 'উইথড্র রিকোয়েস্ট বাতিল করুন' : 'Reject Withdrawal Request')}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    #{withdrawalModal.item.referenceCode} · {withdrawalModal.item.providerName} · ৳{Number(withdrawalModal.item.amount || 0).toLocaleString('en-US')} ({withdrawalModal.item.methodLabel || withdrawalModal.item.method} {withdrawalModal.item.accountNumber || withdrawalModal.item.maskedAccount})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(reviewingWithdrawalId)}
+                  onClick={() => setWithdrawalModal(null)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {withdrawalModalError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300">
+                  {withdrawalModalError}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label htmlFor="withdrawal-review-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {withdrawalModal.mode === 'APPROVE'
+                    ? (isBn ? 'Payout TrxID (বিকাশ / নগদ / রকেট)' : 'Payout TrxID (bKash / Nagad / Rocket)')
+                    : (isBn ? 'বাতিলের কারণ' : 'Rejection Reason')}
+                </label>
+                {withdrawalModal.mode === 'APPROVE' ? (
+                  <input
+                    id="withdrawal-review-input"
+                    type="text"
+                    autoFocus
+                    value={withdrawalModalInput}
+                    onChange={(e) => {
+                      setWithdrawalModalInput(e.target.value);
+                      if (withdrawalModalError) setWithdrawalModalError(null);
+                    }}
+                    placeholder={isBn ? 'যেমন: BKX98451234' : 'e.g. BKX98451234'}
+                    className="input-base w-full font-mono text-xs"
+                  />
+                ) : (
+                  <textarea
+                    id="withdrawal-review-input"
+                    rows={3}
+                    autoFocus
+                    value={withdrawalModalInput}
+                    onChange={(e) => {
+                      setWithdrawalModalInput(e.target.value);
+                      if (withdrawalModalError) setWithdrawalModalError(null);
+                    }}
+                    placeholder={isBn ? 'বাতিলের কারণ লিখুন (যেমন: ভুল নম্বর)...' : 'Enter reason (e.g. invalid mobile banking number)...'}
+                    className="input-base w-full text-xs"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={Boolean(reviewingWithdrawalId)}
+                  onClick={() => setWithdrawalModal(null)}
+                  className="btn-secondary !py-2 !px-4 text-xs cursor-pointer"
+                >
+                  {isBn ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(reviewingWithdrawalId)}
+                  className={`!py-2 !px-4 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-50 ${withdrawalModal.mode === 'APPROVE'
+                    ? 'bg-emerald-600 hover:bg-emerald-500'
+                    : 'bg-rose-600 hover:bg-rose-500'
+                    }`}
+                >
+                  {reviewingWithdrawalId
+                    ? (isBn ? 'প্রক্রিয়াধীন...' : 'Submitting...')
+                    : withdrawalModal.mode === 'APPROVE'
+                      ? (isBn ? 'অনুমোদন ও পরিশোধ নিশ্চিত করুন' : 'Confirm Approve & Pay')
+                      : (isBn ? 'প্রত্যাখ্যান নিশ্চিত করুন' : 'Confirm Reject')}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>
