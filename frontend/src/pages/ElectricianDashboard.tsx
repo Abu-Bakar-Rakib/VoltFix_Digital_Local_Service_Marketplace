@@ -643,7 +643,7 @@ export const ElectricianDashboard: React.FC = () => {
                                 {(() => {
                                   if (b.invoice?.status === 'PAID') {
                                     const grossAmt = Math.round(Number(b.invoice.totalAmount || b.invoice.laborCost || 0));
-                                    const split = computeCommissionBreakdown(grossAmt, b.invoice.commissionRate ?? 0.10);
+                                    const split = computeCommissionBreakdown(grossAmt, b.invoice.commissionRate ?? 0.10, b.invoice.partsCost ?? 0);
                                     const netAmt = b.invoice.netPayout !== undefined ? Math.round(b.invoice.netPayout) : split.netPayout;
                                     return (
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
@@ -1387,7 +1387,7 @@ export const ElectricianDashboard: React.FC = () => {
                 if (ledger) return Number(ledger.netPayout ?? 0);
                 const gross = Number(b.invoice?.totalAmount ?? getBookingAgreedAmount(b));
                 if (b.invoice?.netPayout !== undefined) return Number(b.invoice.netPayout);
-                return computeCommissionBreakdown(gross).netPayout;
+                return computeCommissionBreakdown(gross, b.invoice?.commissionRate ?? 0.10, b.invoice?.partsCost ?? 0).netPayout;
               };
 
               const computedPaidNet = paidRows.reduce((acc, b) => acc + rowNet(b), 0);

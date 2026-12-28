@@ -47,7 +47,7 @@ class PaymentBusinessLogicTests(TestCase):
 
     def _issue_invoice(self, labor=350.0, parts=0.0):
         gross = round(labor + parts, 2)
-        commission = float(round(gross * 0.10))
+        commission = float(round(max(0.0, labor) * 0.10))
         return Invoice.objects.create(
             booking=self.booking,
             electrician=self.electrician_profile,
@@ -266,9 +266,9 @@ class PaymentBusinessLogicTests(TestCase):
         payload = create_res.json()['data']
         self.assertEqual(payload['laborCost'], 500.0)
         self.assertEqual(payload['partsCost'], 150.0)
-        self.assertEqual(payload['platformFee'], 65.0)
+        self.assertEqual(payload['platformFee'], 50.0)
         self.assertEqual(payload['totalAmount'], 650.0)
-        self.assertEqual(payload['netPayout'], 585.0)
+        self.assertEqual(payload['netPayout'], 600.0)
 
         # Updating existing ISSUED invoice should return 200
         update_res = self.client.post(f'/api/invoices/{self.booking.id}', {
@@ -279,8 +279,8 @@ class PaymentBusinessLogicTests(TestCase):
         }, format='json')
         self.assertEqual(update_res.status_code, 200)
         self.assertEqual(update_res.json()['data']['totalAmount'], 700.0)
-        self.assertEqual(update_res.json()['data']['platformFee'], 70.0)
-        self.assertEqual(update_res.json()['data']['netPayout'], 630.0)
+        self.assertEqual(update_res.json()['data']['platformFee'], 60.0)
+        self.assertEqual(update_res.json()['data']['netPayout'], 640.0)
 
         # Fetching via GET dispatch endpoint should work for customer and electrician
         self.client.force_authenticate(user=self.customer)
@@ -1319,3 +1319,25 @@ class PaymentBusinessLogicTests(TestCase):
         adm_comm = self.client.get('/api/admin/commissions').json()['data']
         self.assertEqual(adm_comm['onlineCommission'], 120.0)
         self.assertEqual(adm_comm['summary']['commissionDueCash'], 120.0)
+
+    def test_no_commission_charged_on_parts_cost(self):
+        # Labor 450 + Parts 550 = 1000 gross; 10% commission applies ONLY to labor (45), 0 on parts -> net 955
+        self.client.force_authenticate(user=self.electrician_user)
+        inv_res = self.client.post(
+            f'/api/invoices/{self.booking.id}',
+            {'laborCost': 450.0, 'partsCost': 550.0, 'notes': '90-day warranty'},
+            format='json',
+        )
+        self.assertEqual(inv_res.status_code, 201)
+        inv_data = inv_res.json()['data']
+        self.assertEqual(float(inv_data['totalAmount']), 1000.0)
+        self.assertEqual(float(inv_data['platformFee']), 45.0)
+        self.assertEqual(float(inv_data['netPayout']), 955.0)
+
+        self._pay_via_cash_and_ack(method='CASH', amount=1000.0)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['commissionDue'], 45.0)
+        self.assertEqual(earn['cashNetEarned'], 955.0)
+        self.assertEqual(earn['cashGrossCollected'], 1000.0)

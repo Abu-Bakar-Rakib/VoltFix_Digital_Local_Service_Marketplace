@@ -115,10 +115,13 @@ export interface CommissionBreakdown {
 
 export const computeCommissionBreakdown = (
   gross: number,
-  rate: number = PLATFORM_COMMISSION_RATE
+  rate: number = PLATFORM_COMMISSION_RATE,
+  partsCost: number = 0
 ): CommissionBreakdown => {
   const safeGross = Math.max(0, Math.round(Number(gross) || 0));
-  const commissionAmount = Math.round(safeGross * rate);
+  const safeParts = Math.min(safeGross, Math.max(0, Math.round(Number(partsCost) || 0)));
+  const commissionableBase = Math.max(0, safeGross - safeParts);
+  const commissionAmount = Math.round(commissionableBase * rate);
   const netPayout = Math.max(0, safeGross - commissionAmount);
   return {
     grossAmount: safeGross,

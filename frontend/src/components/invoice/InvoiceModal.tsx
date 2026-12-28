@@ -534,8 +534,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             {(() => {
               const subtotal = invoice.laborCost + invoice.partsCost + (invoice.tax || 0);
               const isLegacy = Boolean(invoice.isLegacy || (subtotal > 0 && invoice.totalAmount > subtotal + 0.5));
-              const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10);
-              const commission = invoice.platformFee > 0 ? Math.round(invoice.platformFee) : split.commissionAmount;
+              const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10, invoice.partsCost);
+              const commission = invoice.platformFee !== undefined && invoice.platformFee !== null ? Math.round(invoice.platformFee) : split.commissionAmount;
               const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
 
               return (
@@ -568,7 +568,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <span>
                           {isLegacy
                             ? (language === 'bn' ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
-                            : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                            : invoice.partsCost > 0
+                              ? (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%, যন্ত্রাংশে কোনো ফি নেই):' : 'Platform commission (10%, no fee on parts):')
+                              : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
                         </span>
                         <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
                       </div>
@@ -935,29 +937,30 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           /* SERVICE PROVIDER INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-4 space-y-3">
             {isDirectBooking && (
-              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {language === 'bn' ? 'কাজের ঘণ্টা / পরিমাণ অনুযায়ী বিল' : 'Hours & Work Billing (Provider Managed)'}
+              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {language === 'bn' ? 'কাজের ঘণ্টা / বিল' : 'Hours & Work Billing'}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold tabular-nums">
-                    {language === 'bn' ? 'ঘণ্টা রেট:' : 'Hourly Rate:'} ৳{effectiveHourlyRate.toLocaleString('en-US')}/hr
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-semibold tabular-nums">
+                    ৳{effectiveHourlyRate.toLocaleString('en-US')}/hr
                   </span>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'bn' ? 'কত ঘণ্টা কাজ করেছেন?' : 'Hours Worked'}
-                  </label>
+                <label className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    {language === 'bn' ? 'ঘণ্টা:' : 'Hours:'}
+                  </span>
                   <input
                     type="number"
                     min={0}
                     max={240}
                     step="0.5"
+                    aria-label="Hours Worked"
                     value={hoursInput}
                     onChange={(e) => handleHoursChange(e.target.value)}
-                    className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
+                    className="w-20 rounded-lg bg-white dark:bg-slate-900 border border-amber-500/40 px-2.5 py-1 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums text-center"
                   />
-                </div>
+                </label>
               </div>
             )}
 
@@ -1006,7 +1009,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
 
             {(() => {
-              const split = computeCommissionBreakdown(laborCost + partsCost);
+              const split = computeCommissionBreakdown(laborCost + partsCost, undefined, partsCost);
               return (
                 <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
                   <div className="flex justify-between items-center">
@@ -1019,7 +1022,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600 dark:text-slate-400">
-                      {language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}
+                      {Number(partsCost) > 0
+                        ? (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%, যন্ত্রাংশে ফি নেই):' : 'Platform commission (10%, no fee on parts):')
+                        : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
                     </span>
                     <span className="font-semibold text-rose-600 dark:text-rose-400">
                       −৳{split.commissionAmount.toLocaleString('en-US')}

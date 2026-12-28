@@ -117,7 +117,13 @@ def get_provider_online_withdrawable_balance(profile):
                 status=PaymentStatus.COMPLETED,
             ).exclude(method__in=['COD', 'CASH']).distinct()
             online_net = round(
-                float(sum(calculate_commission_split(p.amount)[2] for p in completed_online)),
+                float(sum(
+                    calculate_commission_split(
+                        p.amount,
+                        parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+                    )[2]
+                    for p in completed_online
+                )),
                 2,
             )
     withdrawn_total = get_provider_withdrawn_total(profile)
@@ -345,18 +351,27 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
     }
 
 
-def calculate_commission_split(gross_amount: float):
+def calculate_commission_split(gross_amount: float, parts_cost: float = 0.0, labor_cost: float | None = None):
+    """Compute 10% platform commission on labor/service only; parts_cost is 0% commission pass-through."""
     rate = get_commission_rate()
     gross = round(float(gross_amount or 0.0), 2)
-    commission = float(round(gross * rate))
-    net_payout = round(gross - commission, 2)
+    safe_parts = max(0.0, float(parts_cost or 0.0))
+    commissionable = max(0.0, float(labor_cost)) if labor_cost is not None else max(0.0, gross - safe_parts)
+    commission = float(round(commissionable * rate))
+    net_payout = round(max(0.0, gross - commission), 2)
     return gross, commission, net_payout, rate
 
 
 def record_commission_entry(booking, invoice, payment, raw_method: str):
     if not booking or not booking.electrician or not booking.customer:
         return None
-    gross, commission, net_payout, rate = calculate_commission_split(payment.amount)
+    inv_parts = float(invoice.partsCost or 0.0) if invoice else 0.0
+    inv_labor = float(invoice.laborCost) if (invoice and invoice.laborCost is not None) else None
+    gross, commission, net_payout, rate = calculate_commission_split(
+        payment.amount,
+        parts_cost=inv_parts,
+        labor_cost=inv_labor,
+    )
     method_upper = str(raw_method or 'ONLINE').upper().strip()
     is_cash = method_upper in ('COD', 'CASH')
     entry_status = CommissionStatus.DUE if is_cash else CommissionStatus.DEDUCTED
@@ -440,7 +455,7 @@ def _create_invoice_impl(request, bookingId):
             return api_error('Invoice amounts cannot exceed ৳50,000 per line.', code='INVALID_AMOUNT', status_code=400)
 
         total_amount = round(labor_cost + parts_cost + tax, 2)
-        _, platform_fee, _, _ = calculate_commission_split(total_amount)
+        _, platform_fee, _, _ = calculate_commission_split(total_amount, parts_cost=parts_cost, labor_cost=labor_cost)
 
         items = data.get('items', [])
         if not isinstance(items, list):
@@ -626,7 +641,13 @@ def process_payment(request):
         )
 
     amount = expected_amount
-    _, platform_fee, net_payout, commission_rate = calculate_commission_split(amount)
+    inv_parts = float(invoice.partsCost or 0.0) if invoice else 0.0
+    inv_labor = float(invoice.laborCost) if (invoice and invoice.laborCost is not None) else None
+    _, platform_fee, net_payout, commission_rate = calculate_commission_split(
+        amount,
+        parts_cost=inv_parts,
+        labor_cost=inv_labor,
+    )
     method_display = 'Cash'
 
     # Server always generates the cash reference ID (never trust client transactionId)
@@ -795,21 +816,64 @@ def get_earnings(request):
             ),
             2,
         )
-        _, total_commission, total_net, _ = calculate_commission_split(total_gross)
+        if paid_invoices.exists():
+            total_commission = round(
+                float(sum(
+                    calculate_commission_split(
+                        inv.totalAmount,
+                        parts_cost=float(inv.partsCost or 0.0),
+                        labor_cost=float(inv.laborCost) if inv.laborCost is not None else None,
+                    )[1]
+                    for inv in paid_invoices
+                )),
+                2,
+            )
+        else:
+            total_commission = round(
+                float(sum(
+                    calculate_commission_split(
+                        p.amount,
+                        parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+                    )[1]
+                    for p in completed_payments
+                )),
+                2,
+            )
         cash_payments = completed_payments.filter(method__in=['COD', 'CASH'])
         commission_due = round(
-            float(sum(calculate_commission_split(p.amount)[1] for p in cash_payments)),
+            float(sum(
+                calculate_commission_split(
+                    p.amount,
+                    parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+                )[1]
+                for p in cash_payments
+            )),
             2,
         )
         online_payments = completed_payments.exclude(method__in=['COD', 'CASH'])
         online_net_earned = round(
-            float(sum(calculate_commission_split(p.amount)[2] for p in online_payments)),
+            float(sum(
+                calculate_commission_split(
+                    p.amount,
+                    parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+                )[2]
+                for p in online_payments
+            )),
             2,
         )
         available_balance = round(max(0.0, online_net_earned - withdrawn_total), 2)
         cash_gross = round(float(sum(float(p.amount or 0.0) for p in cash_payments)), 2)
         cash_gross_collected = cash_gross
-        cash_net_earned = round(float(sum(calculate_commission_split(p.amount)[2] for p in cash_payments)), 2)
+        cash_net_earned = round(
+            float(sum(
+                calculate_commission_split(
+                    p.amount,
+                    parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+                )[2]
+                for p in cash_payments
+            )),
+            2,
+        )
         total_balance = round(max(0.0, online_net_earned + cash_gross - withdrawn_total), 2)
         deducted_commission = round(max(0.0, total_commission - commission_due), 2)
         commission_paid = deducted_commission
@@ -1273,7 +1337,13 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
     if payment.status == PaymentStatus.COMPLETED:
         return payment
 
-    amount, platform_fee, net_payout, commission_rate = calculate_commission_split(payment.amount)
+    inv_parts = float(invoice.partsCost or 0.0) if invoice else 0.0
+    inv_labor = float(invoice.laborCost) if (invoice and invoice.laborCost is not None) else None
+    amount, platform_fee, net_payout, commission_rate = calculate_commission_split(
+        payment.amount,
+        parts_cost=inv_parts,
+        labor_cost=inv_labor,
+    )
     channel_label = card_type.strip() if card_type else 'SSLCommerz Gateway'
     method_display = f'SSLCommerz ({channel_label})' if card_type else 'SSLCommerz Gateway'
 

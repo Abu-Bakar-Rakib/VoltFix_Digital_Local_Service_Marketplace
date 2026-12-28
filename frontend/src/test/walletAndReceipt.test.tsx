@@ -100,6 +100,16 @@ describe('Customer Receipt & Provider Commission Split', () => {
     expect(screen.getByText('৳400')).toBeInTheDocument();
     expect(screen.getByText('৳360')).toBeInTheDocument();
 
+    const partsInput = screen.getByDisplayValue('0');
+    fireEvent.change(partsInput, { target: { value: '500' } });
+    expect(screen.getByText('৳900')).toBeInTheDocument();
+    expect(screen.getByText('−৳40')).toBeInTheDocument();
+    expect(screen.getByText('৳860')).toBeInTheDocument();
+
+    fireEvent.change(partsInput, { target: { value: '0' } });
+    expect(screen.getByText('৳400')).toBeInTheDocument();
+    expect(screen.getByText('৳360')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Issue Invoice to Customer/i }));
     await waitFor(() => {
       expect(spy).toHaveBeenCalledWith(

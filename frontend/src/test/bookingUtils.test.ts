@@ -42,6 +42,16 @@ describe('Commission Model Helpers', () => {
     expect(split.commissionAmount + split.netPayout).toBe(split.grossAmount);
   });
 
+  it('charges 0% commission on partsCost and 10% only on labor', () => {
+    const split = computeCommissionBreakdown(1000, 0.10, 550);
+    expect(split).toEqual({
+      grossAmount: 1000,
+      commissionRate: 0.10,
+      commissionAmount: 45,
+      netPayout: 955,
+    });
+  });
+
   it('returns exact agreed quote total without customer-side 1.1x markup', () => {
     const booking = {
       id: 'b-1',

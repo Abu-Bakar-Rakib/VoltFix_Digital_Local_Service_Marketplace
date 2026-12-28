@@ -590,7 +590,11 @@ export const BookingDetailPage: React.FC = () => {
                 )}
 
                 {latestCompletedPayment && (() => {
-                  const split = computeCommissionBreakdown(latestCompletedPayment.amount);
+                  const split = computeCommissionBreakdown(
+                    latestCompletedPayment.amount,
+                    booking.invoice?.commissionRate ?? 0.10,
+                    booking.invoice?.partsCost ?? 0
+                  );
                   const isLegacy = Boolean(
                     booking.invoice?.isLegacy ||
                     latestCompletedPayment.metadata?.legacyFeeModel ||
