@@ -82,12 +82,14 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
 class WithdrawalRequestSerializer(serializers.ModelSerializer):
     methodLabel = serializers.SerializerMethodField()
     maskedAccount = serializers.SerializerMethodField()
+    reviewedByName = serializers.SerializerMethodField()
 
     class Meta:
         model = WithdrawalRequest
         fields = [
-            'id', 'referenceCode', 'amount', 'method', 'methodLabel',
-            'accountNumber', 'maskedAccount', 'status', 'createdAt',
+            'id', 'referenceCode', 'amount', 'nettedDueAmount', 'method', 'methodLabel',
+            'accountNumber', 'maskedAccount', 'status', 'payoutTransactionId',
+            'reviewNote', 'reviewedByName', 'reviewedAt', 'createdAt',
         ]
         read_only_fields = fields
 
@@ -100,3 +102,6 @@ class WithdrawalRequestSerializer(serializers.ModelSerializer):
         if len(digits) >= 4:
             return f'••••{digits[-4:]}'
         return raw
+
+    def get_reviewedByName(self, instance):
+        return instance.reviewedBy.name if instance.reviewedBy else None

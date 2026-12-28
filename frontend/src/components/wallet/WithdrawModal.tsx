@@ -9,6 +9,10 @@ interface WithdrawModalProps {
   onClose: () => void;
   withdrawableBalance: number;
   minWithdrawalAmount?: number;
+  commissionDue?: number;
+  disputeLockedAmount?: number;
+  disputedBookingNumbers?: string[];
+  reviewThreshold?: number;
   defaultPhone?: string | null;
   isBn: boolean;
   onSuccess: (noticeMessage: string) => Promise<void> | void;
@@ -26,6 +30,10 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   onClose,
   withdrawableBalance,
   minWithdrawalAmount = 100,
+  commissionDue = 0,
+  disputeLockedAmount = 0,
+  disputedBookingNumbers = [],
+  reviewThreshold = 5000,
   defaultPhone,
   isBn,
   onSuccess,
@@ -33,29 +41,46 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   const [amountInput, setAmountInput] = useState<string>('');
   const [method, setMethod] = useState<WithdrawMethod>('BKASH');
   const [mobileAccount, setMobileAccount] = useState<string>('');
+  const [autoNetDue, setAutoNetDue] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const normalizedBalance = Math.max(0, Math.round(Number(withdrawableBalance || 0) * 100) / 100);
   const minAmount = Math.max(1, Math.round(Number(minWithdrawalAmount || 100)));
+  const dueBalance = Math.max(0, Math.round(Number(commissionDue || 0) * 100) / 100);
+  const disputeHeld = Math.max(0, Math.round(Number(disputeLockedAmount || 0) * 100) / 100);
+  const verifiedPhone = normalizeBdMobile(defaultPhone);
 
   useEffect(() => {
     if (!isOpen) return;
     setAmountInput(normalizedBalance > 0 ? String(normalizedBalance) : '');
     setMethod('BKASH');
-    setMobileAccount(normalizeBdMobile(defaultPhone));
+    setMobileAccount(verifiedPhone);
+    setAutoNetDue(false);
     setError(null);
-  }, [isOpen, normalizedBalance, defaultPhone]);
+  }, [isOpen, normalizedBalance, verifiedPhone]);
 
   if (!isOpen) return null;
 
   const parsedAmount = Math.round(Number(amountInput || 0) * 100) / 100;
+  const dueSettledPreview = autoNetDue && dueBalance > 0 && Number.isFinite(parsedAmount)
+    ? Math.round(Math.min(dueBalance, Math.max(0, parsedAmount)) * 100) / 100
+    : 0;
+  const netPayoutPreview = Number.isFinite(parsedAmount)
+    ? Math.max(0, Math.round((parsedAmount - dueSettledPreview) * 100) / 100)
+    : 0;
   const isAmountValid =
     Number.isFinite(parsedAmount) &&
-    parsedAmount >= minAmount &&
-    parsedAmount <= normalizedBalance + 0.01;
+    parsedAmount <= normalizedBalance + 0.01 &&
+    netPayoutPreview >= minAmount;
   const effectiveAmount = isAmountValid ? Math.min(parsedAmount, normalizedBalance) : 0;
+  const effectivePayout = isAmountValid ? netPayoutPreview : 0;
   const remainingAfter = Math.max(0, Math.round((normalizedBalance - effectiveAmount) * 100) / 100);
+  const phoneEditedFromVerified = Boolean(
+    verifiedPhone && mobileAccount.replace(/\D/g, '').length >= 10 && normalizeBdMobile(mobileAccount) !== verifiedPhone
+  );
+  const needsAdminApproval =
+    isAmountValid && (reviewThreshold <= 0 || effectivePayout > reviewThreshold);
 
   const mobileOptions: Array<{ id: WithdrawMethod; label: string; activeCls: string }> = [
     {
@@ -79,11 +104,15 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (!Number.isFinite(parsedAmount) || parsedAmount < minAmount) {
+    if (!Number.isFinite(parsedAmount) || parsedAmount < minAmount || netPayoutPreview < minAmount) {
       setError(
-        isBn
-          ? `সর্বনিম্ন উইথড্র পরিমাণ ৳${minAmount.toLocaleString('en-US')}।`
-          : `Minimum withdrawal amount is ৳${minAmount.toLocaleString('en-US')}.`
+        dueSettledPreview > 0
+          ? (isBn
+            ? `৳${dueSettledPreview.toLocaleString('en-US')} ডিউ কাটার পর উত্তোলন পরিমাণ কমপক্ষে ৳${minAmount.toLocaleString('en-US')} হতে হবে।`
+            : `After settling ৳${dueSettledPreview.toLocaleString('en-US')} due, payout must be at least ৳${minAmount.toLocaleString('en-US')}.`)
+          : (isBn
+            ? `সর্বনিম্ন উইথড্র পরিমাণ ৳${minAmount.toLocaleString('en-US')}।`
+            : `Minimum withdrawal amount is ৳${minAmount.toLocaleString('en-US')}.`)
       );
       return;
     }
@@ -114,18 +143,25 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
         amount: isFull ? undefined : effectiveAmount,
         method,
         mobileAccount: normalizedPhone,
+        ...(autoNetDue && dueBalance > 0 ? { autoNetDue: true } : {}),
       });
 
       const wd = res?.withdrawal || {};
       const methodName = wd.methodLabel || mobileOptions.find((m) => m.id === method)?.label || method;
-      const amtStr = Math.round(Number(wd.amount ?? effectiveAmount)).toLocaleString('en-US');
+      const amtStr = Math.round(Number(wd.amount ?? effectivePayout)).toLocaleString('en-US');
+      const nettedAmt = Number(res?.nettedDueAmount ?? wd.nettedDueAmount ?? 0);
       const masked = wd.maskedAccount || `••••${normalizedPhone.slice(-4)}`;
       const refCode = wd.referenceCode || '';
       const remStr = Math.round(Number(res?.withdrawableBalance ?? remainingAfter)).toLocaleString('en-US');
+      const isPendingReview = wd.status === 'PENDING' || Boolean(res?.needsAdminReview);
 
-      const noticeMsg = isBn
-        ? `${methodName} (${masked}) নম্বরে ৳${amtStr} টাকা পাঠানো হয়েছে (রেফ: ${refCode})। অবশিষ্ট অনলাইন ব্যালেন্স: ৳${remStr}।`
-        : `Withdrew ৳${amtStr} to ${methodName} (${masked}) (Ref: ${refCode}). Remaining online balance: ৳${remStr}.`;
+      const noticeMsg = isPendingReview
+        ? (isBn
+          ? `${methodName} (${masked})-এ ৳${amtStr} উইথড্র রিকোয়েস্ট অ্যাডমিন অনুমোদনের জন্য পাঠানো হয়েছে (রেফ: ${refCode})${nettedAmt > 0 ? ` · ডিউ সমন্বয় ৳${nettedAmt.toLocaleString('en-US')}` : ''}।`
+          : `Withdrawal request of ৳${amtStr} to ${methodName} (${masked}) submitted for admin approval (Ref: ${refCode})${nettedAmt > 0 ? ` · Auto-settled ৳${nettedAmt.toLocaleString('en-US')} due` : ''}.`)
+        : (isBn
+          ? `${methodName} (${masked}) নম্বরে ৳${amtStr} টাকা পাঠানো হয়েছে (রেফ: ${refCode})${nettedAmt > 0 ? ` · ডিউ সমন্বয় ৳${nettedAmt.toLocaleString('en-US')}` : ''}। অবশিষ্ট অনলাইন ব্যালেন্স: ৳${remStr}।`
+          : `Withdrew ৳${amtStr} to ${methodName} (${masked}) (Ref: ${refCode})${nettedAmt > 0 ? ` · Auto-settled ৳${nettedAmt.toLocaleString('en-US')} due` : ''}. Remaining online balance: ৳${remStr}.`);
 
       await onSuccess(noticeMsg);
       onClose();
@@ -170,6 +206,14 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {disputeHeld > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              {isBn
+                ? `৳${disputeHeld.toLocaleString('en-US')} ওপেন ডিসপিউটের কারণে হোল্ড আছে (${disputedBookingNumbers.map((b) => `#${b}`).join(', ')})।`
+                : `৳${disputeHeld.toLocaleString('en-US')} is temporarily held due to open dispute(s): ${disputedBookingNumbers.map((b) => `#${b}`).join(', ')}.`}
+            </div>
+          )}
+
           {error && (
             <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-xs font-medium text-rose-700 dark:text-rose-300">
               {error}
@@ -251,16 +295,57 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               placeholder="017XXXXXXXX"
               className="input-base w-full font-mono text-xs"
             />
+            {phoneEditedFromVerified && (
+              <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                {isBn
+                  ? `সতর্কতা: আপনি আপনার রেজিস্টার্ড নম্বর (${verifiedPhone}) থেকে ভিন্ন নম্বর দিয়েছেন।`
+                  : `Note: Number differs from your registered profile number (${verifiedPhone}).`}
+              </p>
+            )}
           </div>
 
+          {dueBalance > 0 && (
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/25 cursor-pointer text-[11px]">
+              <input
+                type="checkbox"
+                checked={autoNetDue}
+                onChange={(e) => {
+                  setAutoNetDue(e.target.checked);
+                  if (error) setError(null);
+                }}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span className="text-slate-700 dark:text-slate-200 leading-snug">
+                {isBn
+                  ? `বকেয়া ৳${dueBalance.toLocaleString('en-US')} ডিউ স্বয়ংক্রিয়ভাবে কেটে নিয়ে বাকি টাকা পাঠান`
+                  : `Auto-settle ৳${dueBalance.toLocaleString('en-US')} commission due from this withdrawal`}
+              </span>
+            </label>
+          )}
+
           {/* Live Summary */}
-          <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-[11px] flex items-center justify-between gap-2">
-            <span className="text-slate-600 dark:text-slate-300 font-medium">
-              {isBn ? 'উইথড্রর পর অনলাইন ব্যালেন্স' : 'Remaining online balance'}
-            </span>
-            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-              ৳{Math.round(normalizedBalance).toLocaleString('en-US')} → ৳{Math.round(remainingAfter).toLocaleString('en-US')}
-            </span>
+          <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-[11px] space-y-1">
+            {dueSettledPreview > 0 && (
+              <div className="flex items-center justify-between gap-2 text-blue-700 dark:text-blue-300">
+                <span>{isBn ? 'কমিশন ডিউ সমন্বয়' : 'Commission due auto-settled'}</span>
+                <span className="font-mono font-bold">-৳{Math.round(dueSettledPreview).toLocaleString('en-US')}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600 dark:text-slate-300 font-medium">
+                {isBn ? 'উইথড্রর পর অনলাইন ব্যালেন্স' : 'Remaining online balance'}
+              </span>
+              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                ৳{Math.round(normalizedBalance).toLocaleString('en-US')} → ৳{Math.round(remainingAfter).toLocaleString('en-US')}
+              </span>
+            </div>
+            {needsAdminApproval && (
+              <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                {reviewThreshold <= 0
+                  ? (isBn ? 'অ্যাডমিন যাচাই করে মোবাইল ব্যাংকিংয়ে টাকা পাঠাবেন (Pending Review)।' : 'Submitted for admin payout verification with TrxID.')
+                  : (isBn ? `৳${reviewThreshold.toLocaleString('en-US')}-এর বেশি হওয়ায় অ্যাডমিন অনুমোদন লাগবে।` : `Amounts above ৳${reviewThreshold.toLocaleString('en-US')} require admin approval.`)}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">
@@ -279,8 +364,8 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               {submitting
                 ? (isBn ? 'প্রক্রিয়াধীন...' : 'Withdrawing...')
                 : (isBn
-                  ? `উইথড্র করুন ৳${effectiveAmount.toLocaleString('en-US')}`
-                  : `Withdraw ৳${effectiveAmount.toLocaleString('en-US')}`)}
+                  ? `উইথড্র করুন ৳${effectivePayout.toLocaleString('en-US')}`
+                  : `Withdraw ৳${effectivePayout.toLocaleString('en-US')}`)}
             </button>
           </div>
         </form>

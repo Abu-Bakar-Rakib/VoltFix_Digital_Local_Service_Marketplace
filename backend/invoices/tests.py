@@ -34,7 +34,8 @@ class PaymentBusinessLogicTests(TestCase):
         self.electrician_profile = ElectricianProfile.objects.create(
             user=self.electrician_user,
             hourlyRate=350.0,
-            city='Dhaka'
+            city='Dhaka',
+            verificationStatus='APPROVED',
         )
         self.booking = Booking.objects.create(
             customer=self.customer,
@@ -69,24 +70,25 @@ class PaymentBusinessLogicTests(TestCase):
     def _pay_via_sandbox_sslcommerz(self, channel='bKash', booking=None):
         target_booking = booking or self.booking
         self.client.force_authenticate(user=self.customer)
-        init_res = self.client.post(
-            '/api/payments/sslcommerz/init',
-            {'bookingId': str(target_booking.id)},
-            format='json',
-        )
-        self.assertEqual(init_res.status_code, 200)
-        tran_id = init_res.json()['data']['tranId']
-        page_res = self.client.get(f'/api/payments/sslcommerz/sandbox-checkout?tran_id={tran_id}')
-        self.assertEqual(page_res.status_code, 200)
-        m = re.search(r'name="sandbox_sig" value="([^"]+)"', page_res.content.decode('utf-8'))
-        self.assertIsNotNone(m)
-        success_res = self.client.post(
-            '/api/payments/sslcommerz/success',
-            {'tran_id': tran_id, 'val_id': f'VAL-{tran_id}', 'card_type': channel, 'sandbox_sig': m.group(1)},
-        )
-        self.assertEqual(success_res.status_code, 302)
-        self.assertIn('paymentStatus=success', success_res['Location'])
-        return init_res, success_res
+        with override_settings(SSLCOMMERZ_STORE_ID='', SSLCOMMERZ_STORE_PASSWD='', SSLCOMMERZ_IS_LIVE=False):
+            init_res = self.client.post(
+                '/api/payments/sslcommerz/init',
+                {'bookingId': str(target_booking.id)},
+                format='json',
+            )
+            self.assertEqual(init_res.status_code, 200)
+            tran_id = init_res.json()['data']['tranId']
+            page_res = self.client.get(f'/api/payments/sslcommerz/sandbox-checkout?tran_id={tran_id}')
+            self.assertEqual(page_res.status_code, 200)
+            m = re.search(r'name="sandbox_sig" value="([^"]+)"', page_res.content.decode('utf-8'))
+            self.assertIsNotNone(m)
+            success_res = self.client.post(
+                '/api/payments/sslcommerz/success',
+                {'tran_id': tran_id, 'val_id': f'VAL-{tran_id}', 'card_type': channel, 'sandbox_sig': m.group(1)},
+            )
+            self.assertEqual(success_res.status_code, 302)
+            self.assertIn('paymentStatus=success', success_res['Location'])
+            return init_res, success_res
 
     def _pay_via_cash_and_ack(self, method='COD', amount=None, booking=None):
         target_booking = booking or self.booking
@@ -332,7 +334,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(reissue_res.status_code, 400)
         self.assertEqual(reissue_res.json()['error']['code'], 'ALREADY_PAID')
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=True, SSLCOMMERZ_STORE_ID='', SSLCOMMERZ_STORE_PASSWD='', SSLCOMMERZ_IS_LIVE=False)
     def test_sslcommerz_init_sandbox_and_success_settlement(self):
         from accounts.models import Notification
 
@@ -390,7 +392,7 @@ class PaymentBusinessLogicTests(TestCase):
             ).exists()
         )
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=True, SSLCOMMERZ_STORE_ID='', SSLCOMMERZ_STORE_PASSWD='', SSLCOMMERZ_IS_LIVE=False)
     def test_sslcommerz_fail_and_cancel_callbacks(self):
         self._issue_invoice(labor=250.0, parts=0.0)
         self.client.force_authenticate(user=self.customer)
@@ -413,7 +415,7 @@ class PaymentBusinessLogicTests(TestCase):
     def test_sslcommerz_sandbox_disabled_in_production_and_validation_requires_creds(self):
         from invoices.views import _validate_sslcommerz_remote
         self._issue_invoice(labor=500.0, parts=0.0)
-        with override_settings(DEBUG=False, ALLOW_SANDBOX_PAYMENTS=False, SSLCOMMERZ_STORE_ID='', SSLCOMMERZ_STORE_PASS=''):
+        with override_settings(DEBUG=False, ALLOW_SANDBOX_PAYMENTS=False, SSLCOMMERZ_STORE_ID='', SSLCOMMERZ_STORE_PASSWD='', SSLCOMMERZ_IS_LIVE=False):
             self.assertFalse(_validate_sslcommerz_remote('VAL-123', 'TXN-123', 500.0))
 
             self.client.force_authenticate(user=self.customer)
@@ -1654,3 +1656,148 @@ class PaymentBusinessLogicTests(TestCase):
             CommissionLedger.objects.get(booking=self.booking).status,
             CommissionStatus.REVERSED,
         )
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True)
+    def test_withdrawal_kyc_guard_dispute_hold_auto_due_netting_and_admin_trx_id(self):
+        from reviews.models import Dispute, DisputeStatus
+
+        admin_user = User.objects.create_user(
+            email='adm_wd_saf@test.com',
+            password='Password@123!',
+            name='Admin Payout Guard',
+            role='ADMIN',
+        )
+
+        # 1. Online job #1: 1000 -> net 900 (will have an OPEN dispute -> held)
+        self._issue_invoice(labor=1000.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        # 2. Online job #2: 1000 -> net 900 (clean, withdrawable)
+        b_clean = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Clean online job',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 5',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_clean,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1000.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=100.0,
+            totalAmount=1000.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_sandbox_sslcommerz(channel='Nagad', booking=b_clean)
+
+        # 3. Cash job #3: 1100 (1000 labor, 100 parts -> commission 100, cash net 1000)
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Cash job with parts',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 6',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_cash,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1000.0,
+            partsCost=100.0,
+            tax=0.0,
+            platformFee=100.0,
+            totalAmount=1100.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=1100.0, booking=b_cash)
+
+        # Open dispute on online job #1 locks 900 out of 1800 online net
+        dispute = Dispute.objects.create(
+            booking=self.booking,
+            raisedBy=self.customer,
+            reason='Outlet sparking after repair',
+            status=DisputeStatus.OPEN,
+        )
+
+        # Check netWalletBalance matches cashNet + onlineNet (1000 + 1800 = 2800) while dispute locks 900
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['cashNetEarned'], 1000.0)
+        self.assertEqual(earn['onlineNetEarned'], 1800.0)
+        self.assertEqual(earn['netWalletBalance'], 2800.0)
+        self.assertEqual(earn['disputeLockedAmount'], 900.0)
+        self.assertEqual(earn['withdrawableBalance'], 900.0)
+        self.assertEqual(earn['commissionDue'], 100.0)
+
+        # Unverified provider blocked by KYC check
+        self.electrician_profile.verificationStatus = 'PENDING'
+        self.electrician_profile.save(update_fields=['verificationStatus'])
+        kyc_block = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(kyc_block.status_code, 403)
+        self.assertEqual(kyc_block.json()['error']['code'], 'KYC_NOT_VERIFIED')
+
+        self.electrician_profile.verificationStatus = 'APPROVED'
+        self.electrician_profile.save(update_fields=['verificationStatus'])
+
+        # Trying to withdraw held dispute funds (> 900) fails with DISPUTE_HOLD
+        hold_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 1200, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(hold_res.status_code, 400)
+        self.assertEqual(hold_res.json()['error']['code'], 'DISPUTE_HOLD')
+
+        # Withdraw 500 with autoNetDue=True -> settles 100 due + pays 400 net (WITHDRAWAL_REVIEW_THRESHOLD=0 -> PENDING)
+        with override_settings(WITHDRAWAL_REVIEW_THRESHOLD=0):
+            wd_res = self.client.post(
+                '/api/payments/withdraw',
+                {'amount': 500, 'method': 'NAGAD', 'mobileAccount': '01711223344', 'autoNetDue': True},
+                format='json',
+            )
+            self.assertEqual(wd_res.status_code, 201)
+            wd_data = wd_res.json()['data']
+            self.assertTrue(wd_data['needsAdminReview'])
+            self.assertEqual(wd_data['withdrawal']['status'], 'PENDING')
+            self.assertEqual(wd_data['withdrawal']['amount'], 400.0)
+            self.assertEqual(wd_data['withdrawal']['nettedDueAmount'], 100.0)
+            self.assertEqual(wd_data['remainingDue'], 0.0)
+            self.assertEqual(wd_data['withdrawableBalance'], 400.0)
+
+        # Admin approves with Payout TrxID
+        wd_id = wd_data['withdrawal']['id']
+        self.client.force_authenticate(user=admin_user)
+        app_res = self.client.post(
+            f'/api/admin/withdrawals/{wd_id}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'NAGAD-TRX-8899'},
+            format='json',
+        )
+        self.assertEqual(app_res.status_code, 200)
+        self.assertEqual(app_res.json()['data']['status'], 'COMPLETED')
+        self.assertEqual(app_res.json()['data']['payoutTransactionId'], 'NAGAD-TRX-8899')
+
+        # Closing dispute (REJECTED) unlocks the held 900 -> withdrawable becomes 400 + 900 = 1300
+        dispute.status = DisputeStatus.REJECTED
+        dispute.save(update_fields=['status'])
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_after = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_after['disputeLockedAmount'], 0.0)
+        self.assertEqual(earn_after['withdrawableBalance'], 1300.0)
+        self.assertEqual(earn_after['netWalletBalance'], 2300.0)

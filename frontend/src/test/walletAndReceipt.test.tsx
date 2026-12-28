@@ -309,6 +309,60 @@ describe('WithdrawModal Mobile Banking Popup', () => {
     spy.mockRestore();
   });
 
+  it('supports dispute hold notice and auto-settling commission due inside WithdrawModal', async () => {
+    const spy = vi.spyOn(invoiceService, 'withdrawBalance').mockResolvedValueOnce({
+      withdrawableBalance: 500,
+      nettedDueAmount: 200,
+      withdrawal: {
+        id: 'wd-net-1',
+        referenceCode: 'WD-NET001',
+        amount: 800,
+        nettedDueAmount: 200,
+        method: 'BKASH',
+        methodLabel: 'bKash',
+        maskedAccount: '••••3344',
+        status: 'COMPLETED',
+      },
+    });
+    const onSuccess = vi.fn();
+
+    render(
+      <WithdrawModal
+        isOpen={true}
+        onClose={vi.fn()}
+        withdrawableBalance={1500}
+        minWithdrawalAmount={100}
+        commissionDue={200}
+        disputeLockedAmount={400}
+        disputedBookingNumbers={['VF-2026-8888']}
+        defaultPhone="01711223344"
+        isBn={false}
+        onSuccess={onSuccess}
+      />
+    );
+
+    expect(screen.getByText(/৳400 is temporarily held due to open dispute/i)).toBeInTheDocument();
+    expect(screen.getByText(/VF-2026-8888/)).toBeInTheDocument();
+
+    const amountInput = screen.getByLabelText(/Amount \(৳\)/i) as HTMLInputElement;
+    fireEvent.change(amountInput, { target: { value: '1000' } });
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByText('-৳200')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw ৳800$/i }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith({
+        amount: 1000,
+        method: 'BKASH',
+        mobileAccount: '01711223344',
+        autoNetDue: true,
+      });
+    });
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('Auto-settled ৳200 due'));
+    spy.mockRestore();
+  });
+
   it('hides Mobile Banking/Card options in InvoiceModal until customer clicks Pay via SSLCommerz', async () => {
     const unpaidInvoice: Invoice = {
       ...paidInvoice,

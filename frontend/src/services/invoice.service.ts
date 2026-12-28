@@ -74,6 +74,7 @@ export const invoiceService = {
     amount?: number;
     method: 'BKASH' | 'NAGAD' | 'ROCKET';
     mobileAccount: string;
+    autoNetDue?: boolean;
   }): Promise<any> {
     const res = await api.post<ApiResponse<any>>('/payments/withdraw', payload);
     window.dispatchEvent(new Event('voltfix_refresh_notifications'));

@@ -85,7 +85,7 @@ def get_min_withdrawal_amount() -> float:
 
 def get_withdrawal_review_threshold() -> float:
     try:
-        return max(100.0, float(getattr(settings, 'WITHDRAWAL_REVIEW_THRESHOLD', 5000.0)))
+        return max(0.0, float(getattr(settings, 'WITHDRAWAL_REVIEW_THRESHOLD', 5000.0)))
     except (TypeError, ValueError):
         return 5000.0
 
@@ -101,9 +101,80 @@ def get_provider_withdrawn_total(profile) -> float:
     return round(float(total), 2)
 
 
-def get_provider_online_withdrawable_balance(profile):
+def get_provider_netted_due_total(profile) -> float:
     if not profile:
-        return 0.0, 0.0, 0.0
+        return 0.0
+    from django.db.models import Sum
+    total = WithdrawalRequest.objects.filter(
+        electrician=profile,
+    ).aggregate(sum=Sum('nettedDueAmount'))['sum'] or 0.0
+    return round(float(total), 2)
+
+
+def get_provider_dispute_held_online_amount(profile):
+    """Sum net payouts from active online jobs that currently have an OPEN or UNDER_REVIEW dispute."""
+    if not profile:
+        return 0.0, []
+    from django.db.models import Sum
+    from reviews.models import Dispute, DisputeStatus
+    open_disputes = list(
+        Dispute.objects.filter(
+            booking__electrician=profile,
+            status__in=[DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW],
+        ).select_related('booking')
+    )
+    if not open_disputes:
+        return 0.0, []
+
+    booking_ids = list({d.booking_id for d in open_disputes})
+    disputed_numbers = sorted({
+        d.booking.bookingNumber for d in open_disputes
+        if d.booking and getattr(d.booking, 'bookingNumber', None)
+    })
+
+    online_disputed_entries = CommissionLedger.objects.filter(
+        electrician=profile,
+        booking_id__in=booking_ids,
+    ).exclude(
+        status=CommissionStatus.REVERSED,
+    ).exclude(
+        paymentMethod__in=['COD', 'CASH'],
+    )
+    if online_disputed_entries.exists():
+        held = round(float(online_disputed_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
+        return held, disputed_numbers
+
+    if CommissionLedger.objects.filter(electrician=profile).exists():
+        return 0.0, []
+
+    completed_online_disputed = Payment.objects.filter(
+        booking_id__in=booking_ids,
+        booking__electrician=profile,
+        status=PaymentStatus.COMPLETED,
+    ).exclude(method__in=['COD', 'CASH']).distinct()
+    held = round(
+        float(sum(
+            calculate_commission_split(
+                p.amount,
+                parts_cost=float(getattr(getattr(p, 'invoice', None), 'partsCost', 0.0) or 0.0),
+            )[2]
+            for p in completed_online_disputed
+        )),
+        2,
+    )
+    return (held, disputed_numbers) if held > 0 else (0.0, [])
+
+
+def get_provider_online_balance_details(profile):
+    if not profile:
+        return {
+            'online_net': 0.0,
+            'withdrawn_total': 0.0,
+            'netted_due_total': 0.0,
+            'dispute_held_amount': 0.0,
+            'disputed_bookings': [],
+            'withdrawable': 0.0,
+        }
     from django.db.models import Sum
     online_entries = CommissionLedger.objects.filter(
         electrician=profile,
@@ -134,8 +205,22 @@ def get_provider_online_withdrawable_balance(profile):
                 2,
             )
     withdrawn_total = get_provider_withdrawn_total(profile)
-    withdrawable = round(max(0.0, online_net - withdrawn_total), 2)
-    return online_net, withdrawn_total, withdrawable
+    netted_due_total = get_provider_netted_due_total(profile)
+    dispute_held_amount, disputed_bookings = get_provider_dispute_held_online_amount(profile)
+    withdrawable = round(max(0.0, online_net - withdrawn_total - netted_due_total - dispute_held_amount), 2)
+    return {
+        'online_net': online_net,
+        'withdrawn_total': withdrawn_total,
+        'netted_due_total': netted_due_total,
+        'dispute_held_amount': dispute_held_amount,
+        'disputed_bookings': disputed_bookings,
+        'withdrawable': withdrawable,
+    }
+
+
+def get_provider_online_withdrawable_balance(profile):
+    details = get_provider_online_balance_details(profile)
+    return details['online_net'], details['withdrawn_total'], details['withdrawable']
 
 
 def get_provider_due_balance(profile) -> float:
@@ -775,7 +860,11 @@ def get_earnings(request):
     all_entries = CommissionLedger.objects.filter(electrician=profile)
     active_entries = all_entries.exclude(status=CommissionStatus.REVERSED)
 
-    withdrawn_total = get_provider_withdrawn_total(profile)
+    bal_details = get_provider_online_balance_details(profile)
+    withdrawn_total = bal_details['withdrawn_total']
+    netted_due_total = bal_details['netted_due_total']
+    dispute_locked_amount = bal_details['dispute_held_amount']
+    disputed_bookings = bal_details['disputed_bookings']
 
     if all_entries.exists():
         total_gross = round(float(active_entries.aggregate(sum=Sum('grossAmount'))['sum'] or 0.0), 2)
@@ -795,10 +884,10 @@ def get_earnings(request):
         total_commission = round(commission_paid + commission_due, 2)
         total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
         total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_total)
-        # Available/withdrawable balance reflects online net payouts collected via platform minus withdrawals
+        # Available/withdrawable balance reflects online net payouts minus withdrawals, auto-netted due, and open dispute holds
         online_entries = active_entries.exclude(paymentMethod__in=['COD', 'CASH'])
         online_net_earned = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
-        available_balance = round(max(0.0, online_net_earned - withdrawn_total), 2)
+        available_balance = bal_details['withdrawable']
         cash_entries = active_entries.filter(
             Q(paymentMethod__in=['COD', 'CASH'])
             | Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED])
@@ -871,7 +960,7 @@ def get_earnings(request):
             )),
             2,
         )
-        available_balance = round(max(0.0, online_net_earned - withdrawn_total), 2)
+        available_balance = bal_details['withdrawable']
         cash_gross = round(float(sum(float(p.amount or 0.0) for p in cash_payments)), 2)
         cash_gross_collected = cash_gross
         cash_net_earned = round(
@@ -884,11 +973,13 @@ def get_earnings(request):
             )),
             2,
         )
+        total_net = round(online_net_earned + cash_net_earned, 2)
         total_balance = round(max(0.0, online_net_earned + cash_gross - withdrawn_total), 2)
         deducted_commission = round(max(0.0, total_commission - commission_due), 2)
         commission_paid = deducted_commission
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
 
+    net_wallet_balance = round(max(0.0, cash_net_earned + online_net_earned - withdrawn_total - netted_due_total), 2)
     cash_ledger_qs = all_entries.filter(
         Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED])
         | Q(paymentMethod__in=['COD', 'CASH'])
@@ -902,17 +993,24 @@ def get_earnings(request):
     grace_hours = get_grace_hours()
     min_withdrawal = get_min_withdrawal_amount()
     is_suspended = bool(profile.isSuspended)
+    is_kyc_verified = bool(getattr(profile, 'verificationStatus', '') == 'APPROVED')
     due_grace_deadline = profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None
     grace_active = bool(not is_suspended and profile.dueGraceDeadline is not None and commission_due >= suspend_limit)
-    can_withdraw = bool((not is_suspended) and available_balance >= min_withdrawal)
-    withdraw_blocked_reason = (
-        'SUSPENDED'
-        if is_suspended
-        else ('BELOW_MINIMUM' if available_balance < min_withdrawal else None)
-    )
+    can_withdraw = bool(is_kyc_verified and (not is_suspended) and available_balance >= min_withdrawal)
+    if is_suspended:
+        withdraw_blocked_reason = 'SUSPENDED'
+    elif not is_kyc_verified:
+        withdraw_blocked_reason = 'KYC_REQUIRED'
+    elif dispute_locked_amount > 0 and available_balance < min_withdrawal:
+        withdraw_blocked_reason = 'DISPUTE_HOLD'
+    elif available_balance < min_withdrawal:
+        withdraw_blocked_reason = 'BELOW_MINIMUM'
+    else:
+        withdraw_blocked_reason = None
 
     return api_success(data={
         'totalBalance': total_balance,
+        'netWalletBalance': net_wallet_balance,
         'totalNet': total_net,
         'totalEarnings': total_net,
         'totalGross': total_gross,
@@ -945,6 +1043,12 @@ def get_earnings(request):
         'cashNetEarned': cash_net_earned,
         'cashGrossCollected': cash_gross_collected,
         'withdrawnTotal': withdrawn_total,
+        'nettedDueTotal': netted_due_total,
+        'disputeLockedAmount': dispute_locked_amount,
+        'disputedBookingNumbers': disputed_bookings,
+        'isKycVerified': is_kyc_verified,
+        'verificationStatus': getattr(profile, 'verificationStatus', 'PENDING'),
+        'withdrawalReviewThreshold': get_withdrawal_review_threshold(),
         'minWithdrawalAmount': min_withdrawal,
         'canWithdraw': can_withdraw,
         'withdrawBlockedReason': withdraw_blocked_reason,
@@ -955,6 +1059,33 @@ def get_earnings(request):
         'ledgerEntries': CommissionLedgerSerializer(all_ledger_qs, many=True).data,
         'withdrawalHistory': WithdrawalRequestSerializer(withdrawal_qs, many=True).data,
     })
+
+
+def _settle_due_entries_fifo(due_entries, target_amount, method, ref_code, now=None, deduct_from_wallet=False):
+    now = now or timezone.now()
+    remaining_to_apply = round(float(target_amount or 0.0), 2)
+    touched_entries = []
+    for entry in due_entries:
+        if remaining_to_apply <= 0.009:
+            break
+        row_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        if row_rem <= 0:
+            continue
+        applied = round(min(row_rem, remaining_to_apply), 2)
+        entry.settledAmount = round(float(entry.settledAmount or 0.0) + applied, 2)
+        if deduct_from_wallet:
+            entry.walletSettledAmount = round(float(getattr(entry, 'walletSettledAmount', 0.0) or 0.0) + applied, 2)
+        entry.settlementMethod = method
+        entry.settlementRef = ref_code
+        new_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
+        if new_rem <= 0.01:
+            entry.settledAmount = float(entry.commissionAmount)
+            entry.status = CommissionStatus.SETTLED
+            entry.settledAt = now
+        entry.save(update_fields=['settledAmount', 'walletSettledAmount', 'settlementMethod', 'settlementRef', 'status', 'settledAt', 'updatedAt'])
+        touched_entries.append(entry)
+        remaining_to_apply = round(remaining_to_apply - applied, 2)
+    return touched_entries
 
 
 @api_view(['POST'])
@@ -1047,29 +1178,14 @@ def settle_provider_commission(request):
 
     now = timezone.now()
     ref_code = f"PAY-DUE-{uuid.uuid4().hex[:8].upper()}"
-    remaining_to_apply = target_amount
-    touched_entries = []
-
-    for entry in due_entries:
-        if remaining_to_apply <= 0.009:
-            break
-        row_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
-        if row_rem <= 0:
-            continue
-        applied = round(min(row_rem, remaining_to_apply), 2)
-        entry.settledAmount = round(float(entry.settledAmount or 0.0) + applied, 2)
-        if method == 'WALLET_BALANCE':
-            entry.walletSettledAmount = round(float(getattr(entry, 'walletSettledAmount', 0.0) or 0.0) + applied, 2)
-        entry.settlementMethod = method
-        entry.settlementRef = ref_code
-        new_rem = round(max(0.0, float(entry.commissionAmount or 0.0) - float(entry.settledAmount or 0.0)), 2)
-        if new_rem <= 0.01:
-            entry.settledAmount = float(entry.commissionAmount)
-            entry.status = CommissionStatus.SETTLED
-            entry.settledAt = now
-        entry.save(update_fields=['settledAmount', 'walletSettledAmount', 'settlementMethod', 'settlementRef', 'status', 'settledAt', 'updatedAt'])
-        touched_entries.append(entry)
-        remaining_to_apply = round(remaining_to_apply - applied, 2)
+    touched_entries = _settle_due_entries_fifo(
+        due_entries,
+        target_amount,
+        method=method,
+        ref_code=ref_code,
+        now=now,
+        deduct_from_wallet=(method == 'WALLET_BALANCE'),
+    )
 
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
     remaining_total = sync_res['commissionDue']
@@ -1141,6 +1257,13 @@ def withdraw_online_balance(request):
             status_code=403,
         )
 
+    if getattr(profile, 'verificationStatus', '') != 'APPROVED':
+        return api_error(
+            'Complete KYC verification before withdrawing earnings.',
+            code='KYC_NOT_VERIFIED',
+            status_code=403,
+        )
+
     method = str(request.data.get('method') or '').upper().strip()
     if method not in (WithdrawalMethod.BKASH, WithdrawalMethod.NAGAD, WithdrawalMethod.ROCKET):
         return api_error(
@@ -1160,52 +1283,99 @@ def withdraw_online_balance(request):
             status_code=400,
         )
 
-    online_net, withdrawn_before, withdrawable = get_provider_online_withdrawable_balance(profile)
+    bal_details = get_provider_online_balance_details(profile)
+    online_net = bal_details['online_net']
+    withdrawn_before = bal_details['withdrawn_total']
+    netted_due_before = bal_details['netted_due_total']
+    dispute_held = bal_details['dispute_held_amount']
+    disputed_bookings = bal_details['disputed_bookings']
+    withdrawable = bal_details['withdrawable']
     min_amount = get_min_withdrawal_amount()
     raw_amount = request.data.get('amount')
+    auto_net_due = str(request.data.get('autoNetDue', '')).lower() in ('true', '1', 'yes')
 
     if raw_amount is None or str(raw_amount).strip() == '':
-        target_amount = withdrawable
+        target_gross = withdrawable
     else:
         try:
-            target_amount = round(float(raw_amount), 2)
+            target_gross = round(float(raw_amount), 2)
         except (TypeError, ValueError):
             return api_error('Enter a valid withdrawal amount.', code='INVALID_AMOUNT', status_code=400)
 
-    if target_amount <= 0 or target_amount < min_amount:
+    if target_gross <= 0 or target_gross < min_amount:
         return api_error(
             f'Minimum withdrawal amount is ৳{min_amount:,.0f}.',
             code='BELOW_MINIMUM_WITHDRAWAL',
             status_code=400,
         )
 
-    if target_amount > withdrawable + 0.01:
+    if target_gross > withdrawable + 0.01:
+        if dispute_held > 0:
+            bookings_str = ', '.join(f'#{bn}' for bn in disputed_bookings[:3])
+            return api_error(
+                f'৳{dispute_held:,.0f} is temporarily held due to an open dispute ({bookings_str}). Available to withdraw: ৳{withdrawable:,.0f}.',
+                code='DISPUTE_HOLD',
+                status_code=400,
+            )
         return api_error(
-            f'Withdrawal amount (৳{target_amount:,.0f}) exceeds your withdrawable online balance (৳{withdrawable:,.0f}). Cash collected directly from customers cannot be withdrawn.',
+            f'Withdrawal amount (৳{target_gross:,.0f}) exceeds your withdrawable online balance (৳{withdrawable:,.0f}). Cash collected directly from customers cannot be withdrawn.',
             code='INSUFFICIENT_WITHDRAWABLE_BALANCE',
             status_code=400,
         )
 
-    target_amount = min(target_amount, withdrawable)
-    review_threshold = get_withdrawal_review_threshold()
-    needs_admin_review = target_amount > review_threshold
+    target_gross = min(target_gross, withdrawable)
     ref_code = f'WD-{uuid.uuid4().hex[:8].upper()}'
+    due_amt = get_provider_due_balance(profile)
+    due_to_settle = 0.0
+    if auto_net_due and due_amt > 0:
+        due_to_settle = round(min(due_amt, target_gross), 2)
+        payout_amount = round(target_gross - due_to_settle, 2)
+        if payout_amount < min_amount:
+            return api_error(
+                f'After auto-settling ৳{due_to_settle:,.0f} commission due, remaining payout (৳{payout_amount:,.0f}) must be at least ৳{min_amount:,.0f}.',
+                code='BELOW_MINIMUM_WITHDRAWAL',
+                status_code=400,
+            )
+        due_entries = list(
+            CommissionLedger.objects.select_for_update().select_related('booking').filter(
+                electrician=profile,
+                status=CommissionStatus.DUE,
+            ).order_by('createdAt')
+        )
+        _settle_due_entries_fifo(
+            due_entries,
+            due_to_settle,
+            method='WITHDRAWAL_NETTING',
+            ref_code=ref_code,
+            deduct_from_wallet=True,
+        )
+        sync_provider_due_and_suspension(profile, actor=request.user)
+    else:
+        payout_amount = target_gross
+
+    target_amount = payout_amount
+    review_threshold = get_withdrawal_review_threshold()
+    needs_admin_review = (review_threshold <= 0) or (target_amount > review_threshold)
     withdrawal = WithdrawalRequest.objects.create(
         referenceCode=ref_code,
         electrician=profile,
         amount=target_amount,
+        nettedDueAmount=due_to_settle,
         method=method,
         accountNumber=digits,
         status=WithdrawalStatus.PENDING if needs_admin_review else WithdrawalStatus.COMPLETED,
     )
 
     withdrawn_after = round(withdrawn_before + target_amount, 2)
-    remaining_withdrawable = round(max(0.0, online_net - withdrawn_after), 2)
+    netted_after = round(netted_due_before + due_to_settle, 2)
+    remaining_withdrawable = round(max(0.0, online_net - withdrawn_after - netted_after - dispute_held), 2)
     active_entries = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
     updated_total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_after)
+    remaining_due = get_provider_due_balance(profile)
     method_label = withdrawal.get_method_display()
 
     try:
+        due_note = f' (plus ৳{due_to_settle:,.0f} commission due auto-settled)' if due_to_settle > 0 else ''
         Notification.objects.create(
             user=request.user,
             title=(
@@ -1214,9 +1384,13 @@ def withdraw_online_balance(request):
                 else f'Withdrawal Successful via {method_label}'
             ),
             message=(
-                f'৳{target_amount:,.0f} withdrawal request via {method_label} (••••{digits[-4:]}) (Ref: {ref_code}) exceeds ৳{review_threshold:,.0f} and is pending admin approval.'
+                (
+                    f'৳{target_amount:,.0f} withdrawal request via {method_label} (••••{digits[-4:]}) (Ref: {ref_code}){due_note} is pending admin approval.'
+                    if review_threshold <= 0
+                    else f'৳{target_amount:,.0f} withdrawal request via {method_label} (••••{digits[-4:]}) (Ref: {ref_code}){due_note} exceeds ৳{review_threshold:,.0f} and is pending admin approval.'
+                )
                 if needs_admin_review
-                else f'৳{target_amount:,.0f} withdrawn to {method_label} (••••{digits[-4:]}) (Ref: {ref_code}). Remaining online balance: ৳{remaining_withdrawable:,.0f}.'
+                else f'৳{target_amount:,.0f} withdrawn to {method_label} (••••{digits[-4:]}) (Ref: {ref_code}){due_note}. Remaining online balance: ৳{remaining_withdrawable:,.0f}.'
             ),
             type='PAYMENT',
             entityType='WithdrawalRequest',
@@ -1230,6 +1404,7 @@ def withdraw_online_balance(request):
             details={
                 'referenceCode': ref_code,
                 'amount': target_amount,
+                'nettedDueAmount': due_to_settle,
                 'method': method,
                 'status': withdrawal.status,
                 'maskedAccount': f'••••{digits[-4:]}',
@@ -1246,6 +1421,8 @@ def withdraw_online_balance(request):
             'availableBalance': remaining_withdrawable,
             'totalBalance': updated_total_balance,
             'withdrawnTotal': withdrawn_after,
+            'nettedDueAmount': due_to_settle,
+            'remainingDue': remaining_due,
             'needsAdminReview': needs_admin_review,
         },
         message=(
@@ -2520,16 +2697,32 @@ def admin_review_withdrawal(request, id):
         return api_error('Only pending withdrawal requests can be reviewed.', code='INVALID_STATUS', status_code=400)
 
     action = str(request.data.get('action') or 'APPROVE').upper().strip()
+    now = timezone.now()
+    payout_trx_id = str(
+        request.data.get('payoutTransactionId') or request.data.get('trxId') or ''
+    ).strip()[:120]
+    review_note = str(request.data.get('reason') or request.data.get('note') or '').strip()
+
     if action == 'REJECT':
-        reason = str(request.data.get('reason') or 'Rejected by administrator').strip()
+        reason = review_note or 'Rejected by administrator'
         withdrawal.status = WithdrawalStatus.FAILED
-        withdrawal.save(update_fields=['status', 'updatedAt'])
+        withdrawal.reviewNote = reason
+        withdrawal.reviewedBy = request.user
+        withdrawal.reviewedAt = now
+        withdrawal.save(update_fields=['status', 'reviewNote', 'reviewedBy', 'reviewedAt', 'updatedAt'])
         msg = f'Withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) was rejected and returned to your withdrawable balance. Reason: {reason}'
         audit_action = 'ADMIN_WITHDRAWAL_REJECTED'
     else:
         withdrawal.status = WithdrawalStatus.COMPLETED
-        withdrawal.save(update_fields=['status', 'updatedAt'])
-        msg = f'Your withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) has been approved and completed.'
+        if payout_trx_id:
+            withdrawal.payoutTransactionId = payout_trx_id
+        if review_note:
+            withdrawal.reviewNote = review_note
+        withdrawal.reviewedBy = request.user
+        withdrawal.reviewedAt = now
+        withdrawal.save(update_fields=['status', 'payoutTransactionId', 'reviewNote', 'reviewedBy', 'reviewedAt', 'updatedAt'])
+        trx_suffix = f' (Payout TrxID: {payout_trx_id})' if payout_trx_id else ''
+        msg = f'Your withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) has been approved and paid{trx_suffix}.'
         audit_action = 'ADMIN_WITHDRAWAL_APPROVED'
 
     try:
@@ -2547,7 +2740,13 @@ def admin_review_withdrawal(request, id):
             action=audit_action,
             entityType='WithdrawalRequest',
             entityId=str(withdrawal.id),
-            details={'referenceCode': withdrawal.referenceCode, 'amount': float(withdrawal.amount), 'action': action},
+            details={
+                'referenceCode': withdrawal.referenceCode,
+                'amount': float(withdrawal.amount),
+                'action': action,
+                'payoutTransactionId': payout_trx_id or None,
+                'reviewNote': review_note or None,
+            },
         )
     except Exception:
         pass

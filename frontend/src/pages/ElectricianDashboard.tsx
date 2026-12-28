@@ -1399,11 +1399,17 @@ export const ElectricianDashboard: React.FC = () => {
 
               const computedPaidNet = paidRows.reduce((acc, b) => acc + rowNet(b), 0);
               const totalEarnedNet = Number(earnings?.totalNet ?? earnings?.totalEarnings ?? computedPaidNet);
-              const totalBalanceAmt = Number(earnings?.totalBalance ?? totalEarnedNet);
               const onlineNetEarnedAmt = Number(earnings?.onlineNetEarned ?? earnings?.availableBalance ?? 0);
               const cashNetEarnedAmt = Number(earnings?.cashNetEarned ?? Math.max(0, totalEarnedNet - onlineNetEarnedAmt));
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
+              const nettedDueTotalAmt = Number(earnings?.nettedDueTotal ?? 0);
+              const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
+              const disputedBookingsList: string[] = Array.isArray(earnings?.disputedBookingNumbers) ? earnings.disputedBookingNumbers : [];
+              const netWalletBalanceAmt = Number(
+                earnings?.netWalletBalance ?? Math.max(0, cashNetEarnedAmt + onlineNetEarnedAmt - withdrawnTotalAmt - nettedDueTotalAmt)
+              );
+              const totalBalanceAmt = netWalletBalanceAmt;
               const paidCashCommission = Number(earnings?.paidCommission ?? 0);
               const activePaidCount = paidRows.filter((b) => {
                 const ledger = ledgerByBookingId.get(String(b.id));
@@ -1423,7 +1429,7 @@ export const ElectricianDashboard: React.FC = () => {
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-500/30 flex flex-col justify-between gap-2">
                       <div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {isBn ? 'মোট ব্যালেন্স' : 'Total Balance'}
+                          {isBn ? 'নিট ওয়ালেট ব্যালেন্স (কমিশন বাদে)' : 'Net Balance (After Commission)'}
                         </p>
                         <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
                           ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -1445,7 +1451,17 @@ export const ElectricianDashboard: React.FC = () => {
                               ৳{onlineNetEarnedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
-                          {withdrawnTotalAmt > 0 && (
+                          {disputeLockedAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="text-amber-600 dark:text-amber-400">
+                                {isBn ? 'ডিসপিউটে হোল্ড' : `Held (open dispute${disputedBookingsList.length > 0 ? `: #${disputedBookingsList[0]}` : ''})`}
+                              </span>
+                              <span className="font-bold text-amber-600 dark:text-amber-400">
+                                -৳{disputeLockedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                          {(withdrawnTotalAmt > 0 || disputeLockedAmt > 0 || nettedDueTotalAmt > 0) && (
                             <div className="flex items-center justify-between gap-2 text-[10px]">
                               <span className="text-slate-500 dark:text-slate-400">
                                 {isBn ? 'উত্তোলনযোগ্য অবশিষ্ট' : 'Withdrawable left'}
@@ -1462,7 +1478,7 @@ export const ElectricianDashboard: React.FC = () => {
                           ? (isBn
                             ? 'অ্যাকাউন্ট স্থগিত থাকায় উইথড্র বন্ধ রয়েছে'
                             : 'Withdraw blocked while suspended (pay due < ৳500)')
-                          : `${activePaidCount} ${isBn ? 'টি কাজ' : activePaidCount === 1 ? 'job' : 'jobs'}`}
+                          : `${activePaidCount} ${isBn ? 'টি কাজ' : activePaidCount === 1 ? 'job' : 'jobs'}${commissionDueCash > 0 ? ` · ${isBn ? 'বকেয়া কমিশন' : 'Unpaid due'}: ৳${commissionDueCash.toLocaleString('en-US')}` : ''}`}
                       </p>
                     </div>
                     <div className={`p-4 rounded-2xl bg-white dark:bg-[#0D1322] border ${commissionDueCash > 0 ? 'border-rose-500/60 bg-rose-50/40 dark:bg-rose-500/[0.06] ring-1 ring-rose-500/20' : 'border-slate-200/80 dark:border-white/[0.08]'}`}>
@@ -1768,8 +1784,10 @@ export const ElectricianDashboard: React.FC = () => {
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
               const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
+              const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
+              const isKycVerified = earnings?.isKycVerified ?? (profile?.verificationStatus === 'APPROVED');
               const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
-              const canClickWithdraw = !isSuspended && withdrawableOnlineAmt >= minWithdrawAmt;
+              const canClickWithdraw = !isSuspended && isKycVerified && withdrawableOnlineAmt >= minWithdrawAmt;
 
               return (
                 <div className="space-y-4">
@@ -1785,7 +1803,11 @@ export const ElectricianDashboard: React.FC = () => {
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           {isSuspended
                             ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে আনুন' : 'Blocked while suspended (pay due < ৳500)')
-                            : (isBn ? 'বিকাশ / নগদ / রকেট-এ তোলা যাবে' : 'Withdraw via bKash, Nagad, or Rocket')}
+                            : !isKycVerified
+                              ? (isBn ? 'উইথড্রর জন্য KYC ভেরিফিকেশন সম্পন্ন করুন' : 'Complete KYC verification to unlock withdrawals')
+                              : disputeLockedAmt > 0
+                                ? (isBn ? `৳${disputeLockedAmt.toLocaleString('en-US')} ওপেন ডিসপিউটে হোল্ড আছে` : `৳${disputeLockedAmt.toLocaleString('en-US')} held due to open dispute`)
+                                : (isBn ? 'বিকাশ / নগদ / রকেট-এ তোলা যাবে' : 'Withdraw via bKash, Nagad, or Rocket')}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -1795,9 +1817,11 @@ export const ElectricianDashboard: React.FC = () => {
                           title={
                             isSuspended
                               ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
-                              : withdrawableOnlineAmt < minWithdrawAmt
-                                ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
-                                : undefined
+                              : !isKycVerified
+                                ? (isBn ? 'KYC ভেরিফাইড নয়' : 'Complete KYC verification first')
+                                : withdrawableOnlineAmt < minWithdrawAmt
+                                  ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
+                                  : undefined
                           }
                           onClick={() => {
                             setWithdrawNotice(null);
@@ -1810,7 +1834,7 @@ export const ElectricianDashboard: React.FC = () => {
                         >
                           {isBn ? 'টাকা তুলুন' : 'Withdraw'}
                         </button>
-                        {withdrawableOnlineAmt < minWithdrawAmt && !isSuspended && (
+                        {withdrawableOnlineAmt < minWithdrawAmt && !isSuspended && isKycVerified && (
                           <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                             {isBn ? `সর্বনিম্ন ৳${minWithdrawAmt}` : `Minimum ৳${minWithdrawAmt}`}
                           </span>
@@ -1826,7 +1850,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{withdrawnTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {withdrawalHistory.length} {isBn ? 'টি সফল লেনদেন' : withdrawalHistory.length === 1 ? 'completed withdrawal' : 'completed withdrawals'}
+                        {withdrawalHistory.length} {isBn ? 'টি উইথড্র রেকর্ড' : withdrawalHistory.length === 1 ? 'withdrawal record' : 'withdrawal records'}
                       </p>
                     </div>
                   </div>
@@ -1863,12 +1887,24 @@ export const ElectricianDashboard: React.FC = () => {
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                                   {wd.methodLabel || wd.method} {wd.maskedAccount}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300">
-                                  {isBn ? 'সম্পন্ন' : 'Completed'}
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${wd.status === 'PENDING'
+                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                  : wd.status === 'FAILED'
+                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300'
+                                  }`}>
+                                  {wd.status === 'PENDING'
+                                    ? (isBn ? 'অনুমোদন বাকি' : 'Pending Review')
+                                    : wd.status === 'FAILED'
+                                      ? (isBn ? 'বাতিল' : 'Rejected')
+                                      : (isBn ? 'সম্পন্ন' : 'Completed')}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {formatNotificationDate(wd.createdAt, language)}
+                                {wd.payoutTransactionId ? ` · TrxID: ${wd.payoutTransactionId}` : ''}
+                                {Number(wd.nettedDueAmount || 0) > 0 ? ` · ${isBn ? 'ডিউ সমন্বয়' : 'Due netted'}: ৳${Math.round(Number(wd.nettedDueAmount)).toLocaleString('en-US')}` : ''}
+                                {wd.status === 'FAILED' && wd.reviewNote ? ` · ${wd.reviewNote}` : ''}
                               </p>
                             </div>
                             <p className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
@@ -2080,6 +2116,10 @@ export const ElectricianDashboard: React.FC = () => {
           onClose={() => setShowWithdrawModal(false)}
           withdrawableBalance={Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0)}
           minWithdrawalAmount={Number(earnings?.minWithdrawalAmount ?? 100)}
+          commissionDue={Number(earnings?.commissionDue ?? 0)}
+          disputeLockedAmount={Number(earnings?.disputeLockedAmount ?? 0)}
+          disputedBookingNumbers={Array.isArray(earnings?.disputedBookingNumbers) ? earnings.disputedBookingNumbers : []}
+          reviewThreshold={Number(earnings?.withdrawalReviewThreshold ?? 5000)}
           defaultPhone={user?.phone || profile?.user?.phone}
           isBn={isBn}
           onSuccess={async (noticeMessage) => {

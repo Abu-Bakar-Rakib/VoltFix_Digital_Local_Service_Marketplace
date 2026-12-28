@@ -189,8 +189,17 @@ export const adminService = {
     return res.data.data;
   },
 
-  async reviewWithdrawal(id: string, action: 'APPROVE' | 'REJECT', reason?: string): Promise<any> {
-    const res = await api.post<ApiResponse<any>>(`/admin/withdrawals/${id}/review`, { action, reason });
+  async reviewWithdrawal(
+    id: string,
+    action: 'APPROVE' | 'REJECT',
+    reasonOrNote?: string,
+    payoutTransactionId?: string
+  ): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/withdrawals/${id}/review`, {
+      action,
+      reason: reasonOrNote,
+      payoutTransactionId,
+    });
     return res.data.data;
   },
 };
