@@ -147,7 +147,7 @@ class WithdrawalRequest(models.Model):
     nettedDueAmount = models.FloatField(default=0.0)
     method = models.CharField(max_length=20, choices=WithdrawalMethod.choices, default=WithdrawalMethod.BKASH)
     accountNumber = models.CharField(max_length=30)
-    status = models.CharField(max_length=20, choices=WithdrawalStatus.choices, default=WithdrawalStatus.COMPLETED, db_index=True)
+    status = models.CharField(max_length=20, choices=WithdrawalStatus.choices, default=WithdrawalStatus.PENDING, db_index=True)
     payoutTransactionId = models.CharField(max_length=120, blank=True, null=True)
     reviewNote = models.TextField(blank=True, null=True)
     reviewedBy = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='reviewedWithdrawals')

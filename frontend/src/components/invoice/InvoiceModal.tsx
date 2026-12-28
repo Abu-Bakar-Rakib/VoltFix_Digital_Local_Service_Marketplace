@@ -23,6 +23,15 @@ import {
 interface InvoiceModalProps {
   bookingId: string;
   invoice: Invoice | null;
+  payments?: Array<{
+    id?: string;
+    status: string;
+    method: string;
+    amount: number;
+    transactionId?: string | null;
+    acknowledgedAt?: string | null;
+    metadata?: any;
+  }>;
   isElectrician: boolean;
   canPay?: boolean;
   isDirectBooking?: boolean;
@@ -74,6 +83,7 @@ const RocketLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' })
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   bookingId,
   invoice,
+  payments = [],
   isElectrician,
   canPay = true,
   isDirectBooking = false,
@@ -400,11 +410,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   ? language === 'bn'
                     ? 'অফিসিয়াল লেনদেন রসিদ'
                     : 'Official transaction receipt'
-                  : isElectrician && (!invoice || invoice.status !== 'PAID')
+                  : isElectrician && !invoice
                     ? language === 'bn'
                       ? 'শ্রম, যন্ত্রাংশ ও ওয়ারেন্টি নোট লিখুন'
                       : 'Enter labor, parts & warranty notes'
-                    : t('selectPaymentMethod')}
+                    : isElectrician && invoice
+                      ? (language === 'bn' ? 'ইনভয়েস লক করা (শুধুমাত্র পাঠযোগ্য)' : 'Issued Invoice (Read-Only · Locked)')
+                      : t('selectPaymentMethod')}
               </p>
             </div>
           </div>
@@ -972,6 +984,86 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </button>
             </div>
           </div>
+        ) : isElectrician && invoice ? (
+          /* LOCKED READ-ONLY INVOICE VIEW FOR PROVIDER */
+          (() => {
+            const latestPaid = payments.find((p) => p.status === 'COMPLETED');
+            const pendingCash = payments.find((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method));
+            const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10, invoice.partsCost);
+            const commission = invoice.platformFee !== undefined && invoice.platformFee !== null ? Math.round(invoice.platformFee) : split.commissionAmount;
+            const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
+
+            return (
+              <div className="mt-5 space-y-4">
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    {language === 'bn' ? 'ইনভয়েস লকড (এডিট করা যাবে না)' : 'Invoice Locked (Read-Only)'}
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${latestPaid
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : pendingCash
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}>
+                    {latestPaid
+                      ? (language === 'bn' ? 'পরিশোধিত' : 'Paid')
+                      : pendingCash
+                        ? (language === 'bn' ? 'ক্যাশ নিশ্চিতকরণ বাকি' : 'Cash Pending')
+                        : (language === 'bn' ? 'অপরিশোধিত (Unpaid)' : 'Unpaid')}
+                  </span>
+                </div>
+
+                {latestPaid && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-slate-300">{language === 'bn' ? 'পেমেন্ট মাধ্যম:' : 'Payment Method:'}</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">{latestPaid.metadata?.methodDisplay || latestPaid.method}</span>
+                    </div>
+                    {latestPaid.transactionId && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-600 dark:text-slate-300">TrxID:</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">{latestPaid.transactionId}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                  <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                    <span>{language === 'bn' ? 'শ্রম / মজুরি' : 'Labor & Service Cost'}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">৳{Number(invoice.laborCost || 0).toLocaleString('en-US')}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                    <span>{language === 'bn' ? 'যন্ত্রাংশ খরচ' : 'Parts & Materials'}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">৳{Number(invoice.partsCost || 0).toLocaleString('en-US')}</span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between text-sm font-bold text-slate-900 dark:text-white">
+                    <span>{language === 'bn' ? 'ইনভয়েস মোট:' : 'Invoice Total:'}</span>
+                    <span>৳{Number(invoice.totalAmount || 0).toLocaleString('en-US')}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-600 dark:text-rose-400">
+                    <span>{language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
+                    <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-400">
+                    <span>{language === 'bn' ? 'আপনার নিট আয়:' : 'Your net earning:'}</span>
+                    <span>৳{netPayout.toLocaleString('en-US')}</span>
+                  </div>
+                  {invoice.notes && (
+                    <p className="pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
+                      {invoice.notes}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex justify-end">
+                  <button type="button" onClick={onClose} className="btn-secondary !py-2 px-5 text-xs font-semibold">
+                    {language === 'bn' ? 'বন্ধ করুন' : 'Close'}
+                  </button>
+                </div>
+              </div>
+            );
+          })()
         ) : (
           /* SERVICE PROVIDER INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-4 space-y-3">

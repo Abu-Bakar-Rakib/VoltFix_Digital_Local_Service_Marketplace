@@ -276,26 +276,32 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(payload['totalAmount'], 650.0)
         self.assertEqual(payload['netPayout'], 600.0)
 
-        # Updating existing ISSUED invoice should return 200
+        # Invoice is locked after issue: re-issuing/editing existing ISSUED invoice returns 400 INVOICE_LOCKED
         update_res = self.client.post(f'/api/invoices/{self.booking.id}', {
             'laborCost': 600,
             'partsCost': 100,
             'items': [{'description': 'Updated labor', 'cost': 600}],
             'notes': 'Updated warranty',
         }, format='json')
-        self.assertEqual(update_res.status_code, 200)
-        self.assertEqual(update_res.json()['data']['totalAmount'], 700.0)
-        self.assertEqual(update_res.json()['data']['platformFee'], 60.0)
-        self.assertEqual(update_res.json()['data']['netPayout'], 640.0)
+        self.assertEqual(update_res.status_code, 400)
+        self.assertEqual(update_res.json()['error']['code'], 'INVOICE_LOCKED')
 
-        # Fetching via GET dispatch endpoint should work for customer and electrician
+        # Fetching via GET dispatch endpoint preserves the original locked invoice (650.0)
         self.client.force_authenticate(user=self.customer)
         get_res = self.client.get(f'/api/invoices/{self.booking.id}')
         self.assertEqual(get_res.status_code, 200)
-        self.assertEqual(get_res.json()['data']['totalAmount'], 700.0)
+        self.assertEqual(get_res.json()['data']['totalAmount'], 650.0)
 
     def test_issue_zero_cost_invoice_allowed_and_rejects_negative_or_non_assigned(self):
         self.client.force_authenticate(user=self.electrician_user)
+        neg_res = self.client.post(f'/api/invoices/{self.booking.id}', {
+            'laborCost': -50,
+            'partsCost': 0,
+            'items': [],
+        }, format='json')
+        self.assertEqual(neg_res.status_code, 400)
+        self.assertEqual(neg_res.json()['error']['code'], 'INVALID_AMOUNT')
+
         zero_res = self.client.post(f'/api/invoices/{self.booking.id}', {
             'laborCost': 0,
             'partsCost': 0,
@@ -304,14 +310,6 @@ class PaymentBusinessLogicTests(TestCase):
         }, format='json')
         self.assertEqual(zero_res.status_code, 201)
         self.assertEqual(zero_res.json()['data']['totalAmount'], 0.0)
-
-        neg_res = self.client.post(f'/api/invoices/{self.booking.id}', {
-            'laborCost': -50,
-            'partsCost': 0,
-            'items': [],
-        }, format='json')
-        self.assertEqual(neg_res.status_code, 400)
-        self.assertEqual(neg_res.json()['error']['code'], 'INVALID_AMOUNT')
 
         # Customer cannot issue invoice
         self.client.force_authenticate(user=self.customer)
@@ -1494,6 +1492,7 @@ class PaymentBusinessLogicTests(TestCase):
             init_url, init_body = captured_reqs[0]
             self.assertEqual(init_url, 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php')
             parsed_body = urllib.parse.parse_qs(init_body)
+            self.assertEqual(parsed_body['store_name'][0], 'VoltFix')
             self.assertEqual(parsed_body['success_url'][0], 'https://staging.voltfix.example/api/payments/sslcommerz/success')
             self.assertEqual(parsed_body['ipn_url'][0], 'https://staging.voltfix.example/api/payments/sslcommerz/ipn')
             self.assertEqual(parsed_body['total_amount'][0], '500.00')
@@ -1801,3 +1800,107 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn_after['disputeLockedAmount'], 0.0)
         self.assertEqual(earn_after['withdrawableBalance'], 1300.0)
         self.assertEqual(earn_after['netWalletBalance'], 2300.0)
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, WITHDRAWAL_REVIEW_THRESHOLD=0)
+    def test_withdrawal_default_threshold_zero_always_pending_and_reject_returns_balance(self):
+        admin_user = User.objects.create_user(
+            email='adm_wd_zero@test.com',
+            password='Password@123!',
+            name='Admin Zero Threshold',
+            role='ADMIN',
+        )
+        # Online job 1000 -> net 900
+        self._issue_invoice(labor=1000.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        # Even small ৳200 withdrawal MUST be PENDING (no instant COMPLETED) and hold balance
+        self.client.force_authenticate(user=self.electrician_user)
+        wd_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 200, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_res.status_code, 201)
+        wd_data = wd_res.json()['data']
+        self.assertTrue(wd_data['needsAdminReview'])
+        self.assertEqual(wd_data['withdrawal']['status'], 'PENDING')
+        self.assertEqual(wd_data['withdrawableBalance'], 700.0)
+        wd_id = wd_data['withdrawal']['id']
+
+        # Rejecting returns ৳200 cleanly to withdrawableBalance (back to 900)
+        self.client.force_authenticate(user=admin_user)
+        rej_res = self.client.post(
+            f'/api/admin/withdrawals/{wd_id}/review',
+            {'action': 'REJECT', 'reason': 'Wrong account holder'},
+            format='json',
+        )
+        self.assertEqual(rej_res.status_code, 200)
+        self.assertEqual(rej_res.json()['data']['status'], 'FAILED')
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['withdrawableBalance'], 900.0)
+
+        # Second request goes PENDING -> Admin approves via payout_service.send() with TrxID
+        wd_res2 = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 300, 'method': 'ROCKET', 'mobileAccount': '01811223344'},
+            format='json',
+        )
+        self.assertEqual(wd_res2.status_code, 201)
+        wd_id2 = wd_res2.json()['data']['withdrawal']['id']
+        self.assertEqual(wd_res2.json()['data']['withdrawal']['status'], 'PENDING')
+
+        self.client.force_authenticate(user=admin_user)
+        app_res = self.client.post(
+            f'/api/admin/withdrawals/{wd_id2}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'RKT-PAY-4455'},
+            format='json',
+        )
+        self.assertEqual(app_res.status_code, 200)
+        self.assertEqual(app_res.json()['data']['status'], 'COMPLETED')
+        self.assertEqual(app_res.json()['data']['payoutTransactionId'], 'RKT-PAY-4455')
+
+    def test_650_cash_booking_commission_labor_only_vs_with_parts(self):
+        from invoices.views import calculate_commission_split
+
+        # Legacy/unspecified laborCost=0 on ৳650 total should still take 10% (৳65), not ৳0
+        self.assertEqual(calculate_commission_split(650.0, parts_cost=0.0, labor_cost=0.0)[1], 65.0)
+
+        # Case A: ৳650 cash job with all labor (partsCost=0) -> 10% commission = ৳65
+        self._issue_invoice(labor=650.0, parts=0.0)
+        self._pay_via_cash_and_ack(method='CASH', amount=650.0)
+        entry_a = CommissionLedger.objects.get(booking=self.booking)
+        self.assertEqual(entry_a.grossAmount, 650.0)
+        self.assertEqual(entry_a.commissionAmount, 65.0)
+        self.assertEqual(entry_a.netPayout, 585.0)
+
+        # Case B: ৳650 cash job with ৳450 labor + ৳200 parts -> 0% on parts, 10% on ৳450 labor = ৳45
+        b_parts = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='650 job with 200 parts',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 12',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_parts,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=450.0,
+            partsCost=200.0,
+            tax=0.0,
+            platformFee=45.0,
+            totalAmount=650.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=650.0, booking=b_parts)
+        entry_b = CommissionLedger.objects.get(booking=b_parts)
+        self.assertEqual(entry_b.grossAmount, 650.0)
+        self.assertEqual(entry_b.commissionAmount, 45.0)
+        self.assertEqual(entry_b.netPayout, 605.0)

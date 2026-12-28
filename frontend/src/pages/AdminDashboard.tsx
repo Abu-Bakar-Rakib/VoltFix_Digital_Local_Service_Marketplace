@@ -32,9 +32,10 @@ import {
   Plus,
   RefreshCw,
   Calendar,
+  Smartphone,
 } from 'lucide-react';
 
-type AdminTab = 'overview' | 'bookings' | 'commissions' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs';
+type AdminTab = 'overview' | 'bookings' | 'commissions' | 'withdrawals' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs';
 
 export const AdminDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -49,7 +50,7 @@ export const AdminDashboard: React.FC = () => {
 
   const initialTab = (() => {
     const p = searchParams.get('tab');
-    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs'];
     return p && valid.includes(p as AdminTab) ? (p as AdminTab) : 'overview';
   })();
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
@@ -68,7 +69,7 @@ export const AdminDashboard: React.FC = () => {
   const [reassignTargetMap, setReassignTargetMap] = useState<Record<string, string>>({});
   const [bookingActionId, setBookingActionId] = useState<string | null>(null);
   const [adminWithdrawals, setAdminWithdrawals] = useState<any[]>([]);
-  const [withdrawalThreshold, setWithdrawalThreshold] = useState<number>(5000);
+  const [withdrawalThreshold, setWithdrawalThreshold] = useState<number>(0);
   const [reviewingWithdrawalId, setReviewingWithdrawalId] = useState<string | null>(null);
   const [withdrawalTrxMap, setWithdrawalTrxMap] = useState<Record<string, string>>({});
   const [payingCommissionId, setPayingCommissionId] = useState<string | null>(null);
@@ -142,7 +143,7 @@ export const AdminDashboard: React.FC = () => {
         adminService.getAuditLogs(1, 40),
         adminService.getCommissions().catch(() => null),
         adminService.getBookings().catch(() => ({ bookings: [], availableProviders: [] })),
-        adminService.getWithdrawals().catch(() => ({ threshold: 5000, withdrawals: [] })),
+        adminService.getWithdrawals().catch(() => ({ threshold: 0, withdrawals: [] })),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
@@ -157,7 +158,7 @@ export const AdminDashboard: React.FC = () => {
       }
       if (wdRes) {
         setAdminWithdrawals(wdRes.withdrawals || []);
-        setWithdrawalThreshold(wdRes.threshold !== undefined ? Number(wdRes.threshold) : 5000);
+        setWithdrawalThreshold(wdRes.threshold !== undefined ? Number(wdRes.threshold) : 0);
       }
     } catch (err) {
       console.error(err);
@@ -204,7 +205,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs'];
     if (tabParam && valid.includes(tabParam as AdminTab)) {
       setActiveTab(tabParam as AdminTab);
     }
@@ -430,6 +431,13 @@ export const AdminDashboard: React.FC = () => {
                     icon: FileText,
                     count: commissionsData?.summary?.totalCount,
                     alert: (commissionsData?.summary?.commissionDueCash ?? 0) > 0,
+                  },
+                  {
+                    id: 'withdrawals',
+                    label: isBn ? 'উইথড্রয়াল' : 'Withdrawals',
+                    icon: Smartphone,
+                    count: adminWithdrawals.filter((w) => w.status === 'PENDING').length,
+                    alert: adminWithdrawals.some((w) => w.status === 'PENDING'),
                   },
                   {
                     id: 'verifications',
@@ -1364,6 +1372,164 @@ export const AdminDashboard: React.FC = () => {
               </div>
             )}
 
+            {/* TAB: WITHDRAWALS */}
+            {activeTab === 'withdrawals' && (() => {
+              const pendingWithdrawals = adminWithdrawals.filter((w) => w.status === 'PENDING');
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        {isBn ? 'প্রোভাইডার উইথড্রয়াল অনুমোদন' : 'Provider Withdrawals'}
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isBn
+                          ? `অপেক্ষমাণ: ${pendingWithdrawals.length} · মোট রেকর্ড: ${adminWithdrawals.length}`
+                          : `Pending Approval: ${pendingWithdrawals.length} · Total Requests: ${adminWithdrawals.length}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => fetchAdminData(false)}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                    {adminWithdrawals.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'কোনো উইথড্রয়াল রিকোয়েস্ট পাওয়া যায়নি।' : 'No withdrawal requests found yet.'}
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              <th className="py-3 px-4">{isBn ? 'প্রোভাইডার' : 'Provider'}</th>
+                              <th className="py-3 px-4 text-right">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                              <th className="py-3 px-4">{isBn ? 'মাধ্যম' : 'Method'}</th>
+                              <th className="py-3 px-4">{isBn ? 'নম্বর' : 'Number'}</th>
+                              <th className="py-3 px-4">{isBn ? 'তারিখ' : 'Date'}</th>
+                              <th className="py-3 px-4">{isBn ? 'স্ট্যাটাস' : 'Status'}</th>
+                              <th className="py-3 px-4 text-right">{isBn ? 'অ্যাকশন' : 'Actions'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05] text-xs">
+                            {adminWithdrawals.map((w) => (
+                              <tr key={w.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                                <td className="py-3 px-4">
+                                  <div className="font-semibold text-slate-900 dark:text-white">{w.providerName || 'Provider'}</div>
+                                  <div className="text-[11px] font-mono text-slate-400">#{w.referenceCode}</div>
+                                </td>
+                                <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                                  ৳{Number(w.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {Number(w.nettedDueAmount || 0) > 0 && (
+                                    <div className="text-[10px] font-normal text-blue-600 dark:text-blue-400">
+                                      +{isBn ? 'ডিউ' : 'Due'}: ৳{Number(w.nettedDueAmount).toLocaleString('en-US')}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">
+                                  {w.methodLabel || w.method}
+                                </td>
+                                <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">
+                                  {w.accountNumber || w.maskedAccount}
+                                </td>
+                                <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                  {formatNotificationDate(w.createdAt, language)}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${w.status === 'PENDING'
+                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                    : w.status === 'FAILED'
+                                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                    }`}>
+                                    {w.status === 'PENDING'
+                                      ? (isBn ? 'অনুমোদন বাকি' : 'PENDING')
+                                      : w.status === 'FAILED'
+                                        ? (isBn ? 'বাতিল' : 'REJECTED')
+                                        : (isBn ? 'সম্পন্ন' : 'PAID')}
+                                  </span>
+                                  {w.payoutTransactionId && (
+                                    <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                      TrxID: {w.payoutTransactionId}
+                                    </div>
+                                  )}
+                                  {w.status === 'FAILED' && w.reviewNote && (
+                                    <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5">
+                                      {w.reviewNote}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  {w.status === 'PENDING' ? (
+                                    <div className="inline-flex items-center gap-1.5 justify-end">
+                                      <button
+                                        type="button"
+                                        disabled={reviewingWithdrawalId === w.id}
+                                        onClick={async () => {
+                                          const enteredTrx = window.prompt(
+                                            isBn
+                                              ? `৳${Number(w.amount || 0).toLocaleString('en-US')} পাঠানোর Payout TrxID লিখুন:`
+                                              : `Enter Payout TrxID for ৳${Number(w.amount || 0).toLocaleString('en-US')} (${w.methodLabel || w.method} ${w.accountNumber || w.maskedAccount}):`,
+                                            withdrawalTrxMap[w.id] || ''
+                                          );
+                                          if (enteredTrx === null) return;
+                                          const cleanTrx = enteredTrx.trim();
+                                          if (!cleanTrx) {
+                                            window.alert(isBn ? 'অনুমোদনের জন্য TrxID আবশ্যক।' : 'Payout TrxID is required to approve.');
+                                            return;
+                                          }
+                                          setReviewingWithdrawalId(w.id);
+                                          try {
+                                            await adminService.reviewWithdrawal(w.id, 'APPROVE', undefined, cleanTrx);
+                                            await fetchAdminData(false);
+                                          } finally {
+                                            setReviewingWithdrawalId(null);
+                                          }
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                                      >
+                                        {isBn ? 'অনুমোদন' : 'Approve'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={reviewingWithdrawalId === w.id}
+                                        onClick={async () => {
+                                          const reason = window.prompt(isBn ? 'বাতিলের কারণ লিখুন:' : 'Enter rejection reason:');
+                                          if (reason === null) return;
+                                          setReviewingWithdrawalId(w.id);
+                                          try {
+                                            await adminService.reviewWithdrawal(w.id, 'REJECT', reason.trim() || 'Rejected by admin');
+                                            await fetchAdminData(false);
+                                          } finally {
+                                            setReviewingWithdrawalId(null);
+                                          }
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer"
+                                      >
+                                        {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* TAB: COMMISSION LEDGER */}
             {activeTab === 'commissions' && (
               <div className="space-y-4">
@@ -1599,6 +1765,11 @@ export const AdminDashboard: React.FC = () => {
                                 <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{rec.customerName}</td>
                                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-white">
                                   ৳{Math.round(Number(rec.grossAmount || 0)).toLocaleString('en-US')}
+                                  {Number(rec.partsCost || 0) > 0 && (
+                                    <div className="text-[10px] font-sans text-slate-400 font-normal">
+                                      {`${isBn ? 'শ্রম' : 'Labor'} ৳${Math.round(Number(rec.laborCost || 0)).toLocaleString('en-US')} + ${isBn ? 'পার্টস' : 'Parts'} ৳${Math.round(Number(rec.partsCost || 0)).toLocaleString('en-US')}`}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-2.5 px-3 text-center text-slate-500">
                                   {Math.round(Number(rec.commissionRate || 0.1) * 100)}%

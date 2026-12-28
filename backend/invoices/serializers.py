@@ -48,7 +48,9 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
     bookingNumber = serializers.CharField(source='booking.bookingNumber', read_only=True)
     bookingId = serializers.UUIDField(source='booking_id', read_only=True)
     providerName = serializers.CharField(source='electrician.user.name', read_only=True)
-    customerName = serializers.CharField(source='customer.name', read_only=True)
+    customerName = serializers.SerializerMethodField()
+    laborCost = serializers.SerializerMethodField()
+    partsCost = serializers.SerializerMethodField()
     remainingDue = serializers.SerializerMethodField()
     paidAmount = serializers.FloatField(source='settledAmount', read_only=True)
     paidAt = serializers.DateTimeField(source='settledAt', read_only=True)
@@ -61,11 +63,26 @@ class CommissionLedgerSerializer(serializers.ModelSerializer):
         model = CommissionLedger
         fields = [
             'id', 'bookingId', 'bookingNumber', 'providerName', 'customerName',
-            'grossAmount', 'commissionRate', 'commissionAmount', 'settledAmount', 'paidAmount', 'remainingDue',
+            'grossAmount', 'laborCost', 'partsCost', 'commissionRate', 'commissionAmount', 'settledAmount', 'paidAmount', 'remainingDue',
             'netPayout', 'paymentMethod', 'isLegacy', 'status', 'displayStatus', 'isPaid',
             'settledAt', 'paidAt', 'settlementMethod', 'paymentMethodLabel',
             'settlementRef', 'paymentRef', 'createdAt', 'updatedAt'
         ]
+
+    def get_customerName(self, instance):
+        if instance.booking and getattr(instance.booking, 'customer', None):
+            return instance.booking.customer.name
+        return instance.customer.name if instance.customer else 'Customer'
+
+    def get_laborCost(self, instance):
+        if instance.invoice and instance.invoice.laborCost is not None:
+            return round(float(instance.invoice.laborCost), 2)
+        return round(float(instance.grossAmount or 0.0), 2)
+
+    def get_partsCost(self, instance):
+        if instance.invoice and instance.invoice.partsCost is not None:
+            return round(float(instance.invoice.partsCost), 2)
+        return 0.0
 
     def get_remainingDue(self, instance):
         if instance.status != 'DUE':

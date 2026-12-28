@@ -85,9 +85,9 @@ def get_min_withdrawal_amount() -> float:
 
 def get_withdrawal_review_threshold() -> float:
     try:
-        return max(0.0, float(getattr(settings, 'WITHDRAWAL_REVIEW_THRESHOLD', 5000.0)))
+        return max(0.0, float(getattr(settings, 'WITHDRAWAL_REVIEW_THRESHOLD', 0.0)))
     except (TypeError, ValueError):
-        return 5000.0
+        return 0.0
 
 
 def get_provider_withdrawn_total(profile) -> float:
@@ -448,7 +448,8 @@ def calculate_commission_split(gross_amount: float, parts_cost: float = 0.0, lab
     rate = get_commission_rate()
     gross = round(float(gross_amount or 0.0), 2)
     safe_parts = max(0.0, float(parts_cost or 0.0))
-    commissionable = max(0.0, float(labor_cost)) if labor_cost is not None else max(0.0, gross - safe_parts)
+    use_explicit_labor = labor_cost is not None and (float(labor_cost) > 0 or safe_parts > 0)
+    commissionable = max(0.0, float(labor_cost)) if use_explicit_labor else max(0.0, gross - safe_parts)
     commission = float(round(commissionable * rate))
     net_payout = round(max(0.0, gross - commission), 2)
     return gross, commission, net_payout, rate
@@ -535,6 +536,13 @@ def _create_invoice_impl(request, bookingId):
             booking=booking, status=PaymentStatus.COMPLETED
         ).exists():
             return api_error('Payment has already been completed for this booking; invoice cannot be issued or modified.', code='ALREADY_PAID', status_code=400)
+
+        if existing_invoice:
+            return api_error(
+                'Invoice has already been issued for this booking and is locked (read-only).',
+                code='INVOICE_LOCKED',
+                status_code=400,
+            )
 
         data = request.data
         try:
@@ -1924,6 +1932,7 @@ def sslcommerz_init(request):
         post_data = urllib.parse.urlencode({
             'store_id': store_id,
             'store_passwd': store_passwd,
+            'store_name': getattr(settings, 'SSLCOMMERZ_STORE_NAME', 'VoltFix'),
             'total_amount': f'{amount:.2f}',
             'currency': 'BDT',
             'tran_id': tran_id,
@@ -2042,7 +2051,7 @@ def sslcommerz_sandbox_checkout(request):
     </div>
     <div class="body">
       <div class="summary">
-        <div class="row"><span>Merchant</span><span>VoltFix Bangladesh</span></div>
+        <div class="row"><span>Merchant</span><span>VoltFix</span></div>
         <div class="row"><span>Booking</span><span>#{escape(booking.bookingNumber)} ({escape(provider_name)})</span></div>
         <div class="row"><span>Transaction ID</span><span>{escape(tran_id)}</span></div>
         <div class="row"><span>Payable Amount</span><span>&#2547;{payment.amount:.2f} BDT</span></div>
@@ -2727,15 +2736,14 @@ def admin_review_withdrawal(request, id):
         msg = f'Withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) was rejected and returned to your withdrawable balance. Reason: {reason}'
         audit_action = 'ADMIN_WITHDRAWAL_REJECTED'
     else:
-        withdrawal.status = WithdrawalStatus.COMPLETED
-        if payout_trx_id:
-            withdrawal.payoutTransactionId = payout_trx_id
-        if review_note:
-            withdrawal.reviewNote = review_note
-        withdrawal.reviewedBy = request.user
-        withdrawal.reviewedAt = now
-        withdrawal.save(update_fields=['status', 'payoutTransactionId', 'reviewNote', 'reviewedBy', 'reviewedAt', 'updatedAt'])
-        trx_suffix = f' (Payout TrxID: {payout_trx_id})' if payout_trx_id else ''
+        from .payout_service import payout_service
+        payout_service.send(
+            withdrawal,
+            actor=request.user,
+            trx_id=payout_trx_id,
+            note=review_note,
+        )
+        trx_suffix = f' (Payout TrxID: {withdrawal.payoutTransactionId})' if withdrawal.payoutTransactionId else ''
         msg = f'Your withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) has been approved and paid{trx_suffix}.'
         audit_action = 'ADMIN_WITHDRAWAL_APPROVED'
 

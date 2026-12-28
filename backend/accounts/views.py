@@ -647,23 +647,37 @@ def admin_analytics_view(request):
     from invoices.models import CommissionLedger, CommissionStatus
     comm_rate = float(getattr(_settings, 'PLATFORM_COMMISSION_RATE', 0.10))
 
-    paid_invoices_sum = sum(float(inv.totalAmount or 0.0) for inv in filtered_invoices)
-    extra_invoice_sum = sum(
-        float(inv.totalAmount or 0.0)
-        for inv in filtered_invoices
-        if inv.booking_id not in paid_payment_booking_ids
+    # 1. Revenue = exact sum of PAID invoices in scope
+    total_revenue = round(sum(float(inv.totalAmount or 0.0) for inv in filtered_invoices), 2)
+
+    # 2. Commission = exact sum of active CommissionLedger commissionAmount in scope
+    active_ledger_all = list(
+        CommissionLedger.objects.exclude(status=CommissionStatus.REVERSED).only(
+            'id', 'booking_id', 'invoice_id', 'commissionAmount', 'paymentMethod', 'status', 'createdAt'
+        )
     )
-    total_revenue = round(max(paid_payments_sum + extra_invoice_sum, paid_invoices_sum), 2)
-    earned_rows = CommissionLedger.objects.filter(status__in=[CommissionStatus.DEDUCTED, CommissionStatus.SETTLED]).values_list('commissionAmount', flat=True)
-    partial_due_rows = CommissionLedger.objects.filter(status=CommissionStatus.DUE).values_list('settledAmount', flat=True)
-    if CommissionLedger.objects.exists():
-        platform_earnings = round(sum(float(x) for x in earned_rows) + sum(float(x or 0.0) for x in partial_due_rows), 2)
+    active_ledger_booking_ids = {row.booking_id for row in active_ledger_all if row.booking_id}
+    filtered_inv_booking_ids = {inv.booking_id for inv in filtered_invoices if inv.booking_id}
+    if view_mode == 'all' and selected_year is None and selected_month is None:
+        scoped_ledger = active_ledger_all
+    else:
+        scoped_ledger = [
+            row for row in active_ledger_all
+            if (row.booking_id in filtered_inv_booking_ids) or matches_filter(row.createdAt)
+        ]
+
+    if active_ledger_all:
+        platform_earnings = round(sum(float(row.commissionAmount or 0.0) for row in scoped_ledger), 2)
     else:
         platform_earnings = round(float(round(total_revenue * comm_rate)), 2)
 
-    paid_count = len(filtered_payments) + sum(
-        1 for inv in filtered_invoices if inv.booking_id not in paid_payment_booking_ids
-    )
+    # 3. Completed bookings aligned with active CommissionLedger records
+    if active_ledger_all:
+        completed_bookings = sum(1 for b in filtered_bookings if b.id in active_ledger_booking_ids)
+    else:
+        completed_bookings = sum(1 for b in filtered_bookings if b.status == 'COMPLETED')
+
+    paid_count = len(filtered_invoices)
     average_order_value = round(total_revenue / paid_count, 2) if paid_count > 0 else 0.0
     completion_rate = round((completed_bookings / total_bookings) * 100, 1) if total_bookings > 0 else 0.0
 
@@ -679,7 +693,10 @@ def admin_analytics_view(request):
     }
     category_counts = defaultdict(lambda: {'bookings': 0, 'completed': 0})
     for b in filtered_bookings:
-        if b.status in status_breakdown:
+        is_ledger_completed = b.id in active_ledger_booking_ids if active_ledger_all else (b.status == 'COMPLETED')
+        if b.status == 'COMPLETED' and active_ledger_all and not is_ledger_completed:
+            pass
+        elif b.status in status_breakdown:
             status_breakdown[b.status] += 1
         cat_name = (
             (b.category.name if b.category else None)
@@ -687,28 +704,23 @@ def admin_analytics_view(request):
             or 'General Electrical'
         )
         category_counts[cat_name]['bookings'] += 1
-        if b.status == 'COMPLETED':
+        if is_ledger_completed:
             category_counts[cat_name]['completed'] += 1
 
-    include_sandbox = str(request.query_params.get('includeSandbox') or 'false').lower() in ('true', '1', 'yes')
+    # 4. Payment Channels derived from the exact PAID invoices so sum(paymentMethods) == totalRevenue
+    payment_by_booking = {}
+    for p in all_paid_payments:
+        if p.booking_id and p.booking_id not in payment_by_booking:
+            payment_by_booking[p.booking_id] = p
+    ledger_by_booking = {row.booking_id: row for row in active_ledger_all if row.booking_id}
 
-    def _is_sandbox_payment(p):
-        m = str(p.method or '').upper()
-        tx = str(getattr(p, 'transactionId', '') or '')
-        meta = getattr(p, 'metadata', None) or {}
-        return m in ('ONLINE_SANDBOX', 'SANDBOX') or tx.startswith('TXN-DEMO') or bool(meta.get('isSandbox'))
-
-    # Payment method mix for the active filter scope (separate sandbox/demo records from real methods)
     method_totals = defaultdict(lambda: {'count': 0, 'amount': 0.0})
-    sandbox_totals = defaultdict(lambda: {'count': 0, 'amount': 0.0})
-    for p in filtered_payments:
-        m = p.method or 'OTHER'
-        amt = float(p.amount or 0.0)
-        if _is_sandbox_payment(p):
-            sandbox_totals[m]['count'] += 1
-            sandbox_totals[m]['amount'] = round(sandbox_totals[m]['amount'] + amt, 2)
-            if not include_sandbox:
-                continue
+    for inv in filtered_invoices:
+        p = payment_by_booking.get(inv.booking_id)
+        lrow = ledger_by_booking.get(inv.booking_id)
+        raw_method = (p.method if p else None) or (lrow.paymentMethod if lrow else None) or 'CASH'
+        m = str(raw_method).upper().strip() or 'CASH'
+        amt = float(inv.totalAmount or 0.0)
         method_totals[m]['count'] += 1
         method_totals[m]['amount'] = round(method_totals[m]['amount'] + amt, 2)
 
@@ -719,13 +731,7 @@ def admin_analytics_view(request):
         ],
         key=lambda item: (-item['amount'], -item['count']),
     )
-    sandbox_methods = sorted(
-        [
-            {'method': method, 'count': stats['count'], 'amount': stats['amount']}
-            for method, stats in sandbox_totals.items()
-        ],
-        key=lambda item: (-item['amount'], -item['count']),
-    )
+    sandbox_methods = []
 
     top_categories = sorted(
         [
@@ -785,20 +791,19 @@ def admin_analytics_view(request):
             continue
         dt_bd = b.createdAt.astimezone(bd_tz)
         d_key = dt_bd.date().isoformat()
+        is_ledger_done = b.id in active_ledger_booking_ids if active_ledger_all else (b.status == 'COMPLETED')
         if d_key in daily_buckets:
             daily_buckets[d_key]['bookings'] += 1
-            if b.status == 'COMPLETED':
+            if is_ledger_done:
                 daily_buckets[d_key]['completed'] += 1
         if dt_bd.year == chart_year:
             monthly_buckets[dt_bd.month]['bookings'] += 1
-            if b.status == 'COMPLETED':
+            if is_ledger_done:
                 monthly_buckets[dt_bd.month]['completed'] += 1
         if dt_bd.year in yearly_buckets:
             yearly_buckets[dt_bd.year]['bookings'] += 1
-            if b.status == 'COMPLETED':
+            if is_ledger_done:
                 yearly_buckets[dt_bd.year]['completed'] += 1
-
-    all_payment_booking_ids = {p.booking_id for p in all_paid_payments if p.booking_id}
 
     def add_revenue_to_series(dt, amt):
         if not dt:
@@ -807,21 +812,28 @@ def admin_analytics_view(request):
         d_key = dt_bd.date().isoformat()
         if d_key in daily_buckets:
             daily_buckets[d_key]['revenue'] = round(daily_buckets[d_key]['revenue'] + amt, 2)
-            daily_buckets[d_key]['commission'] = round(daily_buckets[d_key]['revenue'] * 0.10, 2)
         if dt_bd.year == chart_year:
             monthly_buckets[dt_bd.month]['revenue'] = round(monthly_buckets[dt_bd.month]['revenue'] + amt, 2)
-            monthly_buckets[dt_bd.month]['commission'] = round(monthly_buckets[dt_bd.month]['revenue'] * 0.10, 2)
         if dt_bd.year in yearly_buckets:
             yearly_buckets[dt_bd.year]['revenue'] = round(yearly_buckets[dt_bd.year]['revenue'] + amt, 2)
-            yearly_buckets[dt_bd.year]['commission'] = round(yearly_buckets[dt_bd.year]['revenue'] * 0.10, 2)
 
-    for p in all_paid_payments:
-        add_revenue_to_series(p.createdAt, float(p.amount or 0.0))
+    def add_commission_to_series(dt, comm_amt):
+        if not dt:
+            return
+        dt_bd = dt.astimezone(bd_tz)
+        d_key = dt_bd.date().isoformat()
+        if d_key in daily_buckets:
+            daily_buckets[d_key]['commission'] = round(daily_buckets[d_key]['commission'] + comm_amt, 2)
+        if dt_bd.year == chart_year:
+            monthly_buckets[dt_bd.month]['commission'] = round(monthly_buckets[dt_bd.month]['commission'] + comm_amt, 2)
+        if dt_bd.year in yearly_buckets:
+            yearly_buckets[dt_bd.year]['commission'] = round(yearly_buckets[dt_bd.year]['commission'] + comm_amt, 2)
 
     for inv in all_paid_invoices:
-        if inv.booking_id in all_payment_booking_ids:
-            continue
         add_revenue_to_series(inv.updatedAt, float(inv.totalAmount or 0.0))
+
+    for row in active_ledger_all:
+        add_commission_to_series(row.createdAt, float(row.commissionAmount or 0.0))
 
     daily_series = [daily_buckets[(start_date_bd + timedelta(days=i)).isoformat()] for i in range(days_count)]
     monthly_series = [monthly_buckets[m] for m in range(1, 13)]

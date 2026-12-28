@@ -444,15 +444,24 @@ export const CustomerDashboard: React.FC = () => {
                         )}
                       </div>
                       <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">
-                        {activeJob.problemDescription}
+                        {activeJob.service?.title || activeJob.category?.name || activeJob.problemDescription}
                       </h3>
+                      {activeJob.service?.title && activeJob.problemDescription && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">{activeJob.problemDescription}</p>
+                      )}
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {activeJob.electrician?.user?.name && (
-                          <span className="inline-flex items-center gap-1 text-slate-800 dark:text-slate-200 font-medium">
-                            <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
-                            {activeJob.electrician.user.name}
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1 text-slate-800 dark:text-slate-200 font-medium">
+                          <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
+                          {activeJob.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Pro')}
+                        </span>
+                        <span>•</span>
+                        <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                          {activeJob.invoice
+                            ? `${isBn ? 'ইনভয়েস মোট' : 'Invoice'}: ৳${Math.round(Number(activeJob.invoice.totalAmount || 0)).toLocaleString('en-US')}`
+                            : isBidBooking(activeJob)
+                              ? `৳${Math.round(getBookingTotalWithFee(activeJob)).toLocaleString('en-US')}`
+                              : `${isBn ? 'বেস রেট' : 'Base'}: ৳${Math.round(getDirectBookingRate(activeJob)).toLocaleString('en-US')}/hr`}
+                        </span>
                         <span>•</span>
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="w-3 h-3 text-slate-400" />
@@ -730,8 +739,13 @@ export const CustomerDashboard: React.FC = () => {
                             </div>
 
                             <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {b.problemDescription}
+                              {b.service?.title || b.category?.name || b.problemDescription}
                             </h3>
+                            {b.service?.title && b.problemDescription && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {b.problemDescription}
+                              </p>
+                            )}
 
                             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
                               {b.electrician ? (
@@ -744,6 +758,14 @@ export const CustomerDashboard: React.FC = () => {
                                   {t('awaitingProSelection')}
                                 </span>
                               )}
+                              <span>•</span>
+                              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                                {b.invoice
+                                  ? `${isBn ? 'ইনভয়েস মোট' : 'Invoice'}: ৳${Math.round(Number(b.invoice.totalAmount || 0)).toLocaleString('en-US')}`
+                                  : isBidBooking(b)
+                                    ? `৳${Math.round(getBookingAgreedAmount(b)).toLocaleString('en-US')}`
+                                    : `${isBn ? 'বেস রেট' : 'Base'}: ৳${Math.round(getDirectBookingRate(b)).toLocaleString('en-US')}/hr`}
+                              </span>
                               <span>•</span>
                               <span className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-slate-400" />

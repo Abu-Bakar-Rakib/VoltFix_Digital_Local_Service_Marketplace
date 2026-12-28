@@ -1647,7 +1647,7 @@ export const ElectricianDashboard: React.FC = () => {
                         {isBn ? 'ওয়ালেট লেনদেনের তালিকা' : 'Wallet Transactions'}
                       </h3>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {sortedTransactions.length} {isBn ? 'টি লেনদেন' : sortedTransactions.length === 1 ? 'transaction' : 'transactions'}
+                        {`${sortedTransactions.length} ${isBn ? 'টি লেনদেন' : sortedTransactions.length === 1 ? 'transaction' : 'transactions'}`}
                       </span>
                     </div>
                     {sortedTransactions.length === 0 && pendingJobs.length === 0 ? (
@@ -1704,6 +1704,11 @@ export const ElectricianDashboard: React.FC = () => {
                                 </div>
                                 <p className="text-slate-500 dark:text-slate-400">
                                   {formatNotificationDate(le.createdAt, language)} · {le.customerName}
+                                  {Number(le.partsCost || 0) > 0 && (
+                                    <span>
+                                      {` · ${isBn ? 'শ্রম' : 'Labor'} ৳${Math.round(Number(le.laborCost || 0)).toLocaleString('en-US')} + ${isBn ? 'যন্ত্রাংশ' : 'Parts'} ৳${Math.round(Number(le.partsCost || 0)).toLocaleString('en-US')}`}
+                                    </span>
+                                  )}
                                 </p>
                                 {le.status === 'REVERSED' ? (
                                   <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
@@ -1850,7 +1855,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{withdrawnTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {withdrawalHistory.length} {isBn ? 'টি উইথড্র রেকর্ড' : withdrawalHistory.length === 1 ? 'withdrawal record' : 'withdrawal records'}
+                        {`${withdrawalHistory.length} ${isBn ? 'টি উইথড্র রেকর্ড' : withdrawalHistory.length === 1 ? 'withdrawal record' : 'withdrawal records'}`}
                       </p>
                     </div>
                   </div>
@@ -1867,7 +1872,7 @@ export const ElectricianDashboard: React.FC = () => {
                         {isBn ? 'উইথড্র লেনদেনের রেকর্ড' : 'Withdrawal Transaction Records'}
                       </h3>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {withdrawalHistory.length} {isBn ? 'টি রেকর্ড' : withdrawalHistory.length === 1 ? 'record' : 'records'}
+                        {`${withdrawalHistory.length} ${isBn ? 'টি রেকর্ড' : withdrawalHistory.length === 1 ? 'record' : 'records'}`}
                       </span>
                     </div>
 

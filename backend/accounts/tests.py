@@ -9,6 +9,7 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 from accounts.models import User, RevokedToken
 
@@ -167,6 +168,61 @@ class AuthAPITests(TestCase):
         self.assertEqual(filtered_res.data['data']['activeFilter']['view'], 'month')
         self.assertEqual(filtered_res.data['data']['activeFilter']['year'], 2026)
         self.assertEqual(filtered_res.data['data']['activeFilter']['month'], 12)
+
+    def test_admin_analytics_math_parity(self):
+        from bookings.models import Booking, BookingStatus
+        from electricians.models import ElectricianProfile
+        from invoices.models import Invoice, InvoiceStatus, Payment, PaymentStatus, CommissionLedger, CommissionStatus
+
+        admin = User.objects.create_user(
+            email='admin_math@example.com',
+            password='Password@123!',
+            name='Math Admin',
+            role=User.Role.ADMIN,
+        )
+        cust = User.objects.create_user(
+            email='cust_math@example.com',
+            password='Password@123!',
+            name='Math Customer',
+            role=User.Role.CUSTOMER,
+        )
+        prov_u = User.objects.create_user(
+            email='prov_math@example.com',
+            password='Password@123!',
+            name='Math Provider',
+            role=User.Role.SERVICE_PROVIDER,
+        )
+        prov = ElectricianProfile.objects.create(user=prov_u, hourlyRate=500.0, city='Dhaka', verificationStatus='APPROVED')
+
+        b1 = Booking.objects.create(
+            customer=cust, electrician=prov, problemDescription='Job 1', scheduledAt=timezone.now(),
+            addressStreet='S1', addressCity='Dhaka', addressLat=23.8, addressLng=90.4, status=BookingStatus.COMPLETED,
+        )
+        inv1 = Invoice.objects.create(
+            booking=b1, electrician=prov, customer=cust, laborCost=1000.0, partsCost=0.0,
+            tax=0.0, platformFee=100.0, totalAmount=1000.0, status=InvoiceStatus.PAID,
+        )
+        pay1 = Payment.objects.create(
+            booking=b1, invoice=inv1, customer=cust, amount=1000.0, method='ONLINE_SANDBOX', status=PaymentStatus.COMPLETED,
+        )
+        CommissionLedger.objects.create(
+            booking=b1, invoice=inv1, payment=pay1, electrician=prov, customer=cust,
+            grossAmount=1000.0, commissionRate=0.10, commissionAmount=100.0, netPayout=900.0,
+            paymentMethod='ONLINE_SANDBOX', status=CommissionStatus.DEDUCTED,
+        )
+
+        # Broken completed booking with NO invoice/ledger should not desync completedBookings from ledger count
+        Booking.objects.create(
+            customer=cust, electrician=prov, problemDescription='Orphan completed', scheduledAt=timezone.now(),
+            addressStreet='S2', addressCity='Dhaka', addressLat=23.8, addressLng=90.4, status=BookingStatus.COMPLETED,
+        )
+
+        self.client.force_authenticate(user=admin)
+        data = self.client.get('/api/admin/analytics').json()['data']
+        self.assertEqual(data['totalRevenue'], 1000.0)
+        self.assertEqual(data['platformEarnings'], 100.0)
+        self.assertEqual(sum(m['amount'] for m in data['paymentMethods']), data['totalRevenue'])
+        self.assertEqual(data['completedBookings'], 1)
 
 
 class SecurityHardeningTests(TestCase):

@@ -105,6 +105,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !user?.id) return;
+    let appliedSaved = false;
     try {
       const raw = localStorage.getItem(`voltfix_saved_addresses_${user.id}`);
       if (raw) {
@@ -115,9 +116,11 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
           if (def) {
             if (def.street && !watch('addressStreet')) {
               setValue('addressStreet', def.street, { shouldValidate: true });
+              appliedSaved = true;
             }
             if (def.city && !watch('addressCity')) {
               setValue('addressCity', def.city, { shouldValidate: true });
+              appliedSaved = true;
             }
             const areaCoords = resolveAreaCoordsFromText(`${def.street || ''} ${def.city || ''}`);
             if (areaCoords) {
@@ -129,6 +132,23 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       }
     } catch {
       // ignore invalid storage
+    }
+    if (!appliedSaved) {
+      const profileStreet = (user as any)?.addressStreet;
+      const profileCity = (user as any)?.addressCity;
+      if (profileStreet && !watch('addressStreet')) {
+        setValue('addressStreet', profileStreet, { shouldValidate: true });
+      }
+      if (profileCity && !watch('addressCity')) {
+        setValue('addressCity', profileCity, { shouldValidate: true });
+      }
+      if (profileStreet || profileCity) {
+        const areaCoords = resolveAreaCoordsFromText(`${profileStreet || ''} ${profileCity || ''}`);
+        if (areaCoords) {
+          setValue('addressLat', areaCoords[0]);
+          setValue('addressLng', areaCoords[1]);
+        }
+      }
     }
   }, [isOpen, user?.id]);
 
@@ -151,11 +171,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       addressCity: '',
       customerPhone: user?.phone || '',
       scheduledDate: getBdDisplayDateValue(0),
-      scheduledTime: (() => {
-        const d = new Date();
-        d.setHours(d.getHours() + 1);
-        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      })(),
+      scheduledTime: '',
       addressLat: electrician.latitude || 23.8103,
       addressLng: electrician.longitude || 90.4125,
     },
@@ -750,13 +766,64 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-amber-500" />
-                      Time
+                      {isBn ? 'সময় স্লট নির্বাচন করুন' : 'Time Slot'}
                     </label>
                     <input
                       type="time"
                       {...register('scheduledTime')}
                       className="input-base w-full"
                     />
+                    {errors.scheduledTime && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.scheduledTime.message}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Quick Interactive Time Slot Picker */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                    {isBn ? 'দ্রুত স্লট বাছাই করুন:' : 'Pick an available time slot:'}
+                  </span>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                    {[
+                      { val: '09:00', label: '09:00 AM' },
+                      { val: '10:00', label: '10:00 AM' },
+                      { val: '11:00', label: '11:00 AM' },
+                      { val: '12:00', label: '12:00 PM' },
+                      { val: '14:00', label: '02:00 PM' },
+                      { val: '15:00', label: '03:00 PM' },
+                      { val: '16:00', label: '04:00 PM' },
+                      { val: '18:00', label: '06:00 PM' },
+                      { val: '20:00', label: '08:00 PM' },
+                    ].map((slot) => {
+                      const isBooked = parsedSelectedDate.valid && slotsForSelectedDate.some((s) => {
+                        try {
+                          const slotStart = Date.parse(toBdIsoString(scheduledDate, slot.val));
+                          const sStart = Date.parse(s.start);
+                          const sEnd = Date.parse(s.end);
+                          return slotStart >= sStart && slotStart < sEnd;
+                        } catch {
+                          return false;
+                        }
+                      });
+                      const isSelected = scheduledTime === slot.val;
+                      return (
+                        <button
+                          key={slot.val}
+                          type="button"
+                          disabled={isBooked}
+                          onClick={() => setValue('scheduledTime', slot.val, { shouldValidate: true })}
+                          className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors ${isBooked
+                            ? 'bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-400 line-through cursor-not-allowed'
+                            : isSelected
+                              ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold cursor-pointer'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400 cursor-pointer'
+                            }`}
+                        >
+                          {slot.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -823,7 +890,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Schedule:</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {scheduledDate} at {scheduledTime}
+                      {scheduledDate} {scheduledTime ? `at ${scheduledTime}` : (isBn ? '(সময় বাছাই করুন)' : '(select a time slot)')}
                     </span>
                   </div>
 
@@ -923,7 +990,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   const form = document.getElementById('booking-wizard-form') as HTMLFormElement;
                   if (form) form.requestSubmit();
                 }}
-                disabled={isSubmitting || Boolean(scheduleConflict)}
+                disabled={isSubmitting || !scheduledTime || !parsedSelectedDate.valid || Boolean(scheduleConflict)}
                 className="btn-primary !py-2 !px-5 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
