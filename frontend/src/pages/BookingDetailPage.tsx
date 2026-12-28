@@ -55,7 +55,7 @@ export const BookingDetailPage: React.FC = () => {
     searchParams.get('requestSent') === 'true' || searchParams.get('showDispatch') === 'true'
   );
 
-  const [gatewayBanner, setGatewayBanner] = useState<{ status: 'success' | 'failed' | 'cancelled'; tranId?: string } | null>(null);
+  const [gatewayBanner, setGatewayBanner] = useState<{ status: 'success' | 'failed' | 'cancelled' | 'pending'; tranId?: string } | null>(null);
 
   useEffect(() => {
     const pStatus = searchParams.get('paymentStatus');
@@ -66,7 +66,7 @@ export const BookingDetailPage: React.FC = () => {
       setRequestSentBanner(true);
     }
     if (hasRequestSent || pStatus) {
-      if (pStatus === 'success' || pStatus === 'failed' || pStatus === 'cancelled') {
+      if (pStatus === 'success' || pStatus === 'failed' || pStatus === 'cancelled' || pStatus === 'pending') {
         setGatewayBanner({ status: pStatus, tranId: pTranId });
       }
       const next = new URLSearchParams(searchParams);
@@ -74,6 +74,7 @@ export const BookingDetailPage: React.FC = () => {
       next.delete('showDispatch');
       next.delete('paymentStatus');
       next.delete('tranId');
+      next.delete('review');
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);
@@ -357,7 +358,9 @@ export const BookingDetailPage: React.FC = () => {
           <div
             className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${gatewayBanner.status === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              : gatewayBanner.status === 'pending'
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
               }`}
           >
             <span>
@@ -365,13 +368,17 @@ export const BookingDetailPage: React.FC = () => {
                 ? isBn
                   ? `SSLCommerz পেমেন্ট সম্পন্ন হয়েছে${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}।`
                   : `SSLCommerz payment confirmed${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}.`
-                : gatewayBanner.status === 'cancelled'
+                : gatewayBanner.status === 'pending'
                   ? isBn
-                    ? 'SSLCommerz পেমেন্ট বাতিল করা হয়েছে। আপনি চাইলে আবার চেষ্টা করতে পারেন।'
-                    : 'SSLCommerz payment was cancelled. You can retry anytime.'
-                  : isBn
-                    ? 'SSLCommerz পেমেন্ট ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
-                    : 'SSLCommerz payment failed. Please try again.'}
+                    ? `SSLCommerz পেমেন্ট যাচাইয়ের জন্য হোল্ড করা হয়েছে${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}।`
+                    : `SSLCommerz payment is held for verification${gatewayBanner.tranId ? ` (TrxID: ${gatewayBanner.tranId})` : ''}.`
+                  : gatewayBanner.status === 'cancelled'
+                    ? isBn
+                      ? 'SSLCommerz পেমেন্ট বাতিল করা হয়েছে। আপনি চাইলে আবার চেষ্টা করতে পারেন।'
+                      : 'SSLCommerz payment was cancelled. You can retry anytime.'
+                    : isBn
+                      ? 'SSLCommerz পেমেন্ট ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                      : 'SSLCommerz payment failed. Please try again.'}
             </span>
             <button
               type="button"
@@ -450,22 +457,22 @@ export const BookingDetailPage: React.FC = () => {
                   <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
                     {isCustomer && booking.startOtp && ['ACCEPTED', 'ON_THE_WAY'].includes(booking.status) && (
-                  <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="font-bold text-purple-800 dark:text-purple-200 block">
-                        {isBn ? 'কাজ শুরুর OTP কোড' : 'Start Work OTP'}
-                      </span>
-                      <span className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
-                        {isBn ? 'প্রোভাইডার এলে এই কোডটি দিন' : 'Share this 4-digit code when specialist arrives'}
-                      </span>
-                    </div>
-                    <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/40 font-mono text-base font-extrabold tracking-widest text-purple-700 dark:text-purple-300 shrink-0">
-                      {booking.startOtp}
-                    </span>
-                  </div>
-                )}
+                      <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="font-bold text-purple-800 dark:text-purple-200 block">
+                            {isBn ? 'কাজ শুরুর OTP কোড' : 'Start Work OTP'}
+                          </span>
+                          <span className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
+                            {isBn ? 'প্রোভাইডার এলে এই কোডটি দিন' : 'Share this 4-digit code when specialist arrives'}
+                          </span>
+                        </div>
+                        <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/40 font-mono text-base font-extrabold tracking-widest text-purple-700 dark:text-purple-300 shrink-0">
+                          {booking.startOtp}
+                        </span>
+                      </div>
+                    )}
 
-                {(() => {
+                    {(() => {
                       const contactLabel = isCustomer
                         ? isBn
                           ? 'সার্ভিস প্রোভাইডার ফোন:'

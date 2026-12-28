@@ -1,4 +1,8 @@
+import hashlib
+import json
 import re
+import urllib.parse
+from unittest.mock import patch
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -1409,3 +1413,244 @@ class PaymentBusinessLogicTests(TestCase):
         approve_res = self.client.post(f'/api/admin/withdrawals/{wd_id}/review', {'action': 'APPROVE'}, format='json')
         self.assertEqual(approve_res.status_code, 200)
         self.assertEqual(approve_res.json()['data']['status'], 'COMPLETED')
+
+    def _mock_urlopen_json(self, payload):
+        class _Resp:
+            def __init__(self, body):
+                self._body = body
+
+            def read(self):
+                return self._body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return _Resp(json.dumps(payload).encode('utf-8'))
+
+    def _sign_sslcommerz_ipn(self, params, store_passwd):
+        verify_key = ','.join(sorted(params.keys()))
+        hash_map = {k: str(v) for k, v in params.items()}
+        hash_map['store_passwd'] = hashlib.md5(store_passwd.encode('utf-8')).hexdigest()
+        query_str = '&'.join(f'{k}={hash_map[k]}' for k in sorted(hash_map.keys()))
+        signed = dict(params)
+        signed['verify_key'] = verify_key
+        signed['verify_sign'] = hashlib.md5(query_str.encode('utf-8')).hexdigest()
+        return signed
+
+    @override_settings(
+        SSLCOMMERZ_STORE_ID='teststore',
+        SSLCOMMERZ_STORE_PASSWD='testpasswd123',
+        SSLCOMMERZ_IS_LIVE=False,
+        PUBLIC_BASE_URL='https://staging.voltfix.example',
+        FRONTEND_URL='https://app.voltfix.example',
+    )
+    def test_real_sslcommerz_session_public_urls_and_risk_hold(self):
+        inv = self._issue_invoice(labor=500.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+
+        captured_reqs = []
+
+        def fake_urlopen(req, timeout=15):
+            if hasattr(req, 'full_url'):
+                captured_reqs.append((req.full_url, req.data.decode('utf-8')))
+                return self._mock_urlopen_json({
+                    'status': 'SUCCESS',
+                    'GatewayPageURL': 'https://sandbox.sslcommerz.com/EasyCheckOut/sess-abc',
+                    'sessionkey': 'SESS-ABC-123',
+                })
+            # Validation API call with risk_level=1
+            url = str(req)
+            captured_reqs.append((url, ''))
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            return self._mock_urlopen_json({
+                'status': 'VALID',
+                'tran_id': payment_tran_id,
+                'val_id': q['val_id'][0],
+                'amount': '500.00',
+                'currency': 'BDT',
+                'card_type': 'VISA-SSL',
+                'bank_tran_id': 'BANK-RISK-1',
+                'risk_level': '1',
+                'risk_title': 'High risk country BIN',
+            })
+
+        with patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            init_res = self.client.post(
+                '/api/payments/sslcommerz/init',
+                {'bookingId': str(self.booking.id)},
+                format='json',
+            )
+            self.assertEqual(init_res.status_code, 200)
+            init_data = init_res.json()['data']
+            self.assertEqual(init_data['mode'], 'SANDBOX')
+            self.assertEqual(init_data['gatewayUrl'], 'https://sandbox.sslcommerz.com/EasyCheckOut/sess-abc')
+            payment_tran_id = init_data['tranId']
+
+            init_url, init_body = captured_reqs[0]
+            self.assertEqual(init_url, 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php')
+            parsed_body = urllib.parse.parse_qs(init_body)
+            self.assertEqual(parsed_body['success_url'][0], 'https://staging.voltfix.example/api/payments/sslcommerz/success')
+            self.assertEqual(parsed_body['ipn_url'][0], 'https://staging.voltfix.example/api/payments/sslcommerz/ipn')
+            self.assertEqual(parsed_body['total_amount'][0], '500.00')
+            self.assertEqual(parsed_body['currency'][0], 'BDT')
+
+            # Success redirect returns risk_level=1 -> payment held in PENDING, invoice NOT marked PAID
+            succ_res = self.client.post(
+                '/api/payments/sslcommerz/success',
+                {'tran_id': payment_tran_id, 'val_id': 'VAL-RISK-1', 'card_type': 'VISA-SSL', 'bank_tran_id': 'BANK-RISK-1'},
+            )
+            self.assertEqual(succ_res.status_code, 302)
+            self.assertIn('paymentStatus=pending&review=risk', succ_res['Location'])
+
+        payment = Payment.objects.get(transactionId=payment_tran_id)
+        self.assertEqual(payment.status, PaymentStatus.PENDING)
+        self.assertTrue(payment.metadata.get('heldForReview'))
+        self.assertEqual(payment.metadata.get('riskLevel'), 1)
+        inv.refresh_from_db()
+        self.assertNotEqual(inv.status, InvoiceStatus.PAID)
+
+    @override_settings(
+        SSLCOMMERZ_STORE_ID='teststore',
+        SSLCOMMERZ_STORE_PASSWD='testpasswd123',
+        SSLCOMMERZ_IS_LIVE=True,
+        DEBUG=True,
+        ALLOW_SANDBOX_PAYMENTS=True,
+    )
+    def test_live_sslcommerz_ipn_idempotency_currency_check_query_and_refund(self):
+        admin_user = User.objects.create_user(
+            email='adm_ssl@test.com',
+            password='Password@123!',
+            name='Admin SSL',
+            role='ADMIN',
+        )
+        self._issue_invoice(labor=600.0, parts=0.0)
+
+        # Sandbox checkout is permanently 404 when SSLCOMMERZ_IS_LIVE=True even if DEBUG=True
+        self.assertEqual(
+            self.client.get('/api/payments/sslcommerz/sandbox-checkout?tran_id=ANY').status_code,
+            404,
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        with patch(
+            'urllib.request.urlopen',
+            return_value=self._mock_urlopen_json({
+                'status': 'SUCCESS',
+                'GatewayPageURL': 'https://securepay.sslcommerz.com/EasyCheckOut/live-1',
+            }),
+        ) as mock_init:
+            init_res = self.client.post(
+                '/api/payments/sslcommerz/init',
+                {'bookingId': str(self.booking.id)},
+                format='json',
+            )
+            self.assertEqual(init_res.status_code, 200)
+            self.assertEqual(init_res.json()['data']['mode'], 'LIVE')
+            self.assertEqual(mock_init.call_args[0][0].full_url, 'https://securepay.sslcommerz.com/gwprocess/v4/api.php')
+            tran_id = init_res.json()['data']['tranId']
+
+        # Tampered IPN signature rejected
+        bad_ipn = self.client.post('/api/payments/sslcommerz/ipn', {
+            'tran_id': tran_id,
+            'val_id': 'VAL-LIVE-1',
+            'status': 'VALID',
+            'store_id': 'teststore',
+            'verify_key': 'tran_id,val_id,status',
+            'verify_sign': 'deadbeef',
+        })
+        self.assertEqual(bad_ipn.status_code, 400)
+
+        # Wrong currency from Validation API is rejected
+        signed_ipn = self._sign_sslcommerz_ipn({
+            'tran_id': tran_id,
+            'val_id': 'VAL-LIVE-1',
+            'status': 'VALID',
+            'store_id': 'teststore',
+            'card_type': 'BKASH-BKash',
+            'bank_tran_id': 'BANK-LIVE-999',
+        }, 'testpasswd123')
+        with patch(
+            'urllib.request.urlopen',
+            return_value=self._mock_urlopen_json({
+                'status': 'VALID',
+                'tran_id': tran_id,
+                'amount': '600.00',
+                'currency': 'USD',
+                'risk_level': '0',
+            }),
+        ):
+            self.client.post('/api/payments/sslcommerz/ipn', signed_ipn)
+        self.assertEqual(Payment.objects.get(transactionId=tran_id).status, PaymentStatus.PENDING)
+
+        # Valid IPN settles payment cleanly without customer browser redirect; duplicate IPN is idempotent
+        with patch(
+            'urllib.request.urlopen',
+            return_value=self._mock_urlopen_json({
+                'status': 'VALID',
+                'tran_id': tran_id,
+                'amount': '600.00',
+                'currency': 'BDT',
+                'card_type': 'BKASH-BKash',
+                'bank_tran_id': 'BANK-LIVE-999',
+                'risk_level': '0',
+            }),
+        ):
+            ipn1 = self.client.post('/api/payments/sslcommerz/ipn', signed_ipn)
+            ipn2 = self.client.post('/api/payments/sslcommerz/ipn', signed_ipn)
+        self.assertEqual(ipn1.status_code, 200)
+        self.assertEqual(ipn2.status_code, 200)
+        self.assertEqual(CommissionLedger.objects.filter(booking=self.booking).count(), 1)
+
+        payment = Payment.objects.get(transactionId=tran_id)
+        self.assertEqual(payment.status, PaymentStatus.COMPLETED)
+        self.assertEqual(payment.metadata.get('bankTranId'), 'BANK-LIVE-999')
+
+        # Transaction status query works
+        with patch(
+            'urllib.request.urlopen',
+            return_value=self._mock_urlopen_json({
+                'APIConnect': 'DONE',
+                'no_of_trans_found': 1,
+                'element': [{
+                    'status': 'VALIDATED',
+                    'val_id': 'VAL-LIVE-1',
+                    'bank_tran_id': 'BANK-LIVE-999',
+                    'card_type': 'BKASH-BKash',
+                    'amount': '600.00',
+                    'currency': 'BDT',
+                    'risk_level': '0',
+                }],
+            }),
+        ):
+            q_res = self.client.get(f'/api/payments/{payment.id}/query-status')
+            self.assertEqual(q_res.status_code, 200)
+            self.assertEqual(q_res.json()['data']['gateway']['status'], 'VALIDATED')
+
+        # Admin refund hits gateway refund API and reverses commission ledger
+        self.client.force_authenticate(user=admin_user)
+        with patch(
+            'urllib.request.urlopen',
+            return_value=self._mock_urlopen_json({
+                'APIConnect': 'DONE',
+                'status': 'success',
+                'refund_ref_id': 'SSL-RFD-777',
+            }),
+        ) as mock_refund:
+            rfd_res = self.client.post(
+                f'/api/payments/{payment.id}/refund',
+                {'remarks': 'Dispute upheld'},
+                format='json',
+            )
+            self.assertEqual(rfd_res.status_code, 200)
+            self.assertEqual(rfd_res.json()['data']['refund']['refundRefId'], 'SSL-RFD-777')
+            self.assertIn('bank_tran_id=BANK-LIVE-999', mock_refund.call_args[0][0])
+
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.REFUNDED)
+        self.assertEqual(
+            CommissionLedger.objects.get(booking=self.booking).status,
+            CommissionStatus.REVERSED,
+        )

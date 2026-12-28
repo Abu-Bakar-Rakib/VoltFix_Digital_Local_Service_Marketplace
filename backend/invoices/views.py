@@ -422,9 +422,12 @@ def reverse_booking_commission(booking):
     count = CommissionLedger.objects.filter(booking=booking).exclude(
         status=CommissionStatus.REVERSED
     ).update(status=CommissionStatus.REVERSED, updatedAt=timezone.now())
-    Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED).update(
-        status=PaymentStatus.REFUNDED, updatedAt=timezone.now()
-    )
+    completed_payments = list(Payment.objects.filter(booking=booking, status=PaymentStatus.COMPLETED))
+    for p in completed_payments:
+        if p.method == 'SSLCOMMERZ':
+            _refund_sslcommerz_transaction(p, remarks=f'Dispute refund for booking #{booking.bookingNumber}')
+        p.status = PaymentStatus.REFUNDED
+        p.save(update_fields=['status', 'metadata', 'updatedAt'])
     if booking.electrician:
         sync_provider_due_and_suspension(booking.electrician)
     return count
@@ -1443,7 +1446,25 @@ def _finalize_sslcommerz_payment(payment, card_type='', bank_tran_id='', val_id=
 
 
 def _sandbox_allowed():
+    if getattr(settings, 'SSLCOMMERZ_IS_LIVE', False):
+        return False
     return bool(getattr(settings, 'DEBUG', False) or getattr(settings, 'ALLOW_SANDBOX_PAYMENTS', False))
+
+
+def _sslcommerz_api_base():
+    return (
+        'https://securepay.sslcommerz.com'
+        if getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
+        else 'https://sandbox.sslcommerz.com'
+    )
+
+
+def _build_sslcommerz_callback_url(request, path):
+    normalized_path = path if str(path).startswith('/') else f'/{path}'
+    public_base = getattr(settings, 'PUBLIC_BASE_URL', '').strip().rstrip('/')
+    if public_base:
+        return f'{public_base}{normalized_path}'
+    return request.build_absolute_uri(normalized_path)
 
 
 def _sandbox_signature(tran_id, amount):
@@ -1458,17 +1479,32 @@ def _verify_sandbox_signature(tran_id, amount, sig):
     return hmac.compare_digest(str(sig).strip(), expected)
 
 
-def _validate_sslcommerz_remote(val_id, expected_amount, tran_id=''):
-    """Validate an SSLCommerz transaction against the official Validation API; returns False if credentials missing."""
+def _verify_sslcommerz_ipn_hash(params, store_passwd):
+    """Verify SSLCommerz verify_sign/verify_key MD5 signature on IPN callbacks."""
+    verify_sign = str(params.get('verify_sign') or '').strip()
+    verify_key = str(params.get('verify_key') or '').strip()
+    if not (verify_sign and verify_key and store_passwd):
+        return False
+    keys = [k.strip() for k in verify_key.split(',') if k.strip()]
+    if not keys:
+        return False
+    hash_params = {k: str(params.get(k) or '') for k in keys}
+    hash_params['store_passwd'] = hashlib.md5(store_passwd.encode('utf-8')).hexdigest()
+    query_str = '&'.join(f'{k}={hash_params[k]}' for k in sorted(hash_params.keys()))
+    expected_hash = hashlib.md5(query_str.encode('utf-8')).hexdigest()
+    return hmac.compare_digest(verify_sign.lower(), expected_hash.lower())
+
+
+def _validate_sslcommerz_remote_detail(val_id, expected_amount, tran_id='', expected_currency='BDT'):
+    """Validate an SSLCommerz transaction against the official Validation API.
+
+    Returns (is_valid: bool, payload: dict, risk_level: int).
+    """
     store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
     store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
     if not (store_id and store_passwd and val_id):
-        return False
-    base = (
-        'https://securepay.sslcommerz.com'
-        if getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
-        else 'https://sandbox.sslcommerz.com'
-    )
+        return False, {}, 0
+    base = _sslcommerz_api_base()
     query = urllib.parse.urlencode({
         'val_id': val_id,
         'store_id': store_id,
@@ -1481,11 +1517,166 @@ def _validate_sslcommerz_remote(val_id, expected_amount, tran_id=''):
         status = str(payload.get('status', '')).upper()
         paid_amount = float(payload.get('amount') or 0)
         resp_tran = str(payload.get('tran_id') or '').strip()
+        resp_currency = str(payload.get('currency') or payload.get('currency_type') or '').upper().strip()
+        try:
+            risk_level = int(payload.get('risk_level') or 0)
+        except (TypeError, ValueError):
+            risk_level = 0
+
         if tran_id and resp_tran and resp_tran != tran_id:
-            return False
-        return status in ('VALID', 'VALIDATED') and abs(paid_amount - float(expected_amount)) <= 1.0
+            return False, payload, risk_level
+        if expected_currency and resp_currency and resp_currency != expected_currency.upper():
+            return False, payload, risk_level
+        is_valid = status in ('VALID', 'VALIDATED') and abs(paid_amount - float(expected_amount)) <= 1.0
+        return is_valid, payload, risk_level
     except Exception:
-        return False
+        return False, {}, 0
+
+
+def _validate_sslcommerz_remote(val_id, expected_amount, tran_id='', expected_currency='BDT'):
+    """Validate an SSLCommerz transaction against the official Validation API; returns False if invalid or risky."""
+    is_valid, _, risk_level = _validate_sslcommerz_remote_detail(
+        val_id, expected_amount, tran_id=tran_id, expected_currency=expected_currency
+    )
+    return bool(is_valid and risk_level == 0)
+
+
+def _query_sslcommerz_transaction(tran_id):
+    """Query SSLCommerz Merchant Transaction Status API by tran_id."""
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+    if not (store_id and store_passwd and tran_id):
+        return {'found': False, 'reason': 'SSLCommerz credentials or tran_id not configured'}
+    base = _sslcommerz_api_base()
+    query = urllib.parse.urlencode({
+        'tran_id': tran_id,
+        'store_id': store_id,
+        'store_passwd': store_passwd,
+        'format': 'json',
+    })
+    with urllib.request.urlopen(f'{base}/validator/api/merchantTransIDvalidationAPI.php?{query}', timeout=12) as resp:
+        payload = json.loads(resp.read().decode('utf-8'))
+
+    elements = payload.get('element') or []
+    chosen = None
+    if isinstance(elements, list) and elements:
+        for el in elements:
+            if str(el.get('status', '')).upper() in ('VALID', 'VALIDATED'):
+                chosen = el
+                break
+        if chosen is None:
+            chosen = elements[0]
+    elif isinstance(payload, dict) and payload.get('status'):
+        chosen = payload
+
+    if not chosen:
+        return {'found': False, 'apiConnect': payload.get('APIConnect'), 'raw': payload}
+
+    try:
+        risk_level = int(chosen.get('risk_level') or 0)
+    except (TypeError, ValueError):
+        risk_level = 0
+    return {
+        'found': True,
+        'apiConnect': payload.get('APIConnect'),
+        'status': str(chosen.get('status', '')).upper(),
+        'valId': str(chosen.get('val_id') or '').strip(),
+        'bankTranId': str(chosen.get('bank_tran_id') or '').strip(),
+        'cardType': str(chosen.get('card_type') or '').strip(),
+        'amount': float(chosen.get('amount') or 0),
+        'currency': str(chosen.get('currency') or chosen.get('currency_type') or 'BDT').upper(),
+        'riskLevel': risk_level,
+        'riskTitle': str(chosen.get('risk_title') or '').strip(),
+        'raw': payload,
+    }
+
+
+def _refund_sslcommerz_transaction(payment, refund_amount=None, remarks='Dispute refund'):
+    """Initiate a refund via SSLCommerz Bank Refund API if credentials and bank_tran_id exist."""
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+    metadata = dict(payment.metadata or {})
+    bank_tran_id = str(metadata.get('bankTranId') or '').strip()
+    if not (store_id and store_passwd and bank_tran_id):
+        return {'attempted': False, 'reason': 'Missing SSLCommerz credentials or bankTranId'}
+
+    target_amount = round(float(refund_amount if refund_amount is not None else payment.amount), 2)
+    if target_amount <= 0:
+        return {'attempted': False, 'reason': 'Invalid refund amount'}
+
+    refe_id = f'VFRFD-{uuid.uuid4().hex[:10].upper()}'
+    base = _sslcommerz_api_base()
+    query = urllib.parse.urlencode({
+        'refund_amount': f'{target_amount:.2f}',
+        'refund_remarks': (remarks or 'VoltFix dispute refund')[:255],
+        'bank_tran_id': bank_tran_id,
+        'store_id': store_id,
+        'store_passwd': store_passwd,
+        'refe_id': refe_id,
+        'format': 'json',
+    })
+    try:
+        with urllib.request.urlopen(f'{base}/validator/api/merchantTransIDvalidationAPI.php?{query}', timeout=12) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+        status = str(payload.get('status', '')).lower()
+        metadata.update({
+            'refundAttemptedAt': timezone.now().isoformat(),
+            'refundRefId': payload.get('refund_ref_id') or refe_id,
+            'refundGatewayStatus': payload.get('status'),
+            'refundAmount': target_amount,
+            'refundRemarks': remarks,
+        })
+        if status not in ('success', 'processing'):
+            metadata['refundErrorReason'] = payload.get('errorReason') or payload.get('failedreason') or 'Refund request rejected by SSLCommerz'
+        payment.metadata = metadata
+        return {
+            'attempted': True,
+            'success': status in ('success', 'processing'),
+            'refundRefId': metadata.get('refundRefId'),
+            'gatewayStatus': payload.get('status'),
+            'raw': payload,
+        }
+    except Exception as exc:
+        metadata['refundAttemptedAt'] = timezone.now().isoformat()
+        metadata['refundErrorReason'] = str(exc)
+        payment.metadata = metadata
+        return {'attempted': True, 'success': False, 'reason': str(exc)}
+
+
+def _hold_sslcommerz_risk_payment(payment, payload, card_type='', bank_tran_id='', val_id=''):
+    """Hold a risk_level >= 1 SSLCommerz payment for admin review without marking invoice PAID."""
+    now = timezone.now()
+    metadata = dict(payment.metadata or {})
+    metadata.update({
+        'provider': 'SSLCommerz',
+        'channel': card_type.strip() or str(payload.get('card_type') or 'SSLCommerz Gateway'),
+        'valId': val_id or metadata.get('valId'),
+        'bankTranId': bank_tran_id or str(payload.get('bank_tran_id') or '') or metadata.get('bankTranId'),
+        'riskLevel': int(payload.get('risk_level') or 1),
+        'riskTitle': str(payload.get('risk_title') or 'Flagged for manual risk verification'),
+        'heldForReview': True,
+        'heldAt': now.isoformat(),
+    })
+    payment.metadata = metadata
+    payment.save(update_fields=['metadata', 'updatedAt'])
+    try:
+        from accounts.models import User
+        for admin_user in User.objects.filter(role='ADMIN', is_active=True):
+            Notification.objects.create(
+                user=admin_user,
+                title='SSLCommerz Payment Held (Risk Review)',
+                message=(
+                    f'Transaction {payment.transactionId} (৳{payment.amount:.2f}) for booking '
+                    f'#{payment.booking.bookingNumber} was flagged risk_level={metadata["riskLevel"]} '
+                    f'({metadata["riskTitle"]}) and held for verification.'
+                ),
+                type='PAYMENT',
+                entityId=str(payment.booking_id),
+                entityType='BOOKING',
+            )
+    except Exception:
+        pass
+    return payment
 
 
 def _sslcommerz_param(request, key):
@@ -1522,7 +1713,7 @@ def sslcommerz_init(request):
         return api_error('Zero-amount invoices should be settled directly without a payment gateway redirect.', code='INVALID_AMOUNT', status_code=400)
 
     tran_id = f"VFSSL-{uuid.uuid4().hex[:12].upper()}"
-    Payment.objects.create(
+    payment = Payment.objects.create(
         booking=booking,
         invoice=invoice,
         customer=request.user,
@@ -1538,21 +1729,17 @@ def sslcommerz_init(request):
     store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
     if store_id and store_passwd:
         is_live = getattr(settings, 'SSLCOMMERZ_IS_LIVE', False)
-        api_url = (
-            'https://securepay.sslcommerz.com/gwprocess/v4/api.php'
-            if is_live
-            else 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
-        )
+        api_url = f'{_sslcommerz_api_base()}/gwprocess/v4/api.php'
         post_data = urllib.parse.urlencode({
             'store_id': store_id,
             'store_passwd': store_passwd,
             'total_amount': f'{amount:.2f}',
             'currency': 'BDT',
             'tran_id': tran_id,
-            'success_url': request.build_absolute_uri('/api/payments/sslcommerz/success'),
-            'fail_url': request.build_absolute_uri('/api/payments/sslcommerz/fail'),
-            'cancel_url': request.build_absolute_uri('/api/payments/sslcommerz/cancel'),
-            'ipn_url': request.build_absolute_uri('/api/payments/sslcommerz/ipn'),
+            'success_url': _build_sslcommerz_callback_url(request, '/api/payments/sslcommerz/success'),
+            'fail_url': _build_sslcommerz_callback_url(request, '/api/payments/sslcommerz/fail'),
+            'cancel_url': _build_sslcommerz_callback_url(request, '/api/payments/sslcommerz/cancel'),
+            'ipn_url': _build_sslcommerz_callback_url(request, '/api/payments/sslcommerz/ipn'),
             'shipping_method': 'NO',
             'product_name': f'VoltFix Service #{booking.bookingNumber}',
             'product_category': 'Household Service',
@@ -1570,6 +1757,12 @@ def sslcommerz_init(request):
                 ssl_res = json.loads(resp.read().decode('utf-8'))
             gateway_url = ssl_res.get('GatewayPageURL')
             if ssl_res.get('status') == 'SUCCESS' and gateway_url:
+                meta = dict(payment.metadata or {})
+                if ssl_res.get('sessionkey'):
+                    meta['sessionKey'] = ssl_res.get('sessionkey')
+                meta['mode'] = 'LIVE' if is_live else 'SANDBOX'
+                payment.metadata = meta
+                payment.save(update_fields=['metadata', 'updatedAt'])
                 return api_success(data={
                     'gatewayUrl': gateway_url,
                     'tranId': tran_id,
@@ -1730,7 +1923,14 @@ def sslcommerz_success(request):
     store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
 
     if store_id and store_passwd:
-        is_valid = _validate_sslcommerz_remote(val_id, payment.amount, tran_id=tran_id)
+        is_valid, payload, risk_level = _validate_sslcommerz_remote_detail(
+            val_id, payment.amount, tran_id=tran_id, expected_currency=payment.currency or 'BDT'
+        )
+        if is_valid and risk_level >= 1:
+            _hold_sslcommerz_risk_payment(payment, payload, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
+            return HttpResponseRedirect(
+                f'{frontend_url}/bookings/{payment.booking_id}?paymentStatus=pending&review=risk&tranId={urllib.parse.quote(tran_id)}'
+            )
     elif _sandbox_allowed():
         is_valid = _verify_sandbox_signature(tran_id, payment.amount, sandbox_sig)
     else:
@@ -1790,19 +1990,123 @@ def sslcommerz_ipn(request):
     status = _sslcommerz_param(request, 'status').upper()
     card_type = _sslcommerz_param(request, 'card_type')
     bank_tran_id = _sslcommerz_param(request, 'bank_tran_id')
+    req_store_id = _sslcommerz_param(request, 'store_id')
+
+    store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
+    store_passwd = getattr(settings, 'SSLCOMMERZ_STORE_PASSWD', '')
+    if not (store_id and store_passwd):
+        return api_error('SSLCommerz credentials not configured for IPN.', code='SANDBOX_DISABLED', status_code=400)
+    if req_store_id and req_store_id != store_id:
+        return api_error('Invalid SSLCommerz store_id in IPN.', code='INVALID_SIGNATURE', status_code=400)
+
+    params_dict = request.POST.dict() if hasattr(request.POST, 'dict') else dict(request.data)
+    if not _verify_sslcommerz_ipn_hash(params_dict, store_passwd):
+        return api_error('Invalid SSLCommerz IPN signature.', code='INVALID_SIGNATURE', status_code=400)
 
     payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(transactionId=tran_id).first()
     if not payment:
         return api_error('Transaction not found', code='NOT_FOUND', status_code=404)
 
-    if status in ('VALID', 'VALIDATED') and _validate_sslcommerz_remote(val_id, payment.amount, tran_id=tran_id):
-        _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
-        return api_success(message='IPN verified and payment settled.')
+    if status in ('VALID', 'VALIDATED'):
+        is_valid, payload, risk_level = _validate_sslcommerz_remote_detail(
+            val_id, payment.amount, tran_id=tran_id, expected_currency=payment.currency or 'BDT'
+        )
+        if is_valid:
+            if risk_level >= 1:
+                _hold_sslcommerz_risk_payment(payment, payload, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
+                return api_success(message='IPN verified; payment held for risk review.')
+            _finalize_sslcommerz_payment(payment, card_type=card_type, bank_tran_id=bank_tran_id, val_id=val_id)
+            return api_success(message='IPN verified and payment settled.')
 
-    if payment.status == PaymentStatus.PENDING:
+    if payment.status == PaymentStatus.PENDING and status in ('FAILED', 'CANCELLED', 'UNATTEMPTED', 'EXPIRED'):
         payment.status = PaymentStatus.FAILED
         payment.save(update_fields=['status', 'updatedAt'])
     return api_success(message='IPN recorded.')
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def sslcommerz_query_status(request, id):
+    """Query SSLCommerz transaction status and reconcile PENDING payments."""
+    payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(id=id).first()
+    if not payment:
+        return api_error('Payment not found', code='NOT_FOUND', status_code=404)
+
+    is_customer = payment.customer_id == request.user.id or payment.booking.customer_id == request.user.id
+    is_provider = payment.booking.electrician and payment.booking.electrician.user_id == request.user.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_provider or is_admin):
+        return api_error('You do not have permission to inspect this payment', code='FORBIDDEN', status_code=403)
+
+    if not payment.transactionId or payment.method != 'SSLCOMMERZ':
+        return api_success(data={'payment': PaymentSerializer(payment).data, 'gateway': None})
+
+    try:
+        gw = _query_sslcommerz_transaction(payment.transactionId)
+    except Exception as exc:
+        return api_error(f'Failed to query SSLCommerz status: {exc}', code='GATEWAY_UNREACHABLE', status_code=502)
+
+    if (
+        gw.get('found')
+        and gw.get('status') in ('VALID', 'VALIDATED')
+        and abs(float(gw.get('amount') or 0) - float(payment.amount)) <= 1.0
+        and payment.status == PaymentStatus.PENDING
+    ):
+        if int(gw.get('riskLevel') or 0) >= 1:
+            _hold_sslcommerz_risk_payment(
+                payment,
+                {'risk_level': gw.get('riskLevel'), 'risk_title': gw.get('riskTitle'), 'card_type': gw.get('cardType'), 'bank_tran_id': gw.get('bankTranId')},
+                card_type=gw.get('cardType', ''),
+                bank_tran_id=gw.get('bankTranId', ''),
+                val_id=gw.get('valId', ''),
+            )
+        else:
+            _finalize_sslcommerz_payment(
+                payment,
+                card_type=gw.get('cardType', ''),
+                bank_tran_id=gw.get('bankTranId', ''),
+                val_id=gw.get('valId', ''),
+            )
+
+    return api_success(data={'payment': PaymentSerializer(payment).data, 'gateway': gw})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def sslcommerz_refund_payment(request, id):
+    """Admin-only gateway refund trigger for an SSLCommerz payment."""
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    payment = Payment.objects.select_for_update().select_related('booking', 'booking__electrician').filter(id=id).first()
+    if not payment:
+        return api_error('Payment not found', code='NOT_FOUND', status_code=404)
+    if payment.method != 'SSLCOMMERZ':
+        return api_error('Gateway refund is only applicable to SSLCommerz payments.', code='INVALID_METHOD', status_code=400)
+    if payment.status == PaymentStatus.REFUNDED:
+        return api_error('Payment has already been refunded.', code='ALREADY_REFUNDED', status_code=400)
+
+    remarks = str(request.data.get('remarks') or 'Admin refund').strip()
+    raw_amount = request.data.get('amount')
+    refund_res = _refund_sslcommerz_transaction(payment, refund_amount=raw_amount, remarks=remarks)
+    if refund_res.get('attempted') and not refund_res.get('success'):
+        payment.save(update_fields=['metadata', 'updatedAt'])
+        return api_error(
+            refund_res.get('reason') or 'SSLCommerz refund failed.',
+            code='GATEWAY_ERROR',
+            status_code=502,
+            data={'refund': refund_res},
+        )
+
+    payment.status = PaymentStatus.REFUNDED
+    payment.save(update_fields=['status', 'metadata', 'updatedAt'])
+    reverse_booking_commission(payment.booking)
+    return api_success(
+        data={'payment': PaymentSerializer(payment).data, 'refund': refund_res},
+        message='SSLCommerz refund processed.',
+    )
 
 
 @api_view(['GET'])
