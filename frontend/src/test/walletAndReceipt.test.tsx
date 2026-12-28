@@ -92,6 +92,8 @@ describe('Customer Receipt & Provider Commission Split', () => {
     );
 
     expect(screen.getByText(/Hours & Work Billing/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Itemized Line Items/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add Line/i })).not.toBeInTheDocument();
     const hoursInput = screen.getByDisplayValue('1');
     fireEvent.change(hoursInput, { target: { value: '2' } });
 

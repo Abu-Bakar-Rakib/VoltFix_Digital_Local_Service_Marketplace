@@ -13,8 +13,6 @@ import {
   CreditCard,
   Banknote,
   Smartphone,
-  Plus,
-  Trash2,
   ShieldCheck,
   Check,
   Copy,
@@ -95,11 +93,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [partsCost, setPartsCost] = useState<number>(initialParts);
   const [hoursInput, setHoursInput] = useState<string>('1');
   const [notes, setNotes] = useState<string>(invoice?.notes || 'Standard 90-day electrical work warranty.');
-  const [items, setItems] = useState<{ description: string; cost: number }[]>(
-    Array.isArray(invoice?.items) && invoice.items.length > 0
-      ? invoice.items
-      : [{ description: 'Labor & diagnostic fee', cost: initialLabor }]
-  );
 
   // Customer Payment Category & Options
   const [paymentCategory, setPaymentCategory] = useState<PaymentCategory>('SSLCOMMERZ');
@@ -133,19 +126,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       setLaborCost(nextLabor);
       setPartsCost(nextParts);
       setNotes(invoice?.notes || 'Standard 90-day electrical work warranty.');
-      setItems(
-        Array.isArray(invoice?.items) && invoice.items.length > 0
-          ? invoice.items.map((it) => ({
-            description: it.description || '',
-            cost: Number(it.cost) || 0,
-          }))
-          : [{
-            description: isDirectBooking
-              ? `Service work (${derivedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`
-              : 'Labor & diagnostic fee',
-            cost: nextLabor,
-          }]
-      );
     }
   }, [isOpen, isElectrician, invoice?.id, defaultAmount, isDirectBooking, effectiveHourlyRate]);
 
@@ -155,50 +135,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const providerDisplayName = electricianName || invoice?.electrician?.user?.name || 'Service Provider';
   const providerDisplayPhone = electricianPhone || invoice?.electrician?.user?.phone;
 
-  const handleAddItem = () => {
-    setItems([...items, { description: '', cost: 0 }]);
-  };
-
-  const handleRemoveItem = (index: number) => {
-    const remaining = items.filter((_, i) => i !== index);
-    setItems(remaining);
-    if (remaining.length > 0) {
-      const sum = remaining.reduce((acc, curr) => acc + (Number(curr.cost) || 0), 0);
-      setPartsCost(Math.max(0, sum - laborCost));
-    }
-  };
-
-  const handleItemChange = (index: number, field: 'description' | 'cost', value: any) => {
-    const updated = [...items];
-    updated[index] = { ...updated[index], [field]: value };
-    setItems(updated);
-
-    const sum = updated.reduce((acc, curr) => acc + (Number(curr.cost) || 0), 0);
-    setPartsCost(Math.max(0, sum - laborCost));
-  };
-
   const handleHoursChange = (val: string) => {
     setHoursInput(val);
     const parsedHours = parseFloat(val);
     if (!Number.isNaN(parsedHours) && parsedHours >= 0 && parsedHours <= 240 && effectiveHourlyRate > 0) {
       const nextLabor = Math.min(MAX_SERVICE_AMOUNT, Math.round(parsedHours * effectiveHourlyRate));
       setLaborCost(nextLabor);
-      const desc = `Service work (${parsedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`;
-      setItems((prev) => {
-        if (prev.length === 0) return [{ description: desc, cost: nextLabor }];
-        return [{ description: desc, cost: nextLabor }, ...prev.slice(1)];
-      });
     }
   };
 
   const handleLaborInputChange = (nextLabor: number) => {
     setLaborCost(nextLabor);
-    if (isDirectBooking) {
-      setItems((prev) => {
-        if (prev.length === 0) return [{ description: 'Service work', cost: nextLabor }];
-        return [{ ...prev[0], cost: nextLabor }, ...prev.slice(1)];
-      });
-    }
   };
 
   // Submit invoice (Electrician)
@@ -230,10 +177,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setIsProcessing(true);
     setError(null);
     try {
+      const parsedHours = parseFloat(hoursInput);
+      const laborLabel =
+        isDirectBooking && !Number.isNaN(parsedHours) && parsedHours > 0
+          ? `Service work (${parsedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`
+          : 'Labor & service fee';
+      const autoItems = [
+        ...(safeLabor > 0 ? [{ description: laborLabel, cost: safeLabor }] : []),
+        ...(safeParts > 0 ? [{ description: 'Parts & materials', cost: safeParts }] : []),
+      ];
       await invoiceService.createInvoice(bookingId, {
         laborCost: safeLabor,
         partsCost: safeParts,
-        items: items.filter((item) => item.description.trim() || Number(item.cost) > 0),
+        items: autoItems.length > 0 ? autoItems : [{ description: laborLabel, cost: safeLabor }],
         notes,
       });
       onSuccess();
@@ -419,10 +375,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-4">
-      <div className="relative my-auto w-full max-w-xl rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl p-5 sm:p-7 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
+      <div className="relative my-auto w-full max-w-xl rounded-3xl bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-white/[0.08] shadow-2xl p-4 sm:p-6 animate-in fade-in zoom-in-95 text-slate-900 dark:text-slate-100 transition-colors">
 
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
               <FileText className="w-5 h-5" />
@@ -444,8 +400,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     : 'Official transaction receipt'
                   : isElectrician && (!invoice || invoice.status !== 'PAID')
                     ? language === 'bn'
-                      ? 'শ্রম, যন্ত্রাংশ ও কাজের বিবরণ লিখুন'
-                      : 'Enter labor, parts & itemized breakdown'
+                      ? 'শ্রম, যন্ত্রাংশ ও ওয়ারেন্টি নোট লিখুন'
+                      : 'Enter labor, parts & warranty notes'
                     : t('selectPaymentMethod')}
               </p>
             </div>
@@ -977,9 +933,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
         ) : (
           /* SERVICE PROVIDER INVOICE CREATION VIEW */
-          <form onSubmit={handleCreateInvoice} className="mt-6 space-y-4">
+          <form onSubmit={handleCreateInvoice} className="mt-4 space-y-3">
             {isDirectBooking && (
-              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 space-y-2.5">
+              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-slate-900 dark:text-white">
                     {language === 'bn' ? 'কাজের ঘণ্টা / পরিমাণ অনুযায়ী বিল' : 'Hours & Work Billing (Provider Managed)'}
@@ -999,7 +955,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     step="0.5"
                     value={hoursInput}
                     onChange={(e) => handleHoursChange(e.target.value)}
-                    className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
+                    className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-500/35 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 tabular-nums"
                   />
                 </div>
               </div>
@@ -1037,53 +993,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             </div>
 
-            {/* Breakdown items */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Itemized Line Items
-                </label>
-                <button
-                  type="button"
-                  onClick={handleAddItem}
-                  className="text-xs text-amber-600 dark:text-amber-400 hover:text-amber-500 flex items-center gap-1 font-semibold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Line
-                </button>
-              </div>
-
-              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                {items.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Item description"
-                      value={item.description}
-                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      className="min-w-0 flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_SERVICE_AMOUNT}
-                      placeholder="Cost"
-                      value={item.cost}
-                      onChange={(e) => handleItemChange(idx, 'cost', handleBoundedNumberChange(e, { min: 0, max: MAX_SERVICE_AMOUNT }))}
-                      className="w-20 shrink-0 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(idx)}
-                      className="p-1.5 text-slate-400 hover:text-rose-500"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Warranty & Notes
@@ -1092,14 +1001,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
               />
             </div>
 
             {(() => {
               const split = computeCommissionBreakdown(laborCost + partsCost);
               return (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+                <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600 dark:text-slate-400">
                       {language === 'bn' ? 'গ্রাহকের মোট বিল:' : 'Customer pays:'}
@@ -1128,7 +1037,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               );
             })()}
 
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-3 pt-1">
               <button
                 type="button"
                 onClick={onClose}
