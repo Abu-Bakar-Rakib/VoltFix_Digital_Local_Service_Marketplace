@@ -1403,11 +1403,12 @@ export const ElectricianDashboard: React.FC = () => {
               const cashNetEarnedAmt = Number(earnings?.cashNetEarned ?? Math.max(0, totalEarnedNet - onlineNetEarnedAmt));
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
+              const pendingWithdrawnAmt = Number(earnings?.pendingWithdrawalTotal ?? 0);
               const nettedDueTotalAmt = Number(earnings?.nettedDueTotal ?? 0);
               const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
               const disputedBookingsList: string[] = Array.isArray(earnings?.disputedBookingNumbers) ? earnings.disputedBookingNumbers : [];
               const netWalletBalanceAmt = Number(
-                earnings?.netWalletBalance ?? Math.max(0, cashNetEarnedAmt + onlineNetEarnedAmt - withdrawnTotalAmt - nettedDueTotalAmt)
+                earnings?.netWalletBalance ?? Math.max(0, cashNetEarnedAmt + onlineNetEarnedAmt - withdrawnTotalAmt - pendingWithdrawnAmt - nettedDueTotalAmt)
               );
               const totalBalanceAmt = netWalletBalanceAmt;
               const paidCashCommission = Number(earnings?.paidCommission ?? 0);
@@ -1461,7 +1462,7 @@ export const ElectricianDashboard: React.FC = () => {
                               </span>
                             </div>
                           )}
-                          {(withdrawnTotalAmt > 0 || disputeLockedAmt > 0 || nettedDueTotalAmt > 0) && (
+                          {(withdrawnTotalAmt > 0 || pendingWithdrawnAmt > 0 || disputeLockedAmt > 0 || nettedDueTotalAmt > 0) && (
                             <div className="flex items-center justify-between gap-2 text-[10px]">
                               <span className="text-slate-500 dark:text-slate-400">
                                 {isBn ? 'উত্তোলনযোগ্য অবশিষ্ট' : 'Withdrawable left'}
@@ -1788,10 +1789,14 @@ export const ElectricianDashboard: React.FC = () => {
             {activeTab === 'withdrawals' && (() => {
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
+              const pendingWithdrawalAmt = Number(earnings?.pendingWithdrawalTotal ?? 0);
               const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
               const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
               const isKycVerified = earnings?.isKycVerified ?? (profile?.verificationStatus === 'APPROVED');
               const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
+              const completedWithdrawalCount = Number(
+                earnings?.completedWithdrawalCount ?? withdrawalHistory.filter((wd) => wd.status === 'COMPLETED').length
+              );
               const canClickWithdraw = !isSuspended && isKycVerified && withdrawableOnlineAmt >= minWithdrawAmt;
 
               return (
@@ -1855,7 +1860,7 @@ export const ElectricianDashboard: React.FC = () => {
                         ৳{withdrawnTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {`${withdrawalHistory.length} ${isBn ? 'টি উইথড্র রেকর্ড' : withdrawalHistory.length === 1 ? 'withdrawal record' : 'withdrawal records'}`}
+                        {`${completedWithdrawalCount} ${isBn ? 'টি সম্পন্ন উইথড্র' : completedWithdrawalCount === 1 ? 'completed withdrawal' : 'completed withdrawals'}${pendingWithdrawalAmt > 0 ? ` · ${isBn ? 'অপেক্ষমাণ' : 'Pending'}: ৳${Math.round(pendingWithdrawalAmt).toLocaleString('en-US')}` : ''}`}
                       </p>
                     </div>
                   </div>

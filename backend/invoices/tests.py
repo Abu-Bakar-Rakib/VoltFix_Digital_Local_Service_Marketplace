@@ -1904,3 +1904,90 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(entry_b.grossAmount, 650.0)
         self.assertEqual(entry_b.commissionAmount, 45.0)
         self.assertEqual(entry_b.netPayout, 605.0)
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, WITHDRAWAL_REVIEW_THRESHOLD=0)
+    def test_total_withdrawn_and_count_exclude_pending_and_rejected_until_approved(self):
+        admin_user = User.objects.create_user(
+            email='adm_twd@test.com',
+            password='Password@123!',
+            name='Admin Total Withdrawn',
+            role='ADMIN',
+        )
+        # Online job 4000 -> net 3600
+        self._issue_invoice(labor=4000.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        # 1. Request 2919 -> PENDING (not counted in withdrawnTotal yet), admin approves -> COMPLETED
+        self.client.force_authenticate(user=self.electrician_user)
+        wd1_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 2919, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd1_res.status_code, 201)
+        self.assertEqual(wd1_res.json()['data']['withdrawnTotal'], 0.0)
+        self.assertEqual(wd1_res.json()['data']['completedWithdrawalCount'], 0)
+        wd1_id = wd1_res.json()['data']['withdrawal']['id']
+
+        self.client.force_authenticate(user=admin_user)
+        self.client.post(
+            f'/api/admin/withdrawals/{wd1_id}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'BKX-1'},
+            format='json',
+        )
+
+        # 2. Request 405 -> PENDING: Total Withdrawn MUST stay 2919 (not 3324!), count stays 1, withdrawable holds 405
+        self.client.force_authenticate(user=self.electrician_user)
+        wd2_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 405, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd2_res.status_code, 201)
+        self.assertEqual(wd2_res.json()['data']['withdrawal']['status'], 'PENDING')
+        self.assertEqual(wd2_res.json()['data']['withdrawnTotal'], 2919.0)
+        self.assertEqual(wd2_res.json()['data']['completedWithdrawalCount'], 1)
+        self.assertEqual(wd2_res.json()['data']['pendingWithdrawalTotal'], 405.0)
+        self.assertEqual(wd2_res.json()['data']['withdrawableBalance'], 276.0)
+
+        earn_pending = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_pending['withdrawnTotal'], 2919.0)
+        self.assertEqual(earn_pending['completedWithdrawalCount'], 1)
+        self.assertEqual(earn_pending['withdrawableBalance'], 276.0)
+
+        list_pending = self.client.get('/api/payments/withdrawals').json()['data']
+        self.assertEqual(list_pending['withdrawnTotal'], 2919.0)
+        self.assertEqual(list_pending['completedWithdrawalCount'], 1)
+        wd2_id = wd2_res.json()['data']['withdrawal']['id']
+
+        # 3. Admin approves wd2 -> Total Withdrawn becomes 3324 (2919 + 405), count becomes 2
+        self.client.force_authenticate(user=admin_user)
+        app2 = self.client.post(
+            f'/api/admin/withdrawals/{wd2_id}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'NGD-2'},
+            format='json',
+        )
+        self.assertEqual(app2.status_code, 200)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_after_approve = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_after_approve['withdrawnTotal'], 3324.0)
+        self.assertEqual(earn_after_approve['completedWithdrawalCount'], 2)
+        self.assertEqual(earn_after_approve['pendingWithdrawalTotal'], 0.0)
+
+        # 4. Rejected withdrawal NEVER adds to withdrawnTotal or completedWithdrawalCount and returns balance
+        wd3_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 200, 'method': 'ROCKET', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd3_res.status_code, 201)
+        wd3_id = wd3_res.json()['data']['withdrawal']['id']
+        self.client.force_authenticate(user=admin_user)
+        self.client.post(f'/api/admin/withdrawals/{wd3_id}/review', {'action': 'REJECT', 'reason': 'Bad account'}, format='json')
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_after_reject = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_after_reject['withdrawnTotal'], 3324.0)
+        self.assertEqual(earn_after_reject['completedWithdrawalCount'], 2)
+        self.assertEqual(earn_after_reject['withdrawableBalance'], 276.0)

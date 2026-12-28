@@ -90,7 +90,8 @@ def get_withdrawal_review_threshold() -> float:
         return 0.0
 
 
-def get_provider_withdrawn_total(profile) -> float:
+def get_provider_reserved_withdrawal_total(profile) -> float:
+    """Sum COMPLETED + PENDING withdrawals so pending payouts stay held from withdrawable balance."""
     if not profile:
         return 0.0
     from django.db.models import Sum
@@ -99,6 +100,23 @@ def get_provider_withdrawn_total(profile) -> float:
         status__in=[WithdrawalStatus.COMPLETED, WithdrawalStatus.PENDING],
     ).aggregate(sum=Sum('amount'))['sum'] or 0.0
     return round(float(total), 2)
+
+
+def get_provider_completed_withdrawal_stats(profile):
+    """Return (total_completed_amount, completed_count) strictly for COMPLETED/PAID withdrawals."""
+    if not profile:
+        return 0.0, 0
+    from django.db.models import Sum, Count
+    agg = WithdrawalRequest.objects.filter(
+        electrician=profile,
+        status=WithdrawalStatus.COMPLETED,
+    ).aggregate(sum=Sum('amount'), cnt=Count('id'))
+    return round(float(agg['sum'] or 0.0), 2), int(agg['cnt'] or 0)
+
+
+def get_provider_withdrawn_total(profile) -> float:
+    total, _ = get_provider_completed_withdrawal_stats(profile)
+    return total
 
 
 def get_provider_netted_due_total(profile) -> float:
@@ -170,6 +188,9 @@ def get_provider_online_balance_details(profile):
         return {
             'online_net': 0.0,
             'withdrawn_total': 0.0,
+            'reserved_total': 0.0,
+            'pending_total': 0.0,
+            'completed_count': 0,
             'netted_due_total': 0.0,
             'dispute_held_amount': 0.0,
             'disputed_bookings': [],
@@ -204,13 +225,18 @@ def get_provider_online_balance_details(profile):
                 )),
                 2,
             )
-    withdrawn_total = get_provider_withdrawn_total(profile)
+    reserved_total = get_provider_reserved_withdrawal_total(profile)
+    withdrawn_total, completed_count = get_provider_completed_withdrawal_stats(profile)
+    pending_total = round(max(0.0, reserved_total - withdrawn_total), 2)
     netted_due_total = get_provider_netted_due_total(profile)
     dispute_held_amount, disputed_bookings = get_provider_dispute_held_online_amount(profile)
-    withdrawable = round(max(0.0, online_net - withdrawn_total - netted_due_total - dispute_held_amount), 2)
+    withdrawable = round(max(0.0, online_net - reserved_total - netted_due_total - dispute_held_amount), 2)
     return {
         'online_net': online_net,
         'withdrawn_total': withdrawn_total,
+        'reserved_total': reserved_total,
+        'pending_total': pending_total,
+        'completed_count': completed_count,
         'netted_due_total': netted_due_total,
         'dispute_held_amount': dispute_held_amount,
         'disputed_bookings': disputed_bookings,
@@ -870,6 +896,9 @@ def get_earnings(request):
 
     bal_details = get_provider_online_balance_details(profile)
     withdrawn_total = bal_details['withdrawn_total']
+    reserved_total = bal_details['reserved_total']
+    pending_withdrawal_total = bal_details['pending_total']
+    completed_withdrawal_count = bal_details['completed_count']
     netted_due_total = bal_details['netted_due_total']
     dispute_locked_amount = bal_details['dispute_held_amount']
     disputed_bookings = bal_details['disputed_bookings']
@@ -891,7 +920,7 @@ def get_earnings(request):
         )
         total_commission = round(commission_paid + commission_due, 2)
         total_net = round(float(active_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
-        total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_total)
+        total_balance = compute_provider_total_balance(active_entries, withdrawn_total=reserved_total)
         # Available/withdrawable balance reflects online net payouts minus withdrawals, auto-netted due, and open dispute holds
         online_entries = active_entries.exclude(paymentMethod__in=['COD', 'CASH'])
         online_net_earned = round(float(online_entries.aggregate(sum=Sum('netPayout'))['sum'] or 0.0), 2)
@@ -982,12 +1011,12 @@ def get_earnings(request):
             2,
         )
         total_net = round(online_net_earned + cash_net_earned, 2)
-        total_balance = round(max(0.0, online_net_earned + cash_gross - withdrawn_total), 2)
+        total_balance = round(max(0.0, online_net_earned + cash_gross - reserved_total), 2)
         deducted_commission = round(max(0.0, total_commission - commission_due), 2)
         commission_paid = deducted_commission
         total_payouts_count = max(paid_invoices.count(), completed_payments.count())
 
-    net_wallet_balance = round(max(0.0, cash_net_earned + online_net_earned - withdrawn_total - netted_due_total), 2)
+    net_wallet_balance = round(max(0.0, cash_net_earned + online_net_earned - reserved_total - netted_due_total), 2)
     cash_ledger_qs = all_entries.filter(
         Q(status__in=[CommissionStatus.DUE, CommissionStatus.SETTLED, CommissionStatus.WAIVED])
         | Q(paymentMethod__in=['COD', 'CASH'])
@@ -1051,6 +1080,8 @@ def get_earnings(request):
         'cashNetEarned': cash_net_earned,
         'cashGrossCollected': cash_gross_collected,
         'withdrawnTotal': withdrawn_total,
+        'completedWithdrawalCount': completed_withdrawal_count,
+        'pendingWithdrawalTotal': pending_withdrawal_total,
         'nettedDueTotal': netted_due_total,
         'disputeLockedAmount': dispute_locked_amount,
         'disputedBookingNumbers': disputed_bookings,
@@ -1174,9 +1205,9 @@ def settle_provider_commission(request):
     else:
         target_amount = total_available_due
 
-    withdrawn_total = get_provider_withdrawn_total(profile)
+    reserved_total = get_provider_reserved_withdrawal_total(profile)
     all_active_before = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
-    current_total_balance = compute_provider_total_balance(all_active_before, withdrawn_total=withdrawn_total)
+    current_total_balance = compute_provider_total_balance(all_active_before, withdrawn_total=reserved_total)
     if method == 'WALLET_BALANCE' and target_amount > current_total_balance + 0.01:
         return api_error(
             f'Your Total Balance (৳{current_total_balance:,.2f}) is less than ৳{target_amount:,.2f}. Please pay via personal Mobile Banking (bKash / Nagad / Rocket).',
@@ -1198,7 +1229,7 @@ def settle_provider_commission(request):
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
     remaining_total = sync_res['commissionDue']
     active_after = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
-    updated_total_balance = compute_provider_total_balance(active_after, withdrawn_total=withdrawn_total)
+    updated_total_balance = compute_provider_total_balance(active_after, withdrawn_total=reserved_total)
 
     try:
         from accounts.models import Notification
@@ -1294,6 +1325,9 @@ def withdraw_online_balance(request):
     bal_details = get_provider_online_balance_details(profile)
     online_net = bal_details['online_net']
     withdrawn_before = bal_details['withdrawn_total']
+    reserved_before = bal_details['reserved_total']
+    completed_count_before = bal_details['completed_count']
+    pending_before = bal_details['pending_total']
     netted_due_before = bal_details['netted_due_total']
     dispute_held = bal_details['dispute_held_amount']
     disputed_bookings = bal_details['disputed_bookings']
@@ -1374,11 +1408,14 @@ def withdraw_online_balance(request):
         status=WithdrawalStatus.PENDING if needs_admin_review else WithdrawalStatus.COMPLETED,
     )
 
-    withdrawn_after = round(withdrawn_before + target_amount, 2)
+    reserved_after = round(reserved_before + target_amount, 2)
+    withdrawn_after = withdrawn_before if needs_admin_review else round(withdrawn_before + target_amount, 2)
+    pending_after = round(pending_before + target_amount, 2) if needs_admin_review else pending_before
+    completed_count_after = completed_count_before if needs_admin_review else completed_count_before + 1
     netted_after = round(netted_due_before + due_to_settle, 2)
-    remaining_withdrawable = round(max(0.0, online_net - withdrawn_after - netted_after - dispute_held), 2)
+    remaining_withdrawable = round(max(0.0, online_net - reserved_after - netted_after - dispute_held), 2)
     active_entries = CommissionLedger.objects.filter(electrician=profile).exclude(status=CommissionStatus.REVERSED)
-    updated_total_balance = compute_provider_total_balance(active_entries, withdrawn_total=withdrawn_after)
+    updated_total_balance = compute_provider_total_balance(active_entries, withdrawn_total=reserved_after)
     remaining_due = get_provider_due_balance(profile)
     method_label = withdrawal.get_method_display()
 
@@ -1443,6 +1480,8 @@ def withdraw_online_balance(request):
             'availableBalance': remaining_withdrawable,
             'totalBalance': updated_total_balance,
             'withdrawnTotal': withdrawn_after,
+            'completedWithdrawalCount': completed_count_after,
+            'pendingWithdrawalTotal': pending_after,
             'nettedDueAmount': due_to_settle,
             'remainingDue': remaining_due,
             'needsAdminReview': needs_admin_review,
@@ -1464,12 +1503,14 @@ def list_provider_withdrawals(request):
         return api_error('Only service providers can view withdrawals', code='FORBIDDEN', status_code=403)
     enforce_expired_due_grace_periods([profile], actor=request.user)
     profile.refresh_from_db()
-    online_net, withdrawn_total, withdrawable = get_provider_online_withdrawable_balance(profile)
+    bal_details = get_provider_online_balance_details(profile)
     rows = WithdrawalRequest.objects.filter(electrician=profile).order_by('-createdAt')
     return api_success(data={
-        'withdrawableBalance': withdrawable,
-        'onlineNetEarned': online_net,
-        'withdrawnTotal': withdrawn_total,
+        'withdrawableBalance': bal_details['withdrawable'],
+        'onlineNetEarned': bal_details['online_net'],
+        'withdrawnTotal': bal_details['withdrawn_total'],
+        'completedWithdrawalCount': bal_details['completed_count'],
+        'pendingWithdrawalTotal': bal_details['pending_total'],
         'minWithdrawalAmount': get_min_withdrawal_amount(),
         'isSuspended': bool(profile.isSuspended),
         'withdrawals': WithdrawalRequestSerializer(rows, many=True).data,
