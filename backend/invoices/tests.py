@@ -797,7 +797,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn4['commissionDue'], 0.0)
         self.assertEqual(earn4['totalNet'], 7560.0)
 
-    @override_settings(DEBUG=True, COMMISSION_DUE_SUSPEND_LIMIT=500.0, COMMISSION_DUE_WARN_LIMIT=400.0)
+    @override_settings(DEBUG=True, COMMISSION_DUE_SUSPEND_LIMIT=500.0, COMMISSION_DUE_WARN_LIMIT=400.0, WITHDRAWAL_REVIEW_THRESHOLD=5000.0)
     def test_commission_due_auto_suspension_at_500_and_partial_reactivation(self):
         from bookings.models import BookingType
         from accounts.models import AuditLog
@@ -1221,7 +1221,7 @@ class PaymentBusinessLogicTests(TestCase):
             self.assertEqual(card_res.json()['data']['remainingTotalDue'], 0.0)
             self.assertEqual(card_res.json()['data']['totalBalance'], 700.0)
 
-    @override_settings(ALLOW_SANDBOX_PAYMENTS=True)
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, WITHDRAWAL_REVIEW_THRESHOLD=5000.0)
     def test_online_mobile_banking_withdrawal_excludes_cash_and_needs_no_admin_approval(self):
         admin_user = User.objects.create_user(
             email='admin_wd@test.com',

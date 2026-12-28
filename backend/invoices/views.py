@@ -1396,6 +1396,20 @@ def withdraw_online_balance(request):
             entityType='WithdrawalRequest',
             entityId=str(withdrawal.id),
         )
+        if needs_admin_review:
+            from accounts.models import User
+            for admin_user in User.objects.filter(role='ADMIN', is_active=True):
+                Notification.objects.create(
+                    user=admin_user,
+                    title=f'Withdrawal Approval Needed ({ref_code})',
+                    message=(
+                        f'{request.user.name} requested ৳{target_amount:,.0f} payout via {method_label} '
+                        f'(••••{digits[-4:]}){due_note}. Review and approve with Payout TrxID.'
+                    ),
+                    type='PAYMENT',
+                    entityType='WithdrawalRequest',
+                    entityId=str(withdrawal.id),
+                )
         AuditLog.objects.create(
             user=request.user,
             action='PROVIDER_ONLINE_WITHDRAWAL',
