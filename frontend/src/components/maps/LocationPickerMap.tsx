@@ -5,6 +5,7 @@ import { Navigation, MapPin } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { ManualLocationButton } from './ManualLocationPicker';
 import { reverseGeocodeLocation, ResolvedAddress } from '../../utils/geocoding';
+import { resolveCurrentLocation } from '../../utils/geolocation';
 
 // Custom glowing pin icon for location picker
 const createPickerPinIcon = () => {
@@ -87,6 +88,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
   const [isLocating, setIsLocating] = useState(false);
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const [locateNotice, setLocateNotice] = useState<string | null>(null);
   const [showManualPicker, setShowManualPicker] = useState(false);
   const geocodeSeqRef = useRef(0);
 
@@ -108,29 +110,26 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
     }
   };
 
-  const handleGetCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setLocateError('GPS not supported — use Set Location to choose manually.');
-      setShowManualPicker(true);
-      return;
-    }
-
+  const handleGetCurrentLocation = async () => {
     setIsLocating(true);
     setLocateError(null);
+    setLocateNotice(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsLocating(false);
-        setShowManualPicker(false);
-        handleLocationPicked(pos.coords.latitude, pos.coords.longitude);
-      },
-      () => {
-        setIsLocating(false);
-        setLocateError('GPS unavailable — tap Set Location or click/drag the map pin.');
-        setShowManualPicker(true);
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
+    try {
+      const resolved = await resolveCurrentLocation();
+      setShowManualPicker(false);
+      handleLocationPicked(resolved.lat, resolved.lng);
+      if (resolved.source === 'network') {
+        setLocateNotice(
+          `Centered on approximate network location${resolved.city ? ` (${resolved.city})` : ''} — drag the pin or tap Set Location to fine-tune.`
+        );
+      }
+    } catch {
+      setLocateError('GPS unavailable — tap Set Location or click/drag the map pin.');
+      setShowManualPicker(true);
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   return (
@@ -149,6 +148,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
             onClose={() => setShowManualPicker(false)}
             onSelectLocation={(newLat, newLng, areaLabel) => {
               setLocateError(null);
+              setLocateNotice(null);
               handleLocationPicked(newLat, newLng, areaLabel);
             }}
             buttonClassName="font-semibold text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2.5 py-1 rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
@@ -166,6 +166,9 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
         </div>
       </div>
 
+      {locateNotice && (
+        <p className="text-amber-600 dark:text-amber-400 text-[11px]">{locateNotice}</p>
+      )}
       {locateError && (
         <p className="text-rose-500 text-[11px]">{locateError}</p>
       )}

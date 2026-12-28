@@ -3,6 +3,7 @@ import { loadGoogleMapsScript } from '../../services/googleMapsLoader';
 import { Navigation, MapPin } from 'lucide-react';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { ManualLocationButton } from './ManualLocationPicker';
+import { resolveCurrentLocation } from '../../utils/geolocation';
 
 interface GoogleLocationPickerMapProps {
   apiKey: string;
@@ -96,25 +97,17 @@ export const GoogleLocationPickerMap: React.FC<GoogleLocationPickerMapProps> = (
     }
   }, [lat, lng]);
 
-  const handleGetCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setShowManualPicker(true);
-      return;
-    }
-
+  const handleGetCurrentLocation = async () => {
     setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsLocating(false);
-        setShowManualPicker(false);
-        onChange(pos.coords.latitude, pos.coords.longitude);
-      },
-      () => {
-        setIsLocating(false);
-        setShowManualPicker(true);
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
+    try {
+      const resolved = await resolveCurrentLocation();
+      setShowManualPicker(false);
+      onChange(resolved.lat, resolved.lng);
+    } catch {
+      setShowManualPicker(true);
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   if (loadError) {

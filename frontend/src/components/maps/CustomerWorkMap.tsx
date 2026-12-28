@@ -6,6 +6,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { formatBdDateTime, getBdStartOfToday } from '../../utils/dateTime';
 import { findProviderQuote } from '../../utils/bookingUtils';
 import { calculateDistanceKm } from '../../utils/distance';
+import { resolveCurrentLocation } from '../../utils/geolocation';
 import {
   MapPin,
   Wrench,
@@ -315,49 +316,44 @@ export function useCustomerWorkMap({
     }
   };
 
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      setIsSettingLocation(true);
-      setLocationNotice(
-        isBn
-          ? 'জিপিএস চালু নেই — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
-          : 'GPS unavailable — zoom & move the map to place the pin, then click Set'
-      );
-      return;
-    }
+  const handleUseMyLocation = async () => {
     setLocating(true);
     setLocationNotice(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const nextLat = Number(pos.coords.latitude.toFixed(6));
-        const nextLng = Number(pos.coords.longitude.toFixed(6));
-        setIsSettingLocation(false);
-        setLiveLocation([nextLat, nextLng]);
-        setActiveCoords([nextLat, nextLng]);
-        try {
-          if (onUpdateLocation) {
-            await onUpdateLocation(nextLat, nextLng);
-          }
+    try {
+      const resolved = await resolveCurrentLocation();
+      const nextLat = resolved.lat;
+      const nextLng = resolved.lng;
+      setIsSettingLocation(false);
+      setLiveLocation([nextLat, nextLng]);
+      setActiveCoords([nextLat, nextLng]);
+      try {
+        if (onUpdateLocation) {
+          await onUpdateLocation(nextLat, nextLng);
+        }
+        if (resolved.source === 'network') {
+          setLocationNotice(
+            isBn
+              ? `নেটওয়ার্ক থেকে আনুমানিক অবস্থান সেট হয়েছে${resolved.city ? ` (${resolved.city})` : ''} — প্রয়োজনে পিন ড্র্যাগ করে ঠিক করুন`
+              : `Approximate network location set${resolved.city ? ` (${resolved.city})` : ''} — drag pin if needed`
+          );
+        } else {
           setLocationNotice(
             isBn ? 'আপনার বর্তমান জিপিএস অবস্থান সেট করা হয়েছে' : 'Updated to your current GPS location'
           );
-        } catch {
-          setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current GPS location');
-        } finally {
-          setLocating(false);
         }
-      },
-      () => {
-        setLocating(false);
-        setIsSettingLocation(true);
-        setLocationNotice(
-          isBn
-            ? 'লোকেশন অনুমতি মেলেনি — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
-            : 'Location permission not granted — zoom & move map to place the pin, then click Set'
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+      } catch {
+        setLocationNotice(isBn ? 'অবস্থান আপডেট হয়েছে (শুধু ম্যাপ)' : 'Centered map on your current location');
+      }
+    } catch {
+      setIsSettingLocation(true);
+      setLocationNotice(
+        isBn
+          ? 'লোকেশন অনুমতি মেলেনি — মাউস দিয়ে জুম করে পিন ঠিক অবস্থানে এনে Set চাপুন'
+          : 'Location unavailable — zoom & move map to place the pin, then click Set'
+      );
+    } finally {
+      setLocating(false);
+    }
   };
 
   return {

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
 import { getPublicAreaCoords } from '../../utils/publicAreaCoords';
+import { resolveCurrentLocation } from '../../utils/geolocation';
 
 // Fix Leaflet standard marker icon paths in Vite
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -143,42 +144,35 @@ export const ElectricianMap: React.FC<ElectricianMapProps> = ({
     setTimeout(() => setLocationToast(null), 3500);
   };
 
-  const handleUseDeviceLocation = () => {
-    if (!navigator.geolocation) {
-      setIsPickingLocation(true);
-      setLocationToast(null);
-      return;
-    }
-
+  const handleUseDeviceLocation = async () => {
     setIsLocating(true);
     setLocationToast(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsLocating(false);
-        setIsPickingLocation(false);
-        setLocalFixed(true);
-        if (onSetLocationFixed) {
-          onSetLocationFixed(true);
-        }
-        if (onLocationChange) {
-          onLocationChange(pos.coords.latitude, pos.coords.longitude);
-        }
-        setLocationToast(t('locationFixedSuccess') || 'Device location fixed successfully!');
-        setTimeout(() => setLocationToast(null), 4000);
-      },
-      (err) => {
-        setIsLocating(false);
-        console.warn('Geolocation error:', err);
-        setIsPickingLocation(true);
-        setLocationToast(null);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
+    try {
+      const resolved = await resolveCurrentLocation();
+      setIsPickingLocation(false);
+      setLocalFixed(true);
+      if (onSetLocationFixed) {
+        onSetLocationFixed(true);
       }
-    );
+      if (onLocationChange) {
+        onLocationChange(resolved.lat, resolved.lng);
+      }
+      const msg =
+        resolved.source === 'network'
+          ? isBn
+            ? `নেটওয়ার্ক থেকে আনুমানিক অবস্থান সেট হয়েছে${resolved.city ? ` (${resolved.city})` : ''}`
+            : `Approximate network location set${resolved.city ? ` (${resolved.city})` : ''} — HTTP LAN blocks exact GPS`
+          : t('locationFixedSuccess') || 'Device location fixed successfully!';
+      setLocationToast(msg);
+      setTimeout(() => setLocationToast(null), 4500);
+    } catch (err) {
+      console.warn('Geolocation error:', err);
+      setIsPickingLocation(true);
+      setLocationToast(null);
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   return (

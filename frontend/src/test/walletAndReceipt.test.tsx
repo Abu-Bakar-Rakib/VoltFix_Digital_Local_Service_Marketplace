@@ -300,7 +300,7 @@ describe('WithdrawModal Mobile Banking Popup', () => {
   it('hides Mobile Banking/Card options in InvoiceModal until customer clicks Pay via SSLCommerz', async () => {
     const unpaidInvoice: Invoice = {
       ...paidInvoice,
-      status: 'ISSUED',
+      status: 'APPROVED',
     };
     const spy = vi.spyOn(invoiceService, 'initSslCommerzPayment').mockResolvedValueOnce({
       gatewayUrl: 'http://localhost:8000/api/payments/sslcommerz/sandbox-checkout?tran_id=test-1',
