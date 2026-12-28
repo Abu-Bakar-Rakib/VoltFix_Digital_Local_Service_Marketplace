@@ -93,12 +93,14 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
   const progressPercent = (currentIdx / (STAGE_META.length - 1)) * 100;
 
   const getStageTime = (stepStatus: BookingStatus): string => {
-    const entry = statusHistory
-      ?.slice()
-      .reverse()
-      .find((h) => h.toStatus === stepStatus);
-    if (entry?.createdAt) return formatBdTime(entry.createdAt);
-    if (stepStatus === 'PENDING' && createdAt) return formatBdTime(createdAt);
+    const ordered = (statusHistory || [])
+      .slice()
+      .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
+    const entry =
+      ordered.find((h) => h.toStatus === stepStatus && h.fromStatus !== stepStatus) ||
+      ordered.find((h) => h.toStatus === stepStatus);
+    if (entry?.createdAt) return formatBdTime(entry.createdAt, isBn ? 'bn' : 'en');
+    if (stepStatus === 'PENDING' && createdAt) return formatBdTime(createdAt, isBn ? 'bn' : 'en');
     return '';
   };
 

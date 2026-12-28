@@ -33,6 +33,7 @@ interface InvoiceModalProps {
   defaultAmount?: number;
   electricianName?: string;
   electricianPhone?: string;
+  onDispute?: () => void;
 }
 
 type PaymentCategory = 'SSLCOMMERZ' | 'MOBILE_BANKING' | 'CARD' | 'COD';
@@ -83,6 +84,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   defaultAmount = 200,
   electricianName,
   electricianPhone,
+  onDispute,
 }) => {
   const { t, language } = useLanguage();
   const effectiveHourlyRate = Math.max(0, Math.round(Number(hourlyRate || defaultAmount || 200)));
@@ -615,6 +617,28 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
 
+              {invoice && (
+                <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.06] space-y-1 text-xs">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                    <span>{language === 'bn' ? 'কাজের মজুরি / সার্ভিস চার্জ:' : 'Labor & Service Cost:'}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      ৳{Number(invoice.laborCost || 0).toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                    <span>{language === 'bn' ? 'যন্ত্রাংশ / পার্টস খরচ:' : 'Parts & Materials:'}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      ৳{Number(invoice.partsCost || 0).toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  {invoice.notes && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                      {invoice.notes}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -912,26 +936,41 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
             )}
-            <button
-              type="button"
-              onClick={handlePay}
-              disabled={isProcessing || !canPay || !invoice}
-              className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
-                }`}
-            >
-              {isProcessing ? (
-                'Processing Transaction...'
-              ) : paymentCategory === 'COD' ? (
-                `Confirm Cash (৳${totalPayable.toFixed(2)})`
-              ) : paymentCategory === 'MOBILE_BANKING' ? (
-                `Pay ৳${totalPayable.toFixed(2)} with ${mobileProvider}`
-              ) : (
-                paymentCategory === 'SSLCOMMERZ'
-                  ? `Pay ৳${totalPayable.toFixed(2)} via SSLCommerz`
-                  : `Pay ৳${totalPayable.toFixed(2)} via Card`
+            <div className="flex flex-col sm:flex-row gap-2">
+              {onDispute && invoice && invoice.status !== 'PAID' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onDispute();
+                  }}
+                  className="sm:w-auto px-4 py-3 rounded-xl border border-amber-400/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'বিল নিয়ে অভিযোগ' : 'Dispute Bill'}</span>
+                </button>
               )}
-              <CheckCircle2 className="w-4 h-4 ml-1.5" />
-            </button>
+              <button
+                type="button"
+                onClick={handlePay}
+                disabled={isProcessing || !canPay || !invoice}
+                className={`btn-primary !w-full !py-3.5 font-bold justify-center text-sm shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${paymentCategory === 'COD' ? '!bg-emerald-600 hover:!bg-emerald-500 !text-white' : ''
+                  }`}
+              >
+                {isProcessing ? (
+                  'Processing Transaction...'
+                ) : paymentCategory === 'COD' ? (
+                  `Confirm Cash (৳${totalPayable.toFixed(2)})`
+                ) : paymentCategory === 'MOBILE_BANKING' ? (
+                  `Pay ৳${totalPayable.toFixed(2)} with ${mobileProvider}`
+                ) : (
+                  paymentCategory === 'SSLCOMMERZ'
+                    ? `Pay ৳${totalPayable.toFixed(2)} via SSLCommerz`
+                    : `Pay ৳${totalPayable.toFixed(2)} via Card`
+                )}
+                <CheckCircle2 className="w-4 h-4 ml-1.5" />
+              </button>
+            </div>
           </div>
         ) : (
           /* SERVICE PROVIDER INVOICE CREATION VIEW */

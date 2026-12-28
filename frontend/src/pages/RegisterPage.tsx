@@ -57,6 +57,12 @@ export const RegisterPage: React.FC = () => {
   const [tradeLicenseNumber, setTradeLicenseNumber] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [nidFrontFile, setNidFrontFile] = useState<File | null>(null);
+  const [nidFrontPreview, setNidFrontPreview] = useState<string | null>(null);
+  const [nidBackFile, setNidBackFile] = useState<File | null>(null);
+  const [nidBackPreview, setNidBackPreview] = useState<string | null>(null);
+  const [selfieFile, setSelfieFile] = useState<File | null>(null);
+  const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
@@ -138,6 +144,15 @@ export const RegisterPage: React.FC = () => {
         }
         if (avatarFile) {
           formData.append('avatar', avatarFile);
+        }
+        if (nidFrontFile) {
+          formData.append('nidFront', nidFrontFile);
+        }
+        if (nidBackFile) {
+          formData.append('nidBack', nidBackFile);
+        }
+        if (selfieFile) {
+          formData.append('selfie', selfieFile);
         }
 
         await registerUser(formData);
@@ -516,6 +531,62 @@ export const RegisterPage: React.FC = () => {
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                         {isBn ? 'সার্ভিস প্রোভাইডার যাচাইকরণের জন্য প্রয়োজন।' : 'Required for service provider verification.'}
                       </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {[
+                        {
+                          label: isBn ? 'এনআইডি সামনে (Front)' : 'NID Front Photo',
+                          file: nidFrontFile,
+                          preview: nidFrontPreview,
+                          onPick: (f: File | null) => {
+                            setNidFrontFile(f);
+                            setNidFrontPreview(f ? URL.createObjectURL(f) : null);
+                          },
+                        },
+                        {
+                          label: isBn ? 'এনআইডি পেছনে (Back)' : 'NID Back Photo',
+                          file: nidBackFile,
+                          preview: nidBackPreview,
+                          onPick: (f: File | null) => {
+                            setNidBackFile(f);
+                            setNidBackPreview(f ? URL.createObjectURL(f) : null);
+                          },
+                        },
+                        {
+                          label: isBn ? 'সেলফি / মুখের ছবি' : 'Selfie Photo',
+                          file: selfieFile,
+                          preview: selfiePreview,
+                          onPick: (f: File | null) => {
+                            setSelfieFile(f);
+                            setSelfiePreview(f ? URL.createObjectURL(f) : null);
+                          },
+                        },
+                      ].map((item) => (
+                        <label
+                          key={item.label}
+                          className="p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#090D16] hover:border-amber-500 transition-colors cursor-pointer flex flex-col items-center justify-center text-center gap-1.5"
+                        >
+                          {item.preview ? (
+                            <img
+                              src={item.preview}
+                              alt={item.label}
+                              className="w-14 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
+                            />
+                          ) : (
+                            <Camera className="w-4 h-4 text-amber-500" />
+                          )}
+                          <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 leading-tight">
+                            {item.file ? item.file.name : item.label}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => item.onPick(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                      ))}
                     </div>
 
                     <div>

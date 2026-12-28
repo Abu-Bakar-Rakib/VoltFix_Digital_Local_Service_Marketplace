@@ -134,6 +134,7 @@ class WithdrawalMethod(models.TextChoices):
 
 
 class WithdrawalStatus(models.TextChoices):
+    PENDING = 'PENDING', 'Pending'
     COMPLETED = 'COMPLETED', 'Completed'
     FAILED = 'FAILED', 'Failed'
 

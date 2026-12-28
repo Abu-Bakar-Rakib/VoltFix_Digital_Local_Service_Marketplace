@@ -37,6 +37,26 @@ describe('workTimer utilities', () => {
     expect(formatWorkDuration(state.elapsedSeconds)).toBe('01:05:12');
   });
 
+  it('keeps completion time and worked duration locked even when cash payment adds a COMPLETED audit entry', () => {
+    const startIso = '2026-12-28T06:32:58Z';
+    const completedIso = '2026-12-28T06:33:00Z';
+    const paymentAuditIso = '2026-12-28T06:35:38Z';
+    const state = getWorkTimerState(
+      'COMPLETED',
+      [
+        { id: '1', bookingId: 'b1', fromStatus: 'ON_THE_WAY', toStatus: 'IN_PROGRESS', changedByUserId: 'u1', createdAt: startIso },
+        { id: '2', bookingId: 'b1', fromStatus: 'IN_PROGRESS', toStatus: 'COMPLETED', changedByUserId: 'u1', createdAt: completedIso },
+        { id: '3', bookingId: 'b1', fromStatus: 'COMPLETED', toStatus: 'COMPLETED', changedByUserId: 'c1', createdAt: paymentAuditIso },
+      ],
+      Date.parse('2026-12-28T06:40:00Z'),
+      paymentAuditIso
+    );
+    expect(state.phase).toBe('STOPPED');
+    expect(state.completedAt).toBe(completedIso);
+    expect(state.elapsedSeconds).toBe(2);
+    expect(formatWorkDuration(state.elapsedSeconds)).toBe('00:00:02');
+  });
+
   it('returns IDLE before work starts', () => {
     expect(getWorkTimerState('ACCEPTED', []).phase).toBe('IDLE');
     expect(getWorkTimerState('PENDING', []).phase).toBe('IDLE');

@@ -164,22 +164,24 @@ def dispatch_scheduled_job_reminders(user=None, bookings=None, now=None):
                 f'~{mins_left} min ({date_str}, {time_str}).'
             )
 
-        if Notification.objects.filter(
-            user=provider_user,
-            type=rem_type,
-            entityType='BOOKING',
-            entityId=str(b.id),
-        ).exists():
-            continue
+        from django.db import transaction
+        with transaction.atomic():
+            if Notification.objects.select_for_update().filter(
+                user=provider_user,
+                type=rem_type,
+                entityType='BOOKING',
+                entityId=str(b.id),
+            ).exists():
+                continue
 
-        Notification.objects.create(
-            user=provider_user,
-            title=title,
-            message=message,
-            type=rem_type,
-            entityType='BOOKING',
-            entityId=str(b.id),
-        )
-        sent += 1
+            Notification.objects.create(
+                user=provider_user,
+                title=title,
+                message=message,
+                type=rem_type,
+                entityType='BOOKING',
+                entityId=str(b.id),
+            )
+            sent += 1
 
     return sent

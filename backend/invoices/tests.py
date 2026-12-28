@@ -1341,3 +1341,71 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn['commissionDue'], 45.0)
         self.assertEqual(earn['cashNetEarned'], 955.0)
         self.assertEqual(earn['cashGrossCollected'], 1000.0)
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True)
+    def test_pending_cash_list_and_large_withdrawal_admin_review(self):
+        admin_user = User.objects.create_user(
+            email='adm_wd_rev@test.com',
+            password='Password@123!',
+            name='Admin Reviewer',
+            role='ADMIN',
+        )
+        # 1. Online job 7000 -> net 6300 (> 5000 review threshold)
+        self._issue_invoice(labor=7000.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        # 2. Cash job pending provider acknowledgement
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Pending cash visibility check',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 2',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        inv_cash = Invoice.objects.create(
+            booking=b_cash,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=500.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=50.0,
+            totalAmount=500.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self.client.force_authenticate(user=self.customer)
+        cash_res = self.client.post(
+            '/api/payments/',
+            {'bookingId': str(b_cash.id), 'invoiceId': str(inv_cash.id), 'amount': 500.0, 'method': 'COD'},
+            format='json',
+        )
+        self.assertEqual(cash_res.status_code, 201)
+
+        # Provider requests > 5000 withdrawal -> enters PENDING admin review
+        self.client.force_authenticate(user=self.electrician_user)
+        wd_res = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 6000, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_res.status_code, 201)
+        self.assertEqual(wd_res.json()['data']['withdrawal']['status'], 'PENDING')
+        self.assertTrue(wd_res.json()['data']['needsAdminReview'])
+        wd_id = wd_res.json()['data']['withdrawal']['id']
+
+        # Admin sees pending cash payment + pending large withdrawal and approves it
+        self.client.force_authenticate(user=admin_user)
+        comm_data = self.client.get('/api/admin/commissions').json()['data']
+        self.assertEqual(len(comm_data['pendingCashPayments']), 1)
+        self.assertEqual(comm_data['pendingCashPayments'][0]['bookingNumber'], b_cash.bookingNumber)
+
+        wd_list = self.client.get('/api/admin/withdrawals').json()['data']
+        self.assertTrue(any(w['id'] == wd_id and w['status'] == 'PENDING' for w in wd_list['withdrawals']))
+        approve_res = self.client.post(f'/api/admin/withdrawals/{wd_id}/review', {'action': 'APPROVE'}, format='json')
+        self.assertEqual(approve_res.status_code, 200)
+        self.assertEqual(approve_res.json()['data']['status'], 'COMPLETED')

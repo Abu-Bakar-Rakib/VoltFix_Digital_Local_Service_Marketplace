@@ -22,5 +22,10 @@ urlpatterns = [
     path('avatar', views.admin_update_avatar),
     path('categories', views.admin_categories_view),
     path('categories/<uuid:id>', views.admin_category_detail_view),
+    path('bookings', views.admin_bookings_list),
+    path('bookings/<uuid:id>/reassign', views.admin_reassign_booking),
+    path('bookings/<uuid:id>/cancel', views.admin_cancel_booking),
+    path('withdrawals', invoice_views.admin_withdrawals_list),
+    path('withdrawals/<uuid:id>/review', invoice_views.admin_review_withdrawal),
 ]
 

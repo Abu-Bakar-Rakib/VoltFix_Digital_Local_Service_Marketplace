@@ -10,7 +10,6 @@ import { ChatDrawer } from '../components/chat/ChatDrawer';
 import { InvoiceModal } from '../components/invoice/InvoiceModal';
 import { ReviewModal } from '../components/review/ReviewModal';
 import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
-import { DispatchNotificationModal } from '../components/notifications/DispatchNotificationModal';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
 import { computeCommissionBreakdown, getBookingAgreedAmount, isBidBooking } from '../utils/bookingUtils';
@@ -18,7 +17,7 @@ import {
   formatAutoDiscardCountdown,
   getPendingAutoDiscardRemainingMs,
 } from '../utils/bookingUtils';
-import { getBookingDistanceKm } from '../utils/distance';
+import { getBookingDistanceKm, formatDistanceKm } from '../utils/distance';
 import {
   Calendar,
   Clock,
@@ -52,8 +51,8 @@ export const BookingDetailPage: React.FC = () => {
   );
   const [invoiceModalOpen, setInvoiceModalOpen] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
-  const [dispatchModalOpen, setDispatchModalOpen] = useState<boolean>(
-    searchParams.get('showDispatch') === 'true'
+  const [requestSentBanner, setRequestSentBanner] = useState<boolean>(
+    searchParams.get('requestSent') === 'true' || searchParams.get('showDispatch') === 'true'
   );
 
   const [gatewayBanner, setGatewayBanner] = useState<{ status: 'success' | 'failed' | 'cancelled'; tranId?: string } | null>(null);
@@ -61,12 +60,17 @@ export const BookingDetailPage: React.FC = () => {
   useEffect(() => {
     const pStatus = searchParams.get('paymentStatus');
     const pTranId = searchParams.get('tranId') || undefined;
-    const hasDispatch = searchParams.get('showDispatch') === 'true';
-    if (hasDispatch || pStatus) {
+    const hasRequestSent =
+      searchParams.get('requestSent') === 'true' || searchParams.get('showDispatch') === 'true';
+    if (hasRequestSent) {
+      setRequestSentBanner(true);
+    }
+    if (hasRequestSent || pStatus) {
       if (pStatus === 'success' || pStatus === 'failed' || pStatus === 'cancelled') {
         setGatewayBanner({ status: pStatus, tranId: pTranId });
       }
       const next = new URLSearchParams(searchParams);
+      next.delete('requestSent');
       next.delete('showDispatch');
       next.delete('paymentStatus');
       next.delete('tranId');
@@ -84,6 +88,7 @@ export const BookingDetailPage: React.FC = () => {
   const [reasonModalMode, setReasonModalMode] = useState<'cancel' | 'reject' | null>(null);
   const [reasonInput, setReasonInput] = useState<string>('');
   const [submittingCancelOrReject, setSubmittingCancelOrReject] = useState<boolean>(false);
+  const [startOtpInput, setStartOtpInput] = useState<string>('');
 
   const fetchBooking = () => {
     if (id) {
@@ -165,10 +170,11 @@ export const BookingDetailPage: React.FC = () => {
   };
 
   // Handle status update
-  const handleUpdateStatus = async (toStatus: string, reason?: string) => {
+  const handleUpdateStatus = async (toStatus: string, reason?: string, otp?: string) => {
     setActionError(null);
     try {
-      await bookingService.updateStatus(booking.id, toStatus, reason);
+      await bookingService.updateStatus(booking.id, toStatus, reason, otp);
+      setStartOtpInput('');
       fetchBooking();
     } catch (err: any) {
       setActionError(err.response?.data?.error?.message || 'Failed to update status.');
@@ -259,6 +265,24 @@ export const BookingDetailPage: React.FC = () => {
           })()}
         </div>
 
+        {requestSentBanner && booking.status === 'PENDING' && (
+          <div className="px-4 py-3 rounded-xl border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {isBn
+                ? 'অনুরোধ পাঠানো হয়েছে, প্রোভাইডারের উত্তরের অপেক্ষায়।'
+                : 'Request sent, waiting for reply.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRequestSentBanner(false)}
+              className="text-xs opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {actionError && (
           <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -289,9 +313,6 @@ export const BookingDetailPage: React.FC = () => {
                   <Navigation className="w-4 h-4 text-amber-500" />
                   <span>{isBn ? 'রুট প্রিভিউ' : 'Route Preview'}</span>
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  {isBn ? 'নমুনা প্রিভিউ — লাইভ ট্র্যাকিং নয়' : 'Sample preview — not live tracking'}
-                </span>
               </div>
 
               <LiveTrackingMap
@@ -318,13 +339,13 @@ export const BookingDetailPage: React.FC = () => {
                 <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="font-semibold text-slate-800 dark:text-slate-100">
                   {isBn
-                    ? `নির্ধারিত সময়: ${formatBdDateTime(booking.scheduledAt)} — কারিগর এখনো যাত্রা শুরু করেননি`
-                    : `Scheduled for ${formatBdDateTime(booking.scheduledAt)} — provider has not started yet`}
+                    ? `নির্ধারিত সময়: ${formatBdDateTime(booking.scheduledAt, 'bn')} — কারিগর এখনো যাত্রা শুরু করেননি`
+                    : `Scheduled for ${formatBdDateTime(booking.scheduledAt, 'en')} — provider has not started yet`}
                 </span>
               </div>
               {providerDistanceKm !== null && (
                 <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 shrink-0">
-                  {providerDistanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
+                  {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
                 </span>
               )}
             </div>
@@ -379,6 +400,22 @@ export const BookingDetailPage: React.FC = () => {
                 {booking.problemDescription}
               </p>
 
+              {Array.isArray(booking.photos) && booking.photos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {booking.photos.map((photo, idx) => (
+                    <a
+                      key={photo.id || idx}
+                      href={photo.photoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-amber-500 transition-colors"
+                    >
+                      <img src={photo.photoUrl} alt={photo.caption || `Problem photo ${idx + 1}`} className="w-full h-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                 <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
                   <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -387,7 +424,7 @@ export const BookingDetailPage: React.FC = () => {
                       {t('scheduledAtLabel')}
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-white truncate block">
-                      {formatBdDateTime(booking.scheduledAt)}
+                      {formatBdDateTime(booking.scheduledAt, language)}
                     </span>
                   </div>
                 </div>
@@ -399,7 +436,7 @@ export const BookingDetailPage: React.FC = () => {
                       {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
                       {providerDistanceKm !== null && (
                         <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                          • {providerDistanceKm.toFixed(1)} km {isBn ? 'দূরে' : 'away'}
+                          • {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
                         </span>
                       )}
                     </span>
@@ -412,7 +449,23 @@ export const BookingDetailPage: React.FC = () => {
                 <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
                   <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
-                    {(() => {
+                    {isCustomer && booking.startOtp && ['ACCEPTED', 'ON_THE_WAY'].includes(booking.status) && (
+                  <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-purple-800 dark:text-purple-200 block">
+                        {isBn ? 'কাজ শুরুর OTP কোড' : 'Start Work OTP'}
+                      </span>
+                      <span className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
+                        {isBn ? 'প্রোভাইডার এলে এই কোডটি দিন' : 'Share this 4-digit code when specialist arrives'}
+                      </span>
+                    </div>
+                    <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/40 font-mono text-base font-extrabold tracking-widest text-purple-700 dark:text-purple-300 shrink-0">
+                      {booking.startOtp}
+                    </span>
+                  </div>
+                )}
+
+                {(() => {
                       const contactLabel = isCustomer
                         ? isBn
                           ? 'সার্ভিস প্রোভাইডার ফোন:'
@@ -499,13 +552,33 @@ export const BookingDetailPage: React.FC = () => {
                 )}
 
                 {booking.status === 'ON_THE_WAY' && (
-                  <button
-                    onClick={() => handleUpdateStatus('IN_PROGRESS', 'Arrived and started diagnostic')}
-                    className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2"
-                  >
-                    <Wrench className="w-4 h-4" />
-                    {t('startWork')}
-                  </button>
+                  <div className="space-y-2">
+                    {booking.hasStartOtp && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          {isBn ? 'গ্রাহকের ৪-ডিজিট OTP দিন' : 'Customer 4-Digit Start OTP'}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={startOtpInput}
+                          onChange={(e) => setStartOtpInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                          placeholder="e.g. 4821"
+                          className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-purple-500/40 px-3 py-2 text-xs font-mono font-bold tracking-widest text-center text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
+                        />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={Boolean(booking.hasStartOtp) && startOtpInput.length !== 4}
+                      onClick={() => handleUpdateStatus('IN_PROGRESS', 'Arrived and started diagnostic', startOtpInput)}
+                      className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Wrench className="w-4 h-4" />
+                      {t('startWork')}
+                    </button>
+                  </div>
                 )}
 
                 {booking.status === 'IN_PROGRESS' && (
@@ -699,23 +772,11 @@ export const BookingDetailPage: React.FC = () => {
                   );
                 })()}
 
-                {booking.status !== 'PENDING' && booking.status !== 'CANCELLED' && !isBookingPaid && !booking.review && (
+                {canCancel && !isBookingPaid && !booking.review && booking.status !== 'PENDING' && (
                   <button
                     type="button"
-                    disabled={!canCancel}
-                    onClick={() => canCancel && handleCancelBooking()}
-                    title={
-                      canCancel
-                        ? undefined
-                        : isBn
-                          ? 'স্পেশালিস্ট রওনা হওয়ার পর বা কাজ শুরু হলে আর বাতিল করা যাবে না'
-                          : 'Cannot cancel once specialist is on the way or work has started'
-                    }
-                    className={
-                      canCancel
-                        ? 'w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer'
-                        : 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-bold opacity-60 cursor-not-allowed'
-                    }
+                    onClick={handleCancelBooking}
+                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
                     {t('cancelBookingBtn')}
                   </button>
@@ -740,6 +801,22 @@ export const BookingDetailPage: React.FC = () => {
                 <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                   {t('customerActions')}
                 </h3>
+
+                {isCustomer && booking.startOtp && ['ACCEPTED', 'ON_THE_WAY'].includes(booking.status) && (
+                  <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-purple-800 dark:text-purple-200 block">
+                        {isBn ? 'কাজ শুরুর OTP কোড' : 'Start Work OTP'}
+                      </span>
+                      <span className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
+                        {isBn ? 'প্রোভাইডার এলে এই কোডটি দিন' : 'Share this 4-digit code when specialist arrives'}
+                      </span>
+                    </div>
+                    <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/40 font-mono text-base font-extrabold tracking-widest text-purple-700 dark:text-purple-300 shrink-0">
+                      {booking.startOtp}
+                    </span>
+                  </div>
+                )}
 
                 {(() => {
                   const isPaid = booking.invoice?.status === 'PAID';
@@ -782,7 +859,7 @@ export const BookingDetailPage: React.FC = () => {
                                   : 'Waiting for Provider Invoice'}
                         </span>
                       </button>
-                      {!canPay && (
+                      {!canPay && !pendingCashPayment && (
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
                           {booking.status !== 'COMPLETED'
                             ? isBn
@@ -791,6 +868,13 @@ export const BookingDetailPage: React.FC = () => {
                             : isBn
                               ? 'প্রোভাইডার ইনভয়েস ইস্যু করলে পেমেন্ট বাটন সক্রিয় হবে।'
                               : 'Payment button unlocks once the specialist issues an invoice.'}
+                        </p>
+                      )}
+                      {pendingCashPayment && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 text-center font-medium">
+                          {isBn
+                            ? 'ইলেকট্রিশিয়ানের ক্যাশ নিশ্চিতকরণের অপেক্ষায়।'
+                            : 'Waiting for the electrician to confirm cash.'}
                         </p>
                       )}
                     </div>
@@ -851,23 +935,11 @@ export const BookingDetailPage: React.FC = () => {
                   </button>
                 )}
 
-                {!isCancelled && !isBookingPaid && !booking.review && (
+                {canCancel && !isBookingPaid && !booking.review && (
                   <button
                     type="button"
-                    disabled={!canCancel}
-                    onClick={() => canCancel && handleCancelBooking()}
-                    title={
-                      canCancel
-                        ? undefined
-                        : isBn
-                          ? 'স্পেশালিস্ট রওনা হওয়ার পর বা কাজ শুরু হলে আর বাতিল করা যাবে না'
-                          : 'Cannot cancel once specialist is on the way or work has started'
-                    }
-                    className={
-                      canCancel
-                        ? 'w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer'
-                        : 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300/70 dark:border-slate-700 text-xs font-bold opacity-60 cursor-not-allowed'
-                    }
+                    onClick={handleCancelBooking}
+                    className="w-full py-2.5 rounded-xl border border-rose-300 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-bold transition-colors cursor-pointer"
                   >
                     {t('cancelBookingBtn')}
                   </button>
@@ -917,6 +989,7 @@ export const BookingDetailPage: React.FC = () => {
         electricianName={booking.electrician?.user?.name}
         electricianPhone={booking.electrician?.user?.phone}
         onClose={() => setInvoiceModalOpen(false)}
+        onDispute={() => setDisputeOpen(true)}
         onSuccess={() => {
           setInvoiceModalOpen(false);
           fetchBooking();
@@ -933,21 +1006,6 @@ export const BookingDetailPage: React.FC = () => {
           setReviewModalOpen(false);
           fetchBooking();
         }}
-      />
-
-      {/* Instant Dispatch Notification Modal (SMS & WhatsApp Simulation) */}
-      <DispatchNotificationModal
-        isOpen={dispatchModalOpen}
-        onClose={() => setDispatchModalOpen(false)}
-        bookingNumber={booking.bookingNumber}
-        isEmergency={booking.isEmergency}
-        electricianName={booking.electrician?.user?.name || counterpartName}
-        electricianPhone={booking.electrician?.user?.phone || '+8801700112233'}
-        customerName={booking.customer?.name || user?.name || 'Customer'}
-        customerPhone={booking.customerPhone || user?.phone || '+8801811223344'}
-        serviceAddress={`${booking.addressStreet}, ${booking.addressCity}`}
-        problemDescription={booking.problemDescription}
-        estimatedFee={getBookingAgreedAmount(booking)}
       />
 
       {/* Dispute Modal */}

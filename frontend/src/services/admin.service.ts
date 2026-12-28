@@ -97,8 +97,21 @@ export const adminService = {
       commissionReversed: number;
       commissionWaived?: number;
       suspendedProvidersCount?: number;
+      pendingCashCount?: number;
       totalCount: number;
     };
+    pendingCashPayments?: Array<{
+      id: string;
+      bookingId: string;
+      bookingNumber: string;
+      customerName: string;
+      providerName: string;
+      amount: number;
+      method: string;
+      transactionId?: string;
+      createdAt?: string;
+      waitingMinutes: number;
+    }>;
     providerDueSummary?: Array<{
       profileId: string;
       userId: string;
@@ -150,6 +163,34 @@ export const adminService = {
 
   async waiveProviderDue(profileId: string, reason: string): Promise<any> {
     const res = await api.post<ApiResponse<any>>(`/admin/providers/${profileId}/waive-due`, { reason });
+    return res.data.data;
+  },
+
+  async getBookings(params?: { status?: string; search?: string; area?: string; date?: string }): Promise<{
+    bookings: any[];
+    availableProviders: Array<{ id: string; name: string; city: string; hourlyRate: number; isOnline: boolean }>;
+  }> {
+    const res = await api.get<ApiResponse<any>>('/admin/bookings', { params });
+    return res.data.data;
+  },
+
+  async reassignBooking(bookingId: string, electricianId: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/bookings/${bookingId}/reassign`, { electricianId });
+    return res.data.data;
+  },
+
+  async cancelBooking(bookingId: string, reason: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/bookings/${bookingId}/cancel`, { reason });
+    return res.data.data;
+  },
+
+  async getWithdrawals(): Promise<{ threshold: number; withdrawals: any[] }> {
+    const res = await api.get<ApiResponse<any>>('/admin/withdrawals');
+    return res.data.data;
+  },
+
+  async reviewWithdrawal(id: string, action: 'APPROVE' | 'REJECT', reason?: string): Promise<any> {
+    const res = await api.post<ApiResponse<any>>(`/admin/withdrawals/${id}/review`, { action, reason });
     return res.data.data;
   },
 };

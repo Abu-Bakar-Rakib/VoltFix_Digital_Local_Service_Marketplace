@@ -7,6 +7,8 @@ import { BookedSlot, ElectricianProfile, Service } from '../../types';
 import { bookingService } from '../../services/booking.service';
 import { electricianService } from '../../services/electrician.service';
 import { getBdDateInputValue, getBdDisplayDateValue, toBdIsoString, validateDdMmYyyy } from '../../utils/dateTime';
+import { resolveAreaCoordsFromText, BD_AREA_OPTIONS } from '../../utils/publicAreaCoords';
+import { calculateDistanceKm } from '../../utils/distance';
 import { LocationPickerMap } from '../maps/LocationPickerMap';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,7 +26,12 @@ import {
   Lock,
   Building,
   Phone,
+  Camera,
+  Trash2,
+  Wrench,
 } from 'lucide-react';
+
+const BD_PHONE_REGEX = /^(\+?88)?01[3-9]\d{8}$/;
 
 const bookingFormSchema = z.object({
   serviceId: z.string().optional(),
@@ -32,7 +39,10 @@ const bookingFormSchema = z.object({
   isEmergency: z.boolean().default(false),
   addressStreet: z.string().min(3, 'Street address is required'),
   addressCity: z.string().min(2, 'City is required'),
-  customerPhone: z.string().min(8, 'Contact phone number is required'),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(BD_PHONE_REGEX, 'Enter a valid 11-digit number (01XXXXXXXXX)'),
   scheduledDate: z
     .string()
     .min(1, 'Date is required')
@@ -75,6 +85,10 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [bookedSlots, setBookedSlots] = useState<BookedSlot[]>(electrician.bookedSlots || []);
+  const [problemPhotos, setProblemPhotos] = useState<File[]>([]);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [savedAddresses, setSavedAddresses] = useState<Array<{ id: string; label: string; street: string; city: string; isDefault?: boolean }>>([]);
+  const [pinManuallyMoved, setPinManuallyMoved] = useState<boolean>(false);
   const { t, language } = useLanguage();
   const isBn = language === 'bn';
 
@@ -88,6 +102,35 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
       })
       .catch(() => { });
   }, [isOpen, electrician?.id, electrician?.bookedSlots]);
+
+  useEffect(() => {
+    if (!isOpen || !user?.id) return;
+    try {
+      const raw = localStorage.getItem(`voltfix_saved_addresses_${user.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSavedAddresses(parsed);
+          const def = parsed.find((a) => a.isDefault) || parsed[0];
+          if (def) {
+            if (def.street && !watch('addressStreet')) {
+              setValue('addressStreet', def.street, { shouldValidate: true });
+            }
+            if (def.city && !watch('addressCity')) {
+              setValue('addressCity', def.city, { shouldValidate: true });
+            }
+            const areaCoords = resolveAreaCoordsFromText(`${def.street || ''} ${def.city || ''}`);
+            if (areaCoords) {
+              setValue('addressLat', areaCoords[0]);
+              setValue('addressLng', areaCoords[1]);
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore invalid storage
+    }
+  }, [isOpen, user?.id]);
 
   const defaultDateStr = getBdDateInputValue(0);
 
@@ -127,6 +170,27 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
   const scheduledTime = watch('scheduledTime');
   const addressStreet = watch('addressStreet');
   const addressCity = watch('addressCity');
+  const addressLat = watch('addressLat');
+  const addressLng = watch('addressLng');
+
+  // Auto-sync map pin to typed street/city area unless the user explicitly dragged/pinned a spot
+  useEffect(() => {
+    if (!isOpen || pinManuallyMoved) return;
+    const matched = resolveAreaCoordsFromText(`${addressCity || ''} ${addressStreet || ''}`);
+    if (matched) {
+      setValue('addressLat', matched[0]);
+      setValue('addressLng', matched[1]);
+    }
+  }, [isOpen, addressCity, addressStreet, pinManuallyMoved, setValue]);
+
+  const matchedAreaCoords = useMemo(
+    () => resolveAreaCoordsFromText(`${addressCity || ''} ${addressStreet || ''}`),
+    [addressCity, addressStreet]
+  );
+  const pinAreaMismatchKm = useMemo(() => {
+    if (!matchedAreaCoords) return 0;
+    return calculateDistanceKm(matchedAreaCoords[0], matchedAreaCoords[1], addressLat, addressLng);
+  }, [matchedAreaCoords, addressLat, addressLng]);
 
   const selectedService = electrician.services?.find((s) => s.id === selectedServiceId);
   const basePrice = selectedService?.basePrice || electrician.hourlyRate || 200;
@@ -203,6 +267,14 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
         addressLng: values.addressLng,
         customerPhone: values.customerPhone,
       });
+
+      if (problemPhotos.length > 0 && bookingService.uploadBookingPhotos) {
+        try {
+          await bookingService.uploadBookingPhotos(booking.id, problemPhotos);
+        } catch {
+          // Non-fatal if photo attachment fails
+        }
+      }
 
       onSuccess(booking.id);
     } catch (err: any) {
@@ -327,9 +399,64 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
           )}
 
           <form id="booking-wizard-form" onSubmit={handleSubmit(onSubmit)}>
-            {/* STEP 1: Urgency Selection */}
+            {/* STEP 1: Service Selection & Urgency */}
             {step === 1 && (
               <div className="space-y-3 animate-in fade-in py-1">
+                {Array.isArray(electrician.services) && electrician.services.length > 0 && (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {isBn ? 'সেবা নির্বাচন করুন' : 'Select Service'}
+                    </label>
+                    <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+                      <button
+                        type="button"
+                        onClick={() => setValue('serviceId', '')}
+                        className={`p-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${!selectedServiceId
+                          ? 'bg-amber-500/10 border-amber-500 text-slate-900 dark:text-white'
+                          : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300'
+                          }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold block">
+                            {isBn ? 'সাধারণ পরিদর্শন / ঘণ্টাভিত্তিক কাজ' : 'General Inspection / Hourly Visit'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {isBn ? 'কাজের সময় অনুযায়ী চূড়ান্ত বিল' : 'Hourly rate — final bill calculated after work'}
+                          </span>
+                        </div>
+                        <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">
+                          ৳{electrician.hourlyRate || 200}/hr
+                        </span>
+                      </button>
+
+                      {electrician.services.filter((s) => s.isActive !== false).map((srv) => (
+                        <button
+                          key={srv.id}
+                          type="button"
+                          onClick={() => setValue('serviceId', srv.id)}
+                          className={`p-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${selectedServiceId === srv.id
+                            ? 'bg-amber-500/10 border-amber-500 text-slate-900 dark:text-white'
+                            : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300'
+                            }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold block flex items-center gap-1.5">
+                              <Wrench className="w-3 h-3 text-amber-500 shrink-0" />
+                              <span className="truncate">{srv.title}</span>
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {srv.estimatedDurationMin ? `~${srv.estimatedDurationMin} min` : '60 min'} · {srv.pricingType}
+                            </span>
+                          </div>
+                          <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
+                            ৳{Number(srv.basePrice || 0).toLocaleString('en-US')}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Emergency: Just text and one button */}
                 <div
                   onClick={() => setValue('isEmergency', !isEmergency)}
@@ -338,9 +465,16 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-white/[0.08] hover:border-slate-300'
                     }`}
                 >
-                  <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Emergency
-                  </span>
+                  <div>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white block">
+                      Emergency
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {isBn
+                        ? `ভিজিটিং / বেস রেট: ৳${basePrice}`
+                        : `Visiting / Base Estimate: ৳${basePrice}`}
+                    </span>
+                  </div>
 
                   <button
                     type="button"
@@ -362,7 +496,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
               </div>
             )}
 
-            {/* STEP 2: Problem Description */}
+            {/* STEP 2: Problem Description & Optional Photos */}
             {step === 2 && (
               <div className="space-y-3.5 animate-in fade-in">
                 <div>
@@ -383,7 +517,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                   </div>
                   <textarea
                     {...register('problemDescription')}
-                    rows={4}
+                    rows={3}
                     placeholder="Briefly describe the electrical issue or symptoms..."
                     className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500 resize-none"
                   />
@@ -394,12 +528,89 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     {problemDescription.length}/500 chars (min 10)
                   </div>
                 </div>
+
+                {/* Problem Photos (1–3 optional) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5 text-amber-500" />
+                      <span>{isBn ? 'সমস্যার ছবি যুক্ত করুন (১–৩টি, ঐচ্ছিক)' : 'Problem Photos (1–3 optional)'}</span>
+                    </label>
+                    <span className="text-[10px] text-slate-400">{problemPhotos.length}/3</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {photoPreviews.map((src, idx) => (
+                      <div key={src} className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                        <img src={src} alt={`Issue ${idx + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProblemPhotos((prev) => prev.filter((_, i) => i !== idx));
+                            setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
+                          }}
+                          className="absolute top-0.5 right-0.5 p-0.5 rounded bg-slate-900/80 text-white hover:bg-rose-600 cursor-pointer"
+                          aria-label="Remove photo"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                    {problemPhotos.length < 3 && (
+                      <label className="w-16 h-16 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 hover:border-amber-500 hover:text-amber-600 cursor-pointer">
+                        <Camera className="w-4 h-4 mb-0.5" />
+                        <span>{isBn ? 'যোগ' : 'Add'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          onChange={(e) => {
+                            const incoming = Array.from(e.target.files || []).slice(0, 3 - problemPhotos.length);
+                            if (incoming.length === 0) return;
+                            setProblemPhotos((prev) => [...prev, ...incoming].slice(0, 3));
+                            setPhotoPreviews((prev) => [
+                              ...prev,
+                              ...incoming.map((f) => URL.createObjectURL(f)),
+                            ].slice(0, 3));
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
 
             {/* STEP 3: Location & Phone */}
             {step === 3 && (
-              <div className="space-y-3.5 animate-in fade-in">
+              <div className="space-y-3 animate-in fade-in">
+                {savedAddresses.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {isBn ? 'সংরক্ষিত ঠিকানা:' : 'Saved:'}
+                    </span>
+                    {savedAddresses.map((addr) => (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          setValue('addressStreet', addr.street, { shouldValidate: true });
+                          setValue('addressCity', addr.city || 'Dhaka', { shouldValidate: true });
+                          setPinManuallyMoved(false);
+                          const coords = resolveAreaCoordsFromText(`${addr.street} ${addr.city}`);
+                          if (coords) {
+                            setValue('addressLat', coords[0]);
+                            setValue('addressLng', coords[1]);
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                      >
+                        {addr.label}: {addr.street}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-amber-500" />
@@ -418,13 +629,34 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                      <Building className="w-3.5 h-3.5 text-slate-400" />
-                      City / Area <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                        <Building className="w-3.5 h-3.5 text-slate-400" />
+                        City / Area <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        aria-label="Quick Thana or Area"
+                        value=""
+                        onChange={(e) => {
+                          const area = BD_AREA_OPTIONS.find((a) => a.label === e.target.value);
+                          if (!area) return;
+                          setValue('addressCity', `${area.label}, ${area.district}`, { shouldValidate: true });
+                          setPinManuallyMoved(false);
+                          setValue('addressLat', area.coords[0]);
+                          setValue('addressLng', area.coords[1]);
+                        }}
+                        className="text-[10px] rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 text-slate-700 dark:text-slate-200"
+                      >
+                        <option value="">{isBn ? 'এলাকা বাছুন' : 'Area preset...'}</option>
+                        {BD_AREA_OPTIONS.map((a) => (
+                          <option key={a.label} value={a.label}>{a.label} ({a.district})</option>
+                        ))}
+                      </select>
+                    </div>
                     <input
                       type="text"
                       {...register('addressCity')}
+                      placeholder="e.g. Mirpur 10, Dhaka"
                       className="input-base w-full"
                     />
                   </div>
@@ -434,9 +666,9 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                       Phone Number <span className="text-rose-500">*</span>
                     </label>
                     <input
-                      type="text"
+                      type="tel"
                       {...register('customerPhone')}
-                      placeholder="+8801..."
+                      placeholder="01XXXXXXXXX"
                       className="input-base w-full"
                     />
                     {errors.customerPhone && (
@@ -444,6 +676,27 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {pinAreaMismatchKm > 2.5 && matchedAreaCoords && (
+                  <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+                    <span>
+                      {isBn
+                        ? `ম্যাপ পিনটি আপনার লেখা এলাকা (${addressCity || addressStreet}) থেকে ${pinAreaMismatchKm.toFixed(1)} কিমি দূরে।`
+                        : `Map pin is ${pinAreaMismatchKm.toFixed(1)} km away from your typed area.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinManuallyMoved(false);
+                        setValue('addressLat', matchedAreaCoords[0]);
+                        setValue('addressLng', matchedAreaCoords[1]);
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-bold shrink-0 cursor-pointer"
+                    >
+                      {isBn ? 'এলাকায় আনুন' : 'Sync Pin'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Pin Location Map */}
                 <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
@@ -455,6 +708,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                     lat={watch('addressLat')}
                     lng={watch('addressLng')}
                     onChange={(newLat, newLng) => {
+                      setPinManuallyMoved(true);
                       setValue('addressLat', newLat, { shouldValidate: true });
                       setValue('addressLng', newLng, { shouldValidate: true });
                     }}
@@ -466,7 +720,7 @@ export const BookingWizardModal: React.FC<BookingWizardModalProps> = ({
                         setValue('addressCity', city, { shouldValidate: true, shouldDirty: true });
                       }
                     }}
-                    height="220px"
+                    height="200px"
                   />
                 </div>
               </div>

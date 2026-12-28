@@ -83,13 +83,20 @@ def get_min_withdrawal_amount() -> float:
         return 100.0
 
 
+def get_withdrawal_review_threshold() -> float:
+    try:
+        return max(100.0, float(getattr(settings, 'WITHDRAWAL_REVIEW_THRESHOLD', 5000.0)))
+    except (TypeError, ValueError):
+        return 5000.0
+
+
 def get_provider_withdrawn_total(profile) -> float:
     if not profile:
         return 0.0
     from django.db.models import Sum
     total = WithdrawalRequest.objects.filter(
         electrician=profile,
-        status=WithdrawalStatus.COMPLETED,
+        status__in=[WithdrawalStatus.COMPLETED, WithdrawalStatus.PENDING],
     ).aggregate(sum=Sum('amount'))['sum'] or 0.0
     return round(float(total), 2)
 
@@ -1177,6 +1184,8 @@ def withdraw_online_balance(request):
         )
 
     target_amount = min(target_amount, withdrawable)
+    review_threshold = get_withdrawal_review_threshold()
+    needs_admin_review = target_amount > review_threshold
     ref_code = f'WD-{uuid.uuid4().hex[:8].upper()}'
     withdrawal = WithdrawalRequest.objects.create(
         referenceCode=ref_code,
@@ -1184,7 +1193,7 @@ def withdraw_online_balance(request):
         amount=target_amount,
         method=method,
         accountNumber=digits,
-        status=WithdrawalStatus.COMPLETED,
+        status=WithdrawalStatus.PENDING if needs_admin_review else WithdrawalStatus.COMPLETED,
     )
 
     withdrawn_after = round(withdrawn_before + target_amount, 2)
@@ -1196,8 +1205,16 @@ def withdraw_online_balance(request):
     try:
         Notification.objects.create(
             user=request.user,
-            title=f'Withdrawal Successful via {method_label}',
-            message=f'৳{target_amount:,.0f} withdrawn to {method_label} (••••{digits[-4:]}) (Ref: {ref_code}). Remaining online balance: ৳{remaining_withdrawable:,.0f}.',
+            title=(
+                f'Withdrawal Pending Admin Review via {method_label}'
+                if needs_admin_review
+                else f'Withdrawal Successful via {method_label}'
+            ),
+            message=(
+                f'৳{target_amount:,.0f} withdrawal request via {method_label} (••••{digits[-4:]}) (Ref: {ref_code}) exceeds ৳{review_threshold:,.0f} and is pending admin approval.'
+                if needs_admin_review
+                else f'৳{target_amount:,.0f} withdrawn to {method_label} (••••{digits[-4:]}) (Ref: {ref_code}). Remaining online balance: ৳{remaining_withdrawable:,.0f}.'
+            ),
             type='PAYMENT',
             entityType='WithdrawalRequest',
             entityId=str(withdrawal.id),
@@ -1211,6 +1228,7 @@ def withdraw_online_balance(request):
                 'referenceCode': ref_code,
                 'amount': target_amount,
                 'method': method,
+                'status': withdrawal.status,
                 'maskedAccount': f'••••{digits[-4:]}',
                 'remainingWithdrawableBalance': remaining_withdrawable,
             },
@@ -1225,8 +1243,13 @@ def withdraw_online_balance(request):
             'availableBalance': remaining_withdrawable,
             'totalBalance': updated_total_balance,
             'withdrawnTotal': withdrawn_after,
+            'needsAdminReview': needs_admin_review,
         },
-        message=f'Withdrew ৳{target_amount:,.0f} via {method_label} (••••{digits[-4:]}).',
+        message=(
+            f'Withdrawal request of ৳{target_amount:,.0f} via {method_label} submitted for admin approval.'
+            if needs_admin_review
+            else f'Withdrew ৳{target_amount:,.0f} via {method_label} (••••{digits[-4:]}).'
+        ),
         status_code=201,
     )
 
@@ -1885,6 +1908,32 @@ def admin_commissions_view(request):
     )
     suspended_providers = [p for p in provider_due_summary if p['isSuspended']]
 
+    now_utc = timezone.now()
+    pending_cash_qs = (
+        Payment.objects.filter(method__in=['CASH', 'COD'], status=PaymentStatus.PENDING)
+        .select_related('booking', 'customer', 'booking__electrician__user')
+        .order_by('createdAt')
+    )
+    pending_cash_payments = []
+    for cp in pending_cash_qs:
+        age_mins = max(0, int((now_utc - cp.createdAt).total_seconds() // 60)) if cp.createdAt else 0
+        pending_cash_payments.append({
+            'id': str(cp.id),
+            'bookingId': str(cp.booking_id),
+            'bookingNumber': cp.booking.bookingNumber if cp.booking else '',
+            'customerName': cp.customer.name if cp.customer else 'Customer',
+            'providerName': (
+                cp.booking.electrician.user.name
+                if cp.booking and cp.booking.electrician and cp.booking.electrician.user
+                else 'Provider'
+            ),
+            'amount': round(float(cp.amount or 0.0), 2),
+            'method': cp.method,
+            'transactionId': cp.transactionId,
+            'createdAt': cp.createdAt.isoformat() if cp.createdAt else None,
+            'waitingMinutes': age_mins,
+        })
+
     return api_success(data={
         'commissionRate': get_commission_rate(),
         'commissionDueLimit': get_suspend_limit(),
@@ -1913,8 +1962,10 @@ def admin_commissions_view(request):
             'legacyCommissionEarned': legacy_commission_earned,
             'legacyEarnedCount': len(legacy_entries),
             'suspendedProvidersCount': len(suspended_providers),
+            'pendingCashCount': len(pending_cash_payments),
             'totalCount': len(serialized_entries),
         },
+        'pendingCashPayments': pending_cash_payments,
         'providerDueSummary': provider_due_summary,
         'suspendedProviders': suspended_providers,
         'entries': serialized_entries,
@@ -2128,3 +2179,73 @@ def admin_waive_provider_due_view(request, profileId):
 
     sync_res = sync_provider_due_and_suspension(profile, actor=request.user)
     return api_success(data={'waivedAmount': total_waived, 'ref': ref_code, **sync_res}, message='Provider commission due waived.')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_withdrawals_list(request):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    rows = WithdrawalRequest.objects.select_related('electrician__user').order_by('-createdAt')[:100]
+    data = [
+        {
+            **WithdrawalRequestSerializer(w).data,
+            'providerName': w.electrician.user.name if w.electrician and w.electrician.user else 'Provider',
+            'providerEmail': w.electrician.user.email if w.electrician and w.electrician.user else '',
+        }
+        for w in rows
+    ]
+    return api_success(data={
+        'threshold': get_withdrawal_review_threshold(),
+        'withdrawals': data,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_review_withdrawal(request, id):
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    withdrawal = WithdrawalRequest.objects.select_for_update().select_related('electrician__user').filter(id=id).first()
+    if not withdrawal:
+        return api_error('Withdrawal request not found', code='NOT_FOUND', status_code=404)
+    if withdrawal.status != WithdrawalStatus.PENDING:
+        return api_error('Only pending withdrawal requests can be reviewed.', code='INVALID_STATUS', status_code=400)
+
+    action = str(request.data.get('action') or 'APPROVE').upper().strip()
+    if action == 'REJECT':
+        reason = str(request.data.get('reason') or 'Rejected by administrator').strip()
+        withdrawal.status = WithdrawalStatus.FAILED
+        withdrawal.save(update_fields=['status', 'updatedAt'])
+        msg = f'Withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) was rejected and returned to your withdrawable balance. Reason: {reason}'
+        audit_action = 'ADMIN_WITHDRAWAL_REJECTED'
+    else:
+        withdrawal.status = WithdrawalStatus.COMPLETED
+        withdrawal.save(update_fields=['status', 'updatedAt'])
+        msg = f'Your withdrawal request {withdrawal.referenceCode} (৳{withdrawal.amount:,.0f}) has been approved and completed.'
+        audit_action = 'ADMIN_WITHDRAWAL_APPROVED'
+
+    try:
+        if withdrawal.electrician and withdrawal.electrician.user:
+            Notification.objects.create(
+                user=withdrawal.electrician.user,
+                title=f'Withdrawal {"Approved" if action != "REJECT" else "Rejected"} ({withdrawal.referenceCode})',
+                message=msg,
+                type='PAYMENT',
+                entityType='WithdrawalRequest',
+                entityId=str(withdrawal.id),
+            )
+        AuditLog.objects.create(
+            user=request.user,
+            action=audit_action,
+            entityType='WithdrawalRequest',
+            entityId=str(withdrawal.id),
+            details={'referenceCode': withdrawal.referenceCode, 'amount': float(withdrawal.amount), 'action': action},
+        )
+    except Exception:
+        pass
+
+    return api_success(data=WithdrawalRequestSerializer(withdrawal).data, message=f'Withdrawal {withdrawal.status.lower()}.')

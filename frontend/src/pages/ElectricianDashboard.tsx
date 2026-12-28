@@ -190,6 +190,7 @@ export const ElectricianDashboard: React.FC = () => {
     }
     try {
       await bookingService.updateStatus(bookingId, 'ACCEPTED', 'Confirmed by pro');
+      setActiveTab('jobs');
       fetchData();
     } catch (err: any) {
       setSuspensionActionError(err?.response?.data?.error?.message || 'Could not accept booking.');
@@ -994,8 +995,14 @@ export const ElectricianDashboard: React.FC = () => {
                 {pendingBookings.length === 0 && openRequests.length === 0 ? (
                   <div className="p-12 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08] text-center text-xs text-slate-500 dark:text-slate-400">
                     <Clock className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-60" />
-                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{t('noOpenRequestsTitle')}</p>
-                    <p className="mt-1">{t('noOpenRequestsDesc')}</p>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {isBn ? 'এই মুহূর্তে কোনো নতুন অনুরোধ নেই' : 'No New Requests Right Now'}
+                    </p>
+                    <p className="mt-1">
+                      {isBn
+                        ? 'গ্রাহকের নতুন ডাইরেক্ট বুকিং বা ওপেন সার্ভিস অনুরোধ এলে এখানে দেখা যাবে।'
+                        : 'New direct booking requests and nearby open jobs will appear here.'}
+                    </p>
                   </div>
                 ) : openRequests.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1781,27 +1788,34 @@ export const ElectricianDashboard: React.FC = () => {
                             : (isBn ? 'বিকাশ / নগদ / রকেট-এ তোলা যাবে' : 'Withdraw via bKash, Nagad, or Rocket')}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={!canClickWithdraw}
-                        title={
-                          isSuspended
-                            ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
-                            : withdrawableOnlineAmt < minWithdrawAmt
-                              ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
-                              : undefined
-                        }
-                        onClick={() => {
-                          setWithdrawNotice(null);
-                          setShowWithdrawModal(true);
-                        }}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors ${canClickWithdraw
-                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                          }`}
-                      >
-                        {isBn ? 'টাকা তুলুন' : 'Withdraw'}
-                      </button>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={!canClickWithdraw}
+                          title={
+                            isSuspended
+                              ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
+                              : withdrawableOnlineAmt < minWithdrawAmt
+                                ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
+                                : undefined
+                          }
+                          onClick={() => {
+                            setWithdrawNotice(null);
+                            setShowWithdrawModal(true);
+                          }}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors ${canClickWithdraw
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                            }`}
+                        >
+                          {isBn ? 'টাকা তুলুন' : 'Withdraw'}
+                        </button>
+                        {withdrawableOnlineAmt < minWithdrawAmt && !isSuspended && (
+                          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                            {isBn ? `সর্বনিম্ন ৳${minWithdrawAmt}` : `Minimum ৳${minWithdrawAmt}`}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-slate-200/80 dark:border-white/[0.08]">

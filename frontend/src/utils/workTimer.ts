@@ -19,14 +19,17 @@ export function getWorkTimerState(
   nowMs: number = Date.now(),
   fallbackUpdatedAt?: string
 ): WorkTimerState {
-  const startEntry = statusHistory
-    ?.slice()
-    .reverse()
-    .find((h) => h.toStatus === 'IN_PROGRESS');
-  const endEntry = statusHistory
-    ?.slice()
-    .reverse()
-    .find((h) => h.toStatus === 'COMPLETED');
+  const ordered = (statusHistory || [])
+    .slice()
+    .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
+
+  const startEntry =
+    ordered.find((h) => h.toStatus === 'IN_PROGRESS' && h.fromStatus !== 'IN_PROGRESS') ||
+    ordered.find((h) => h.toStatus === 'IN_PROGRESS');
+  // Lock completion timestamp to the first transition into COMPLETED (ignore later payment audit rows with fromStatus=COMPLETED)
+  const endEntry =
+    ordered.find((h) => h.toStatus === 'COMPLETED' && h.fromStatus !== 'COMPLETED') ||
+    ordered.find((h) => h.toStatus === 'COMPLETED');
 
   if (status === 'IN_PROGRESS') {
     const startIso = startEntry?.createdAt || fallbackUpdatedAt;

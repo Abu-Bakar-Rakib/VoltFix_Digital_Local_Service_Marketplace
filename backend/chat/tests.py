@@ -92,6 +92,20 @@ class AiAssistantViewTests(APITestCase):
         actions = data.get('actions', [])
         self.assertTrue(any(a.get('to') == '/search?categoryId=ac-refrigeration' for a in actions))
 
+    def test_bangla_question_with_area_and_fan_replies_in_bangla(self):
+        Category.objects.create(name='Electrical Services & Wiring', slug='electrical-services', isActive=True)
+        res = self.client.post(
+            '/api/chat/assistant',
+            {'message': 'মিরপুরে ফ্যান ঠিক করতে কত লাগবে?', 'language': 'en'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()['data']
+        self.assertTrue(any('\u0980' <= ch <= '\u09FF' for ch in data['reply']))
+        self.assertIn('Mirpur', data['reply'])
+        actions = data.get('actions', [])
+        self.assertTrue(any('query=Mirpur' in str(a.get('to', '')) for a in actions))
+
     def test_ai_assistant_rate_limits_anonymous_requests_after_5_per_minute(self):
         for i in range(5):
             ok_res = self.client.post(

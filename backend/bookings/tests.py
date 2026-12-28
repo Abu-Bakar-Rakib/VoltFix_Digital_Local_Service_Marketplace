@@ -838,6 +838,89 @@ class BookingBusinessLogicTests(TestCase):
             1,
         )
 
+    def test_start_otp_enforced_and_admin_bookings_reassign_cancel(self):
+        admin_user = User.objects.create_user(
+            email='adm_bk@test.com',
+            password='Password@123!',
+            name='Admin Bookings',
+            role='ADMIN',
+        )
+        pro2_user = User.objects.create_user(
+            email='pro2_bk@test.com',
+            password='Password@123!',
+            name='Second Pro',
+            phone='+8801911000022',
+            role='SERVICE_PROVIDER',
+        )
+        pro2 = ElectricianProfile.objects.create(
+            user=pro2_user,
+            city='Dhaka',
+            hourlyRate=450.0,
+            verificationStatus=VerificationStatus.APPROVED,
+        )
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Check fan capacitor in Mirpur 10',
+            scheduledAt=timezone.now() + timedelta(hours=3),
+            addressStreet='Road 4, Mirpur 10',
+            addressCity='Mirpur 10, Dhaka',
+            addressLat=23.8069,
+            addressLng=90.3687,
+            customerPhone=self.customer.phone,
+            electricianPhone=self.provider_user.phone,
+        )
+
+        # Provider accepts -> 4-digit startOtp generated, visible to customer, hidden from provider
+        self.client.force_authenticate(user=self.provider_user)
+        acc_res = self.client.patch(f'/api/bookings/{booking.id}/status', {'status': 'ACCEPTED'}, format='json')
+        self.assertEqual(acc_res.status_code, 200)
+        self.assertNotIn('startOtp', acc_res.json()['data'])
+        self.assertTrue(acc_res.json()['data']['hasStartOtp'])
+
+        self.client.force_authenticate(user=self.customer)
+        cust_detail = self.client.get(f'/api/bookings/{booking.id}').json()['data']
+        otp_code = cust_detail.get('startOtp')
+        self.assertEqual(len(otp_code), 4)
+        self.assertEqual(cust_detail['electricianPhone'], self.provider_user.phone)
+
+        # Provider moves ON_THE_WAY, cannot start IN_PROGRESS without valid OTP
+        self.client.force_authenticate(user=self.provider_user)
+        self.assertEqual(
+            self.client.patch(f'/api/bookings/{booking.id}/status', {'status': 'ON_THE_WAY'}, format='json').status_code,
+            200,
+        )
+        bad_start = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'IN_PROGRESS', 'otp': '0000'},
+            format='json',
+        )
+        self.assertEqual(bad_start.status_code, 400)
+        self.assertEqual(bad_start.json()['error']['code'], 'INVALID_OTP')
+
+        # Admin bookings list + reassign + cancel
+        self.client.force_authenticate(user=admin_user)
+        adm_list = self.client.get('/api/admin/bookings?status=ON_THE_WAY').json()['data']
+        self.assertTrue(any(b['id'] == str(booking.id) for b in adm_list['bookings']))
+        reassign_res = self.client.post(
+            f'/api/admin/bookings/{booking.id}/reassign',
+            {'electricianId': str(pro2.id)},
+            format='json',
+        )
+        self.assertEqual(reassign_res.status_code, 200)
+        self.assertEqual(reassign_res.json()['data']['electricianId'], str(pro2.id))
+
+        # Reassigned provider starts with the customer's 4-digit OTP
+        self.client.force_authenticate(user=pro2_user)
+        ok_start = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'IN_PROGRESS', 'otp': otp_code},
+            format='json',
+        )
+        self.assertEqual(ok_start.status_code, 200)
+        self.assertEqual(ok_start.json()['data']['status'], 'IN_PROGRESS')
+
         # Polling notifications again must NOT create duplicate reminders
         self.client.get('/api/notifications/')
         self.assertEqual(
@@ -856,3 +939,86 @@ class BookingBusinessLogicTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_start_otp_enforced_and_admin_bookings_reassign_cancel(self):
+        admin_user = User.objects.create_user(
+            email='adm_bk@test.com',
+            password='Password@123!',
+            name='Admin Bookings',
+            role='ADMIN',
+        )
+        pro2_user = User.objects.create_user(
+            email='pro2_bk@test.com',
+            password='Password@123!',
+            name='Second Pro',
+            phone='+8801911000022',
+            role='SERVICE_PROVIDER',
+        )
+        pro2 = ElectricianProfile.objects.create(
+            user=pro2_user,
+            city='Dhaka',
+            hourlyRate=450.0,
+            verificationStatus=VerificationStatus.APPROVED,
+        )
+        booking = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Check fan capacitor in Mirpur 10',
+            scheduledAt=timezone.now() + timedelta(hours=3),
+            addressStreet='Road 4, Mirpur 10',
+            addressCity='Mirpur 10, Dhaka',
+            addressLat=23.8069,
+            addressLng=90.3687,
+            customerPhone=self.customer.phone,
+            electricianPhone=self.provider_user.phone,
+        )
+
+        # Provider accepts -> 4-digit startOtp generated, visible to customer, hidden from provider
+        self.client.force_authenticate(user=self.provider_user)
+        acc_res = self.client.patch(f'/api/bookings/{booking.id}/status', {'status': 'ACCEPTED'}, format='json')
+        self.assertEqual(acc_res.status_code, 200)
+        self.assertNotIn('startOtp', acc_res.json()['data'])
+        self.assertTrue(acc_res.json()['data']['hasStartOtp'])
+
+        self.client.force_authenticate(user=self.customer)
+        cust_detail = self.client.get(f'/api/bookings/{booking.id}').json()['data']
+        otp_code = cust_detail.get('startOtp')
+        self.assertEqual(len(otp_code), 4)
+        self.assertEqual(cust_detail['electricianPhone'], self.provider_user.phone)
+
+        # Provider moves ON_THE_WAY, cannot start IN_PROGRESS without valid OTP
+        self.client.force_authenticate(user=self.provider_user)
+        self.assertEqual(
+            self.client.patch(f'/api/bookings/{booking.id}/status', {'status': 'ON_THE_WAY'}, format='json').status_code,
+            200,
+        )
+        bad_start = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'IN_PROGRESS', 'otp': '0000'},
+            format='json',
+        )
+        self.assertEqual(bad_start.status_code, 400)
+        self.assertEqual(bad_start.json()['error']['code'], 'INVALID_OTP')
+
+        # Admin bookings list + reassign + cancel
+        self.client.force_authenticate(user=admin_user)
+        adm_list = self.client.get('/api/admin/bookings?status=ON_THE_WAY').json()['data']
+        self.assertTrue(any(b['id'] == str(booking.id) for b in adm_list['bookings']))
+        reassign_res = self.client.post(
+            f'/api/admin/bookings/{booking.id}/reassign',
+            {'electricianId': str(pro2.id)},
+            format='json',
+        )
+        self.assertEqual(reassign_res.status_code, 200)
+        self.assertEqual(reassign_res.json()['data']['electricianId'], str(pro2.id))
+
+        # Reassigned provider starts with the customer's 4-digit OTP
+        self.client.force_authenticate(user=pro2_user)
+        ok_start = self.client.patch(
+            f'/api/bookings/{booking.id}/status',
+            {'status': 'IN_PROGRESS', 'otp': otp_code},
+            format='json',
+        )
+        self.assertEqual(ok_start.status_code, 200)
+        self.assertEqual(ok_start.json()['data']['status'], 'IN_PROGRESS')

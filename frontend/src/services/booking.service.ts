@@ -8,6 +8,18 @@ export const bookingService = {
     return res.data.data;
   },
 
+  async uploadBookingPhotos(bookingId: string, files: File[]): Promise<Array<{ id: string; photoUrl: string }>> {
+    if (!files || files.length === 0) return [];
+    const formData = new FormData();
+    files.slice(0, 3).forEach((f) => formData.append('photos', f));
+    const res = await api.post<ApiResponse<Array<{ id: string; photoUrl: string }>>>(
+      `/bookings/${bookingId}/photos`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return res.data.data || [];
+  },
+
   async createOpenRequest(data: any): Promise<Booking> {
     const res = await api.post<ApiResponse<Booking>>('/bookings/open-request', data);
     return res.data.data;
@@ -28,8 +40,12 @@ export const bookingService = {
     return res.data.data;
   },
 
-  async updateStatus(id: string, status: string, reason?: string): Promise<Booking> {
-    const res = await api.patch<ApiResponse<Booking>>(`/bookings/${id}/status`, { status, reason });
+  async updateStatus(id: string, status: string, reason?: string, otp?: string): Promise<Booking> {
+    const res = await api.patch<ApiResponse<Booking>>(`/bookings/${id}/status`, {
+      status,
+      reason,
+      ...(otp ? { otp } : {}),
+    });
     window.dispatchEvent(new Event('voltfix_refresh_notifications'));
     return res.data.data;
   },

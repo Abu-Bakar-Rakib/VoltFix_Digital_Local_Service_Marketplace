@@ -1,3 +1,16 @@
+import { toBanglaDigits } from './dateTime';
+
+/**
+ * Formats a distance in km cleanly with Bangla localization support.
+ */
+export function formatDistanceKm(km: number, language: 'en' | 'bn' = 'en'): string {
+  const fixed = km < 1 ? '<1' : km.toFixed(1);
+  if (language === 'bn') {
+    return km < 1 ? '<১ কিমি' : `${toBanglaDigits(fixed)} কিমি`;
+  }
+  return `${fixed} km`;
+}
+
 /**
  * Computes great-circle distance in kilometers between two latitude/longitude points.
  */

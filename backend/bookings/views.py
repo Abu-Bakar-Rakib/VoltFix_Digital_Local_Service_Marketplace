@@ -365,7 +365,19 @@ def update_booking_status(request, id):
             )
 
     from_status = booking.status
+    if from_status == BookingStatus.ON_THE_WAY and to_status == BookingStatus.IN_PROGRESS and booking.startOtp and not is_admin:
+        submitted_otp = str(request.data.get('otp') or '').strip()
+        if submitted_otp != str(booking.startOtp).strip():
+            return api_error(
+                'Enter the valid 4-digit Start OTP from the customer before starting work.',
+                code='INVALID_OTP',
+                status_code=400,
+            )
+
     booking.status = to_status
+    if to_status == BookingStatus.ACCEPTED and not booking.startOtp:
+        import random
+        booking.startOtp = f'{random.randint(1000, 9999)}'
     booking.save()
 
     BookingStatusHistory.objects.create(
@@ -377,6 +389,12 @@ def update_booking_status(request, id):
     )
 
     from accounts.models import Notification
+    if to_status != BookingStatus.ACCEPTED:
+        Notification.objects.filter(
+            type__in=['SCHEDULE_REMINDER_PRE', 'SCHEDULE_REMINDER_DUE'],
+            entityType='BOOKING',
+            entityId=str(booking.id),
+        ).delete()
     recipient = booking.electrician.user if is_customer and booking.electrician else booking.customer
     if recipient and recipient.id != request.user.id:
         if from_status == BookingStatus.PENDING and to_status == BookingStatus.ACCEPTED and booking.scheduledAt:
@@ -444,6 +462,11 @@ def cancel_booking(request, id):
     reverse_booking_commission(booking)
 
     from accounts.models import Notification
+    Notification.objects.filter(
+        type__in=['SCHEDULE_REMINDER_PRE', 'SCHEDULE_REMINDER_DUE'],
+        entityType='BOOKING',
+        entityId=str(booking.id),
+    ).delete()
     recipient = booking.customer if is_electrician else (booking.electrician.user if is_customer and booking.electrician else None)
     if recipient and recipient.id != request.user.id:
         is_rejection = is_electrician and from_status == BookingStatus.PENDING
@@ -654,6 +677,9 @@ def accept_quote(request, bookingId, quoteId):
     booking.estimatedPrice = quote.estimatedPrice
     booking.estimatedDurationMin = duration_min
     booking.status = BookingStatus.ACCEPTED
+    if not booking.startOtp:
+        import random
+        booking.startOtp = f'{random.randint(1000, 9999)}'
     if quote.electrician and hasattr(quote.electrician, 'user') and quote.electrician.user:
         booking.electricianPhone = quote.electrician.user.phone or ''
     booking.save()
@@ -694,3 +720,32 @@ def accept_quote(request, bookingId, quoteId):
             )
 
     return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Quote accepted.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def upload_booking_photos(request, id):
+    booking = Booking.objects.filter(id=id).first()
+    if not booking:
+        return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+
+    is_customer = booking.customer_id == request.user.id
+    is_admin = getattr(request.user, 'role', '') == 'ADMIN'
+    if not (is_customer or is_admin):
+        return api_error('Only the customer can upload problem photos for this booking.', code='FORBIDDEN', status_code=403)
+
+    files = request.FILES.getlist('photos') or request.FILES.getlist('photo')
+    if not files:
+        return api_error('At least one photo file is required.', code='VALIDATION_ERROR', status_code=400)
+
+    from voltfix.uploads import UploadValidationError, validate_and_save_upload
+    created = []
+    for f in files[:3]:
+        try:
+            _, _, public_url = validate_and_save_upload(f, subdir='bookings', allow_pdf=False)
+            photo = BookingPhoto.objects.create(booking=booking, photoUrl=public_url)
+            created.append({'id': str(photo.id), 'photoUrl': photo.photoUrl})
+        except UploadValidationError as exc:
+            return api_error(str(exc), code=exc.code, status_code=400)
+
+    return api_success(data=created, message='Booking photos uploaded.', status_code=201)

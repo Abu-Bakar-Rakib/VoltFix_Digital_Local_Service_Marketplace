@@ -38,6 +38,44 @@ function hashSeed(str: string): number {
   return h >>> 0;
 }
 
+export const BD_AREA_OPTIONS: Array<{ label: string; district: string; coords: [number, number] }> = [
+  { label: 'Mirpur 10', district: 'Dhaka', coords: [23.8069, 90.3687] },
+  { label: 'Mirpur 12', district: 'Dhaka', coords: [23.8283, 90.3641] },
+  { label: 'Mirpur 1', district: 'Dhaka', coords: [23.7956, 90.3537] },
+  { label: 'Dhanmondi', district: 'Dhaka', coords: [23.7461, 90.3742] },
+  { label: 'Uttara', district: 'Dhaka', coords: [23.8759, 90.3795] },
+  { label: 'Gulshan 1', district: 'Dhaka', coords: [23.7808, 90.4167] },
+  { label: 'Gulshan 2', district: 'Dhaka', coords: [23.7925, 90.4078] },
+  { label: 'Banani', district: 'Dhaka', coords: [23.7937, 90.4066] },
+  { label: 'Baridhara', district: 'Dhaka', coords: [23.8004, 90.4225] },
+  { label: 'Bashundhara', district: 'Dhaka', coords: [23.8191, 90.4526] },
+  { label: 'Mohammadpur', district: 'Dhaka', coords: [23.7662, 90.3589] },
+  { label: 'Badda', district: 'Dhaka', coords: [23.7805, 90.4267] },
+  { label: 'Rampura', district: 'Dhaka', coords: [23.7618, 90.4207] },
+  { label: 'Khilgaon', district: 'Dhaka', coords: [23.7512, 90.4357] },
+  { label: 'Motijheel', district: 'Dhaka', coords: [23.733, 90.4172] },
+  { label: 'Tejgaon', district: 'Dhaka', coords: [23.7598, 90.3913] },
+  { label: 'Farmgate', district: 'Dhaka', coords: [23.7561, 90.3872] },
+  { label: 'Mohakhali', district: 'Dhaka', coords: [23.7776, 90.4054] },
+  { label: 'Lalmatia', district: 'Dhaka', coords: [23.7568, 90.3694] },
+  { label: 'Aftabnagar', district: 'Dhaka', coords: [23.7654, 90.4408] },
+  { label: 'Jatrabari', district: 'Dhaka', coords: [23.7104, 90.4349] },
+  { label: 'Chattogram', district: 'Chattogram', coords: [22.3569, 91.7832] },
+  { label: 'Sylhet', district: 'Sylhet', coords: [24.8949, 91.8687] },
+];
+
+/** Resolve [lat, lng] centroid from a typed area/street string (e.g. "Mirpur 10, Dhaka"), or null if unmatched. */
+export function resolveAreaCoordsFromText(areaText: string): [number, number] | null {
+  const haystack = (areaText || '').toLowerCase().trim();
+  if (!haystack) return null;
+  for (const entry of DHAKA_AREA_COORDS) {
+    if (entry.keywords.some((kw) => haystack.includes(kw))) {
+      return entry.coords;
+    }
+  }
+  return null;
+}
+
 /**
  * Returns exact coordinates when available (private/owner context) or an area-level
  * centroid with deterministic small jitter for public map display.

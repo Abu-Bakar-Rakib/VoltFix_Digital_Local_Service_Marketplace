@@ -126,18 +126,31 @@ def register_view(request):
 
         nid_number = str(data.get('nidNumber') or data.get('nid') or '').strip()
         avatar_file = request.FILES.get('avatar')
+        nid_front_file = request.FILES.get('nidFront')
+        nid_back_file = request.FILES.get('nidBack')
+        selfie_file = request.FILES.get('selfie')
         if not nid_number:
             user.delete()
             return api_error('NID number is required for service providers.', code='VALIDATION_ERROR', status_code=400)
 
-        if avatar_file:
-            try:
-                _, _, public_url = validate_and_save_upload(avatar_file, subdir='avatars', allow_pdf=False)
-                user.avatarUrl = public_url
-                user.save(update_fields=['avatarUrl'])
-            except UploadValidationError as exc:
-                user.delete()
-                return api_error(str(exc), code=exc.code, status_code=400)
+        kyc_urls = {'avatar': '', 'nidFront': '', 'nidBack': '', 'selfie': ''}
+        for field_key, file_obj, subdir, allow_pdf in [
+            ('avatar', avatar_file, 'avatars', False),
+            ('nidFront', nid_front_file, 'kyc', True),
+            ('nidBack', nid_back_file, 'kyc', True),
+            ('selfie', selfie_file, 'kyc', False),
+        ]:
+            if file_obj:
+                try:
+                    _, _, public_url = validate_and_save_upload(file_obj, subdir=subdir, allow_pdf=allow_pdf)
+                    kyc_urls[field_key] = public_url
+                except UploadValidationError as exc:
+                    user.delete()
+                    return api_error(str(exc), code=exc.code, status_code=400)
+
+        if kyc_urls['avatar'] or kyc_urls['selfie']:
+            user.avatarUrl = kyc_urls['avatar'] or kyc_urls['selfie']
+            user.save(update_fields=['avatarUrl'])
 
         raw_skills = data.get('skills', [])
         if isinstance(raw_skills, str):
@@ -192,9 +205,28 @@ def register_view(request):
             electricianProfile=profile,
             documentType=DocumentType.GOVERNMENT_ID,
             documentNumber=nid_number,
-            documentUrl=user.avatarUrl or '',
+            documentUrl=kyc_urls['nidFront'] or user.avatarUrl or '',
+            adminNotes='NID Front' if kyc_urls['nidFront'] else '',
             verificationStatus='PENDING'
         )
+        if kyc_urls['nidBack']:
+            VerificationDocument.objects.create(
+                electricianProfile=profile,
+                documentType=DocumentType.GOVERNMENT_ID,
+                documentNumber=nid_number,
+                documentUrl=kyc_urls['nidBack'],
+                adminNotes='NID Back',
+                verificationStatus='PENDING'
+            )
+        if kyc_urls['selfie']:
+            VerificationDocument.objects.create(
+                electricianProfile=profile,
+                documentType=DocumentType.OTHER,
+                documentNumber='',
+                documentUrl=kyc_urls['selfie'],
+                adminNotes='Provider Selfie',
+                verificationStatus='PENDING'
+            )
         trade_license = str(data.get('tradeLicenseNumber') or data.get('tradeLicense') or '').strip()
         if trade_license:
             VerificationDocument.objects.create(
@@ -571,7 +603,7 @@ def admin_analytics_view(request):
     )
     all_paid_payments = list(
         Payment.objects.filter(status='COMPLETED').only(
-            'id', 'booking_id', 'amount', 'method', 'createdAt'
+            'id', 'booking_id', 'amount', 'method', 'transactionId', 'metadata', 'createdAt'
         )
     )
     all_paid_invoices = list(
@@ -658,17 +690,39 @@ def admin_analytics_view(request):
         if b.status == 'COMPLETED':
             category_counts[cat_name]['completed'] += 1
 
-    # Payment method mix for the active filter scope
+    include_sandbox = str(request.query_params.get('includeSandbox') or 'false').lower() in ('true', '1', 'yes')
+
+    def _is_sandbox_payment(p):
+        m = str(p.method or '').upper()
+        tx = str(getattr(p, 'transactionId', '') or '')
+        meta = getattr(p, 'metadata', None) or {}
+        return m in ('ONLINE_SANDBOX', 'SANDBOX') or tx.startswith('TXN-DEMO') or bool(meta.get('isSandbox'))
+
+    # Payment method mix for the active filter scope (separate sandbox/demo records from real methods)
     method_totals = defaultdict(lambda: {'count': 0, 'amount': 0.0})
+    sandbox_totals = defaultdict(lambda: {'count': 0, 'amount': 0.0})
     for p in filtered_payments:
         m = p.method or 'OTHER'
+        amt = float(p.amount or 0.0)
+        if _is_sandbox_payment(p):
+            sandbox_totals[m]['count'] += 1
+            sandbox_totals[m]['amount'] = round(sandbox_totals[m]['amount'] + amt, 2)
+            if not include_sandbox:
+                continue
         method_totals[m]['count'] += 1
-        method_totals[m]['amount'] = round(method_totals[m]['amount'] + float(p.amount or 0.0), 2)
+        method_totals[m]['amount'] = round(method_totals[m]['amount'] + amt, 2)
 
     payment_methods = sorted(
         [
             {'method': method, 'count': stats['count'], 'amount': stats['amount']}
             for method, stats in method_totals.items()
+        ],
+        key=lambda item: (-item['amount'], -item['count']),
+    )
+    sandbox_methods = sorted(
+        [
+            {'method': method, 'count': stats['count'], 'amount': stats['amount']}
+            for method, stats in sandbox_totals.items()
         ],
         key=lambda item: (-item['amount'], -item['count']),
     )
@@ -790,6 +844,7 @@ def admin_analytics_view(request):
         'platformRevenue': platform_earnings,
         'statusBreakdown': status_breakdown,
         'paymentMethods': payment_methods,
+        'sandboxMethods': sandbox_methods,
         'topCategories': top_categories,
         'dailySeries': daily_series,
         'monthlySeries': monthly_series,
@@ -913,3 +968,193 @@ def admin_category_detail_view(request, id):
         cat.description = str(request.data['description']).strip()
     cat.save()
     return api_success(data=CategorySerializer(cat).data, message='Category updated.')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_bookings_list(request):
+    if request.user.role != User.Role.ADMIN:
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from bookings.models import Booking
+    from bookings.serializers import BookingSerializer
+    from electricians.models import ElectricianProfile
+    from django.db.models import Q
+
+    qs = Booking.objects.select_related('customer', 'electrician__user', 'service', 'category').prefetch_related('quotes__electrician__user', 'statusHistory').order_by('-createdAt')
+    status_filter = str(request.query_params.get('status') or '').strip().upper()
+    if status_filter and status_filter != 'ALL':
+        qs = qs.filter(status=status_filter)
+    area_filter = str(request.query_params.get('area') or '').strip()
+    if area_filter:
+        qs = qs.filter(Q(addressCity__icontains=area_filter) | Q(addressStreet__icontains=area_filter))
+    date_filter = str(request.query_params.get('date') or '').strip()
+    if date_filter:
+        qs = qs.filter(scheduledAt__date=date_filter)
+    search_q = str(request.query_params.get('search') or '').strip()
+    if search_q:
+        qs = qs.filter(
+            Q(bookingNumber__icontains=search_q)
+            | Q(customer__name__icontains=search_q)
+            | Q(electrician__user__name__icontains=search_q)
+            | Q(problemDescription__icontains=search_q)
+            | Q(addressCity__icontains=search_q)
+        )
+
+    bookings = list(qs[:100])
+    providers = list(
+        ElectricianProfile.objects.filter(verificationStatus='APPROVED', isSuspended=False)
+        .select_related('user')
+        .order_by('user__name')
+    )
+    available_providers = [
+        {
+            'id': str(p.id),
+            'name': p.user.name,
+            'city': p.city,
+            'hourlyRate': p.hourlyRate,
+            'isOnline': p.isOnline,
+        }
+        for p in providers
+    ]
+    return api_success(data={
+        'bookings': BookingSerializer(bookings, many=True, context={'request': request}).data,
+        'availableProviders': available_providers,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_reassign_booking(request, id):
+    if request.user.role != User.Role.ADMIN:
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from django.db import transaction
+    from bookings.models import Booking, BookingStatus, BookingStatusHistory
+    from bookings.serializers import BookingSerializer
+    from electricians.models import ElectricianProfile
+
+    provider_id = request.data.get('electricianId') or request.data.get('serviceProviderId')
+    if not provider_id:
+        return api_error('Select a service provider to reassign this job.', code='VALIDATION_ERROR', status_code=400)
+
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update().select_related('customer', 'electrician__user').filter(id=id).first()
+        if not booking:
+            return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+        if booking.status in (BookingStatus.COMPLETED, BookingStatus.CANCELLED):
+            return api_error('Cannot reassign a completed or cancelled booking.', code='BOOKING_LOCKED', status_code=400)
+
+        new_pro = ElectricianProfile.objects.select_related('user').filter(id=provider_id, verificationStatus='APPROVED').first()
+        if not new_pro:
+            return api_error('Selected service provider not found or not approved.', code='NOT_FOUND', status_code=404)
+
+        old_pro_name = booking.electrician.user.name if booking.electrician and booking.electrician.user else 'Unassigned'
+        booking.electrician = new_pro
+        booking.electricianPhone = new_pro.user.phone
+        if booking.status == BookingStatus.PENDING:
+            booking.status = BookingStatus.ACCEPTED
+        if not booking.startOtp:
+            import random
+            booking.startOtp = f'{random.randint(1000, 9999)}'
+        booking.save()
+
+        BookingStatusHistory.objects.create(
+            booking=booking,
+            fromStatus=booking.status,
+            toStatus=booking.status,
+            changedBy=request.user,
+            reason=f'Admin reassigned from {old_pro_name} to {new_pro.user.name}',
+        )
+        try:
+            Notification.objects.create(
+                user=new_pro.user,
+                title=f'Admin Assigned Job #{booking.bookingNumber}',
+                message=f'Admin assigned booking #{booking.bookingNumber} in {booking.addressCity} to you.',
+                type='BOOKING_STATUS',
+                entityType='BOOKING',
+                entityId=str(booking.id),
+            )
+            Notification.objects.create(
+                user=booking.customer,
+                title=f'Specialist Updated for #{booking.bookingNumber}',
+                message=f'Admin assigned {new_pro.user.name} to your booking #{booking.bookingNumber}.',
+                type='BOOKING_STATUS',
+                entityType='BOOKING',
+                entityId=str(booking.id),
+            )
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_BOOKING_REASSIGNED',
+                entityType='Booking',
+                entityId=str(booking.id),
+                details={'bookingNumber': booking.bookingNumber, 'from': old_pro_name, 'to': new_pro.user.name},
+            )
+        except Exception:
+            pass
+
+    return api_success(data=BookingSerializer(booking, context={'request': request}).data, message=f'Reassigned to {new_pro.user.name}.')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_cancel_booking(request, id):
+    if request.user.role != User.Role.ADMIN:
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    from django.db import transaction
+    from bookings.models import Booking, BookingStatus, BookingStatusHistory
+    from bookings.serializers import BookingSerializer
+    from invoices.views import reverse_booking_commission
+
+    reason = str(request.data.get('reason') or 'Cancelled by Administrator').strip()
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update().select_related('customer', 'electrician__user').filter(id=id).first()
+        if not booking:
+            return api_error('Booking not found', code='NOT_FOUND', status_code=404)
+        if booking.status == BookingStatus.COMPLETED:
+            return api_error('Completed bookings cannot be cancelled.', code='BOOKING_LOCKED', status_code=400)
+        if booking.status == BookingStatus.CANCELLED:
+            return api_error('Booking is already cancelled.', code='ALREADY_CANCELLED', status_code=400)
+
+        from_status = booking.status
+        booking.status = BookingStatus.CANCELLED
+        booking.cancellationReason = reason
+        booking.cancelledBy = request.user
+        booking.save()
+
+        BookingStatusHistory.objects.create(
+            booking=booking,
+            fromStatus=from_status,
+            toStatus=BookingStatus.CANCELLED,
+            changedBy=request.user,
+            reason=reason,
+        )
+        reverse_booking_commission(booking)
+        Notification.objects.filter(
+            type__in=['SCHEDULE_REMINDER_PRE', 'SCHEDULE_REMINDER_DUE'],
+            entityType='BOOKING',
+            entityId=str(booking.id),
+        ).delete()
+        try:
+            for target_user in [booking.customer, booking.electrician.user if booking.electrician else None]:
+                if target_user:
+                    Notification.objects.create(
+                        user=target_user,
+                        title=f'Booking #{booking.bookingNumber} Cancelled by Admin',
+                        message=f'Admin cancelled booking #{booking.bookingNumber}. Reason: {reason}',
+                        type='BOOKING_STATUS',
+                        entityType='BOOKING',
+                        entityId=str(booking.id),
+                    )
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_BOOKING_CANCELLED',
+                entityType='Booking',
+                entityId=str(booking.id),
+                details={'bookingNumber': booking.bookingNumber, 'reason': reason},
+            )
+        except Exception:
+            pass
+
+    return api_success(data=BookingSerializer(booking, context={'request': request}).data, message='Booking cancelled by admin.')

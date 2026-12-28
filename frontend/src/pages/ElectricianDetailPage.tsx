@@ -140,7 +140,7 @@ export const ElectricianDetailPage: React.FC = () => {
 
   const handleBookingSuccess = (bookingId: string) => {
     setBookingModalOpen(false);
-    navigate(`/bookings/${bookingId}?showDispatch=true`);
+    navigate(`/bookings/${bookingId}?requestSent=true`);
   };
 
   const todayIndex = getBdDayOfWeek();

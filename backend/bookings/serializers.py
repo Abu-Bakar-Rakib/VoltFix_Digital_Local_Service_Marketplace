@@ -51,10 +51,15 @@ class BookingSerializer(serializers.ModelSerializer):
             'serviceId', 'service', 'categoryId', 'category', 'status', 'type',
             'isEmergency', 'problemDescription', 'scheduledAt', 'estimatedDurationMin', 'estimatedPrice',
             'addressStreet', 'addressCity', 'addressZip', 'addressLat', 'addressLng',
-            'customerPhone', 'electricianPhone', 'cancellationReason', 'cancelledBy_id',
+            'customerPhone', 'electricianPhone', 'startOtp', 'hasStartOtp', 'cancellationReason', 'cancelledBy_id',
             'photos', 'quotes', 'statusHistory', 'lastMessage', 'createdAt', 'updatedAt'
         ]
         read_only_fields = ['id', 'bookingNumber', 'createdAt', 'updatedAt']
+
+    hasStartOtp = serializers.SerializerMethodField()
+
+    def get_hasStartOtp(self, instance):
+        return bool(getattr(instance, 'startOtp', None))
 
     def _is_participant_or_admin(self, instance):
         request = self.context.get('request')
@@ -112,6 +117,20 @@ class BookingSerializer(serializers.ModelSerializer):
                 ret['customer'] = PublicUserSerializer(instance.customer).data
             if instance.electrician:
                 ret['electrician'] = PublicElectricianProfileSerializer(instance.electrician).data
+        elif instance.electrician and instance.electrician.user and instance.electrician.user.phone:
+            # Always expose one consistent verified provider phone across all fields
+            ret['electricianPhone'] = instance.electrician.user.phone
+
+        # Reveal 4-digit startOtp ONLY to the customer (or Admin) before work starts
+        request = self.context.get('request')
+        viewer = getattr(request, 'user', None)
+        is_cust_or_admin = bool(
+            viewer
+            and getattr(viewer, 'is_authenticated', False)
+            and (viewer.id == instance.customer_id or getattr(viewer, 'role', '') == 'ADMIN')
+        )
+        if not (is_cust_or_admin and instance.status in ('ACCEPTED', 'ON_THE_WAY')):
+            ret.pop('startOtp', None)
 
         if is_participant:
             if hasattr(instance, 'invoice') and instance.invoice:

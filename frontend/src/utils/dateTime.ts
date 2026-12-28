@@ -12,10 +12,23 @@ const parseSafeDate = (value?: string | number | Date | null): Date | null => {
 const normalizeAmPm = (str: string): string =>
   str.replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
 
-/** Format date in Bangladesh format: e.g. "30 Nov 2026" (Asia/Dhaka, GMT+6). */
-export const formatBdDate = (value?: string | number | Date | null): string => {
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
+
+export const toBanglaDigits = (value: string | number): string =>
+  String(value).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
+
+/** Format date in Bangladesh format: e.g. "30 Nov 2026" or Bangla locale when language='bn'. */
+export const formatBdDate = (value?: string | number | Date | null, language: 'en' | 'bn' = 'en'): string => {
   const d = parseSafeDate(value);
   if (!d) return '';
+  if (language === 'bn') {
+    return new Intl.DateTimeFormat('bn-BD', {
+      timeZone: BD_TIMEZONE,
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(d);
+  }
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: BD_TIMEZONE,
     day: '2-digit',
@@ -24,10 +37,18 @@ export const formatBdDate = (value?: string | number | Date | null): string => {
   }).format(d);
 };
 
-/** Format time in Bangladesh 12-hour format: e.g. "05:11 PM" (Asia/Dhaka, GMT+6). */
-export const formatBdTime = (value?: string | number | Date | null): string => {
+/** Format time in Bangladesh 12-hour format: e.g. "05:11 PM" or Bangla digits when language='bn'. */
+export const formatBdTime = (value?: string | number | Date | null, language: 'en' | 'bn' = 'en'): string => {
   const d = parseSafeDate(value);
   if (!d) return '';
+  if (language === 'bn') {
+    return new Intl.DateTimeFormat('bn-BD', {
+      timeZone: BD_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(d);
+  }
   const formatted = new Intl.DateTimeFormat('en-GB', {
     timeZone: BD_TIMEZONE,
     hour: '2-digit',
@@ -37,11 +58,11 @@ export const formatBdTime = (value?: string | number | Date | null): string => {
   return normalizeAmPm(formatted);
 };
 
-/** Format date & time in Bangladesh format: e.g. "30 Nov 2026, 05:11 PM" (Asia/Dhaka, GMT+6). */
-export const formatBdDateTime = (value?: string | number | Date | null): string => {
+/** Format date & time in Bangladesh format: e.g. "30 Nov 2026, 05:11 PM" (or Bangla when language='bn'). */
+export const formatBdDateTime = (value?: string | number | Date | null, language: 'en' | 'bn' = 'en'): string => {
   const d = parseSafeDate(value);
   if (!d) return '';
-  return `${formatBdDate(d)}, ${formatBdTime(d)}`;
+  return `${formatBdDate(d, language)}, ${formatBdTime(d, language)}`;
 };
 
 /** Convert a "HH:mm" 24-hour string (like "08:00" or "20:00") to 12-hour BD clock ("8:00 AM"). */

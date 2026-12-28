@@ -31,12 +31,15 @@ import {
   Download,
   Plus,
   RefreshCw,
+  Calendar,
 } from 'lucide-react';
+
+type AdminTab = 'overview' | 'bookings' | 'commissions' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs';
 
 export const AdminDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
   const { t, language } = useLanguage();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isBn = language === 'bn';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -44,9 +47,29 @@ export const AdminDashboard: React.FC = () => {
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [showAvatarPreview, setShowAvatarPreview] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'commissions' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs'>('overview');
+  const initialTab = (() => {
+    const p = searchParams.get('tab');
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    return p && valid.includes(p as AdminTab) ? (p as AdminTab) : 'overview';
+  })();
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+  };
   const [analytics, setAnalytics] = useState<any>(null);
   const [commissionsData, setCommissionsData] = useState<any>(null);
+  const [adminBookings, setAdminBookings] = useState<any[]>([]);
+  const [availableProviders, setAvailableProviders] = useState<Array<{ id: string; name: string; city: string; hourlyRate: number; isOnline: boolean }>>([]);
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>('ALL');
+  const [bookingAreaFilter, setBookingAreaFilter] = useState<string>('');
+  const [bookingDateFilter, setBookingDateFilter] = useState<string>('');
+  const [bookingSearchQuery, setBookingSearchQuery] = useState<string>('');
+  const [reassignTargetMap, setReassignTargetMap] = useState<Record<string, string>>({});
+  const [bookingActionId, setBookingActionId] = useState<string | null>(null);
+  const [adminWithdrawals, setAdminWithdrawals] = useState<any[]>([]);
+  const [withdrawalThreshold, setWithdrawalThreshold] = useState<number>(5000);
+  const [reviewingWithdrawalId, setReviewingWithdrawalId] = useState<string | null>(null);
   const [payingCommissionId, setPayingCommissionId] = useState<string | null>(null);
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilterSelection>({ view: 'all' });
   const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
@@ -109,7 +132,7 @@ export const AdminDashboard: React.FC = () => {
     if (showSpinner) setLoading(true);
     try {
       const activeFilterToUse = filterOverride || analyticsFilter;
-      const [stats, queue, userList, disputeList, catList, logs, commRes] = await Promise.all([
+      const [stats, queue, userList, disputeList, catList, logs, commRes, bookingsRes, wdRes] = await Promise.all([
         adminService.getAnalytics(activeFilterToUse),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
@@ -117,6 +140,8 @@ export const AdminDashboard: React.FC = () => {
         adminService.getCategories().catch(() => []),
         adminService.getAuditLogs(1, 40),
         adminService.getCommissions().catch(() => null),
+        adminService.getBookings().catch(() => ({ bookings: [], availableProviders: [] })),
+        adminService.getWithdrawals().catch(() => ({ threshold: 5000, withdrawals: [] })),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
@@ -125,6 +150,14 @@ export const AdminDashboard: React.FC = () => {
       setCategories(catList);
       setAuditLogs(logs.logs);
       if (commRes) setCommissionsData(commRes);
+      if (bookingsRes) {
+        setAdminBookings(bookingsRes.bookings || []);
+        setAvailableProviders(bookingsRes.availableProviders || []);
+      }
+      if (wdRes) {
+        setAdminWithdrawals(wdRes.withdrawals || []);
+        setWithdrawalThreshold(Number(wdRes.threshold || 5000));
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -170,16 +203,9 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (
-      tabParam === 'overview' ||
-      tabParam === 'commissions' ||
-      tabParam === 'verifications' ||
-      tabParam === 'users' ||
-      tabParam === 'disputes' ||
-      tabParam === 'categories' ||
-      tabParam === 'logs'
-    ) {
-      setActiveTab(tabParam);
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    if (tabParam && valid.includes(tabParam as AdminTab)) {
+      setActiveTab(tabParam as AdminTab);
     }
   }, [searchParams]);
 
@@ -391,6 +417,13 @@ export const AdminDashboard: React.FC = () => {
                     alert: false,
                   },
                   {
+                    id: 'bookings',
+                    label: isBn ? 'সকল বুকিং' : 'All Bookings',
+                    icon: Calendar,
+                    count: adminBookings.length,
+                    alert: adminBookings.some((b) => b.status === 'PENDING'),
+                  },
+                  {
                     id: 'commissions',
                     label: isBn ? 'কমিশন লেজার' : 'Commission Ledger',
                     icon: FileText,
@@ -439,7 +472,7 @@ export const AdminDashboard: React.FC = () => {
                     <button
                       key={mod.id}
                       type="button"
-                      onClick={() => setActiveTab(mod.id as any)}
+                      onClick={() => selectTab(mod.id as AdminTab)}
                       className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${isActive
                         ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
@@ -604,11 +637,193 @@ export const AdminDashboard: React.FC = () => {
                   analytics={analytics}
                   isBn={isBn}
                   isRefreshing={refreshingAnalytics}
-                  onJumpTab={(tab) => setActiveTab(tab)}
+                  onJumpTab={(tab) => selectTab(tab)}
                   onFilterChange={fetchAnalyticsScoped}
                 />
               </div>
             )}
+
+            {/* TAB: ALL BOOKINGS */}
+            {activeTab === 'bookings' && (() => {
+              const filteredBookings = adminBookings.filter((b) => {
+                if (bookingStatusFilter !== 'ALL' && b.status !== bookingStatusFilter) return false;
+                if (bookingAreaFilter.trim()) {
+                  const needle = bookingAreaFilter.trim().toLowerCase();
+                  const hay = `${b.addressCity || ''} ${b.addressStreet || ''}`.toLowerCase();
+                  if (!hay.includes(needle)) return false;
+                }
+                if (bookingDateFilter.trim()) {
+                  const isoDate = String(b.scheduledAt || '').slice(0, 10);
+                  if (isoDate !== bookingDateFilter.trim()) return false;
+                }
+                if (bookingSearchQuery.trim()) {
+                  const q = bookingSearchQuery.trim().toLowerCase();
+                  const hay = `${b.bookingNumber || ''} ${b.customer?.name || ''} ${b.electrician?.user?.name || ''} ${b.problemDescription || ''} ${b.addressCity || ''}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                return true;
+              });
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      {isBn ? 'সকল বুকিং পরিচালনা' : 'All Bookings Control'}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => fetchAdminData(false)}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08]">
+                    <input
+                      type="text"
+                      value={bookingSearchQuery}
+                      onChange={(e) => setBookingSearchQuery(e.target.value)}
+                      placeholder={isBn ? 'বুকিং #, গ্রাহক বা প্রোভাইডার খুঁজুন' : 'Search #, customer, provider...'}
+                      className="input-base text-xs"
+                    />
+                    <select
+                      value={bookingStatusFilter}
+                      onChange={(e) => setBookingStatusFilter(e.target.value)}
+                      className="input-base text-xs"
+                    >
+                      <option value="ALL">{isBn ? 'সকল অবস্থা' : 'All Statuses'}</option>
+                      <option value="PENDING">PENDING</option>
+                      <option value="ACCEPTED">ACCEPTED</option>
+                      <option value="ON_THE_WAY">ON_THE_WAY</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="COMPLETED">COMPLETED</option>
+                      <option value="CANCELLED">CANCELLED</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={bookingAreaFilter}
+                      onChange={(e) => setBookingAreaFilter(e.target.value)}
+                      placeholder={isBn ? 'এলাকা (যেমন: Mirpur)' : 'Filter by area...'}
+                      className="input-base text-xs"
+                    />
+                    <input
+                      type="date"
+                      value={bookingDateFilter}
+                      onChange={(e) => setBookingDateFilter(e.target.value)}
+                      className="input-base text-xs"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+                    {filteredBookings.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                        {isBn ? 'কোনো বুকিং পাওয়া যায়নি।' : 'No matching bookings found.'}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                        {filteredBookings.map((b) => {
+                          const canControl = !['COMPLETED', 'CANCELLED'].includes(b.status);
+                          const selectedProId = reassignTargetMap[b.id] ?? (b.electricianId || '');
+                          return (
+                            <div key={b.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">#{b.bookingNumber}</span>
+                                  <StatusBadge status={b.status} />
+                                  {b.isEmergency && (
+                                    <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 text-[10px] font-bold">
+                                      24/7
+                                    </span>
+                                  )}
+                                  {b.invoice?.totalAmount ? (
+                                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                      ৳{Math.round(Number(b.invoice.totalAmount)).toLocaleString('en-US')} ({b.invoice.status})
+                                    </span>
+                                  ) : b.estimatedPrice ? (
+                                    <span className="font-mono text-slate-500">Est. ৳{Math.round(Number(b.estimatedPrice))}</span>
+                                  ) : null}
+                                </div>
+                                <p className="text-slate-600 dark:text-slate-300">
+                                  <span className="font-semibold">{b.customer?.name || 'Customer'}</span>
+                                  {' → '}
+                                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                    {b.electrician?.user?.name || (isBn ? 'অনির্ধারিত' : 'Unassigned')}
+                                  </span>
+                                  {' · '}
+                                  <span>{b.addressCity || 'Dhaka'}</span>
+                                  {' · '}
+                                  <span>{formatBdDateTime(b.scheduledAt)}</span>
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-2xl">
+                                  {b.problemDescription}
+                                </p>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {canControl && (
+                                  <>
+                                    <select
+                                      value={selectedProId}
+                                      onChange={(e) => setReassignTargetMap((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                                      className="rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200"
+                                    >
+                                      <option value="">{isBn ? 'প্রোভাইডার বাছুন' : 'Assign provider...'}</option>
+                                      {availableProviders.map((pro) => (
+                                        <option key={pro.id} value={pro.id}>
+                                          {pro.name} ({pro.city})
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!selectedProId || selectedProId === b.electricianId || bookingActionId === `reassign-${b.id}`}
+                                      onClick={async () => {
+                                        setBookingActionId(`reassign-${b.id}`);
+                                        try {
+                                          await adminService.reassignBooking(b.id, selectedProId);
+                                          await fetchAdminData(false);
+                                        } finally {
+                                          setBookingActionId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      {isBn ? 'পুনর্নির্ধারণ' : 'Reassign'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={bookingActionId === `cancel-${b.id}`}
+                                      onClick={async () => {
+                                        const reason = window.prompt(
+                                          isBn ? 'বাতিল করার কারণ লিখুন:' : 'Enter admin cancellation reason:'
+                                        );
+                                        if (!reason || !reason.trim()) return;
+                                        setBookingActionId(`cancel-${b.id}`);
+                                        try {
+                                          await adminService.cancelBooking(b.id, reason.trim());
+                                          await fetchAdminData(false);
+                                        } finally {
+                                          setBookingActionId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold cursor-pointer"
+                                    >
+                                      {isBn ? 'বাতিল' : 'Cancel'}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* TAB 1: Verification Queue */}
             {activeTab === 'verifications' && (
@@ -732,206 +947,206 @@ export const AdminDashboard: React.FC = () => {
                 };
               };
               return (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      User Directory
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="relative w-full sm:w-72">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        placeholder="Search user, email or phone..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
-                      />
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                        User Directory
+                      </h2>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        downloadCsv(
-                          'voltfix-users.csv',
-                          ['Name', 'Email', 'Phone', 'Role', 'Status', 'Created At'],
-                          filteredUsers.map((u) => [
-                            u.name,
-                            u.email,
-                            u.phone || '',
-                            u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role,
-                            getDirectoryStatus(u).label,
-                            u.createdAt || '',
-                          ])
-                        )
-                      }
-                      className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Export</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative w-full sm:w-72">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          placeholder="Search user, email or phone..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadCsv(
+                            'voltfix-users.csv',
+                            ['Name', 'Email', 'Phone', 'Role', 'Status', 'Created At'],
+                            filteredUsers.map((u) => [
+                              u.name,
+                              u.email,
+                              u.phone || '',
+                              u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role,
+                              getDirectoryStatus(u).label,
+                              u.createdAt || '',
+                            ])
+                          )
+                        }
+                        className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-mono text-[11px] uppercase tracking-wider">
-                      <tr>
-                        <th className="py-3 px-4">User</th>
-                        <th className="py-3 px-4">
-                          <button
-                            ref={roleBtnRef}
-                            type="button"
-                            onClick={toggleRoleMenu}
-                            aria-haspopup="listbox"
-                            aria-expanded={Boolean(roleMenuPos)}
-                            aria-label={isBn ? 'রোল ফিল্টার' : 'Filter by role'}
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 -mx-2 -my-1 font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer ${roleFilter !== 'ALL'
-                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40'
-                              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-slate-200'
-                              }`}
-                          >
-                            <span>{roleButtonLabel}</span>
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${roleMenuPos ? 'rotate-180' : ''}`} />
-                          </button>
-                          {roleMenuPos && (
-                            <div
-                              ref={roleMenuRef}
-                              role="listbox"
-                              aria-label={isBn ? 'রোল নির্বাচন করুন' : 'Select role'}
-                              style={{ top: roleMenuPos.top, left: roleMenuPos.left }}
-                              className="fixed z-50 min-w-[205px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl py-1 font-sans normal-case tracking-normal"
-                            >
-                              {ROLE_OPTIONS.map((opt) => {
-                                const isSelected = roleFilter === opt.value;
-                                return (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={isSelected}
-                                    onClick={() => {
-                                      setRoleFilter((prev) => (prev === opt.value ? 'ALL' : opt.value));
-                                      setRoleMenuPos(null);
-                                    }}
-                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-4 transition-colors cursor-pointer ${isSelected
-                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold'
-                                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 font-medium'
-                                      }`}
-                                  >
-                                    <span>{isBn ? opt.bn : opt.en}</span>
-                                    <span className="inline-flex items-center gap-1.5 shrink-0">
-                                      {isSelected && (
-                                        <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                                      )}
-                                      <span
-                                        className={`min-w-[24px] px-1.5 py-0.5 rounded-full text-center text-[11px] font-semibold tabular-nums ${isSelected
-                                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                                          }`}
-                                      >
-                                        {roleCounts[opt.value]}
-                                      </span>
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </th>
-                        <th className="py-3 px-4">Access Status</th>
-                        <th className="py-3 px-4">Registration Date</th>
-                        <th className="py-3 px-4 text-right">Access Controls</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                      {filteredUsers.length === 0 ? (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-mono text-[11px] uppercase tracking-wider">
                         <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400">
-                            <span>
-                              {searchQuery
-                                ? `No users matching "${searchQuery}"`
-                                : 'No users found for the selected role'}
-                            </span>
-                            {(roleFilter !== 'ALL' || searchQuery) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRoleFilter('ALL');
-                                  setSearchQuery('');
-                                }}
-                                className="ml-2 text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+                          <th className="py-3 px-4">User</th>
+                          <th className="py-3 px-4">
+                            <button
+                              ref={roleBtnRef}
+                              type="button"
+                              onClick={toggleRoleMenu}
+                              aria-haspopup="listbox"
+                              aria-expanded={Boolean(roleMenuPos)}
+                              aria-label={isBn ? 'রোল ফিল্টার' : 'Filter by role'}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 -mx-2 -my-1 font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer ${roleFilter !== 'ALL'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40'
+                                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-slate-200'
+                                }`}
+                            >
+                              <span>{roleButtonLabel}</span>
+                              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${roleMenuPos ? 'rotate-180' : ''}`} />
+                            </button>
+                            {roleMenuPos && (
+                              <div
+                                ref={roleMenuRef}
+                                role="listbox"
+                                aria-label={isBn ? 'রোল নির্বাচন করুন' : 'Select role'}
+                                style={{ top: roleMenuPos.top, left: roleMenuPos.left }}
+                                className="fixed z-50 min-w-[205px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl py-1 font-sans normal-case tracking-normal"
                               >
-                                {isBn ? 'ফিল্টার রিসেট করুন' : 'Reset filter'}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredUsers.map((u) => (
-                          <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/20 transition-colors">
-                            <td className="py-3 px-4">
-                              <div className="flex items-center gap-3">
-                                <UserAvatar
-                                  name={u.name}
-                                  avatarUrl={u.avatarUrl}
-                                  className="w-8 h-8 rounded-full text-xs"
-                                />
-                                <div>
-                                  <div className="font-semibold text-slate-900 dark:text-white">{u.name}</div>
-                                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{u.email}</div>
-                                </div>
+                                {ROLE_OPTIONS.map((opt) => {
+                                  const isSelected = roleFilter === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={isSelected}
+                                      onClick={() => {
+                                        setRoleFilter((prev) => (prev === opt.value ? 'ALL' : opt.value));
+                                        setRoleMenuPos(null);
+                                      }}
+                                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-4 transition-colors cursor-pointer ${isSelected
+                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold'
+                                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 font-medium'
+                                        }`}
+                                    >
+                                      <span>{isBn ? opt.bn : opt.en}</span>
+                                      <span className="inline-flex items-center gap-1.5 shrink-0">
+                                        {isSelected && (
+                                          <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                        )}
+                                        <span
+                                          className={`min-w-[24px] px-1.5 py-0.5 rounded-full text-center text-[11px] font-semibold tabular-nums ${isSelected
+                                            ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                            }`}
+                                        >
+                                          {roleCounts[opt.value]}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
                               </div>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${u.role === 'ADMIN'
-                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
-                                  : u.role === 'SERVICE_PROVIDER'
-                                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
-                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
-                                  }`}
-                              >
-                                {u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role}
+                            )}
+                          </th>
+                          <th className="py-3 px-4">Access Status</th>
+                          <th className="py-3 px-4">Registration Date</th>
+                          <th className="py-3 px-4 text-right">Access Controls</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                        {filteredUsers.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-400">
+                              <span>
+                                {searchQuery
+                                  ? `No users matching "${searchQuery}"`
+                                  : 'No users found for the selected role'}
                               </span>
-                            </td>
-                            <td className="py-3 px-4">
-                              {(() => {
-                                const st = getDirectoryStatus(u);
-                                return (
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center gap-1.5 ${st.badgeCls}`}
-                                  >
-                                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                                    {st.label}
-                                  </span>
-                                );
-                              })()}
-                            </td>
-                            <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
-                              {formatBdDate(u.createdAt)}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              {u.role !== 'ADMIN' && (
+                              {(roleFilter !== 'ALL' || searchQuery) && (
                                 <button
-                                  onClick={() => handleToggleUserStatus(u.id, u.isActive)}
-                                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${u.isActive
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20'
-                                    : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20'
-                                    }`}
+                                  type="button"
+                                  onClick={() => {
+                                    setRoleFilter('ALL');
+                                    setSearchQuery('');
+                                  }}
+                                  className="ml-2 text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
                                 >
-                                  {u.isActive ? 'Suspend Access' : 'Reactivate'}
+                                  {isBn ? 'ফিল্টার রিসেট করুন' : 'Reset filter'}
                                 </button>
                               )}
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          filteredUsers.map((u) => (
+                            <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/20 transition-colors">
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-3">
+                                  <UserAvatar
+                                    name={u.name}
+                                    avatarUrl={u.avatarUrl}
+                                    className="w-8 h-8 rounded-full text-xs"
+                                  />
+                                  <div>
+                                    <div className="font-semibold text-slate-900 dark:text-white">{u.name}</div>
+                                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{u.email}</div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${u.role === 'ADMIN'
+                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
+                                    : u.role === 'SERVICE_PROVIDER'
+                                      ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
+                                    }`}
+                                >
+                                  {u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                {(() => {
+                                  const st = getDirectoryStatus(u);
+                                  return (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center gap-1.5 ${st.badgeCls}`}
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                      {st.label}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
+                                {formatBdDate(u.createdAt)}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                {u.role !== 'ADMIN' && (
+                                  <button
+                                    onClick={() => handleToggleUserStatus(u.id, u.isActive)}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${u.isActive
+                                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20'
+                                      : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20'
+                                      }`}
+                                  >
+                                    {u.isActive ? 'Suspend Access' : 'Reactivate'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
               );
             })()}
 
@@ -1194,6 +1409,104 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Pending Cash Confirmations (customer paid cash, awaiting provider receipt) */}
+                {(commissionsData?.pendingCashPayments || []).length > 0 && (
+                  <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-500/[0.06] border border-amber-500/35 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-amber-500/20 flex items-center justify-between">
+                      <h3 className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                        {isBn
+                          ? `অপেক্ষমাণ নগদ পেমেন্ট (${commissionsData.pendingCashPayments.length})`
+                          : `Pending Cash Confirmations (${commissionsData.pendingCashPayments.length})`}
+                      </h3>
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                        {isBn ? 'প্রোভাইডার নগদ প্রাপ্তি নিশ্চিত করার অপেক্ষায়' : 'Awaiting provider cash acknowledgement'}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-amber-500/15">
+                      {commissionsData.pendingCashPayments.map((cp: any) => (
+                        <div key={cp.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">#{cp.bookingNumber}</span>
+                            <span className="text-slate-600 dark:text-slate-300 ml-2">
+                              {cp.customerName} → {cp.providerName}
+                            </span>
+                            <span className="text-[11px] text-amber-700 dark:text-amber-300 ml-2">
+                              ({cp.waitingMinutes}m waiting)
+                            </span>
+                          </div>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            ৳{Number(cp.amount || 0).toLocaleString('en-US')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Large Payout Withdrawal Review (> ৳5,000) */}
+                {adminWithdrawals.some((w) => w.status === 'PENDING') && (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-blue-500/35 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                        {isBn
+                          ? `উইথড্র অনুমোদন (> ৳${withdrawalThreshold.toLocaleString('en-US')})`
+                          : `Withdrawal Approval Queue (> ৳${withdrawalThreshold.toLocaleString('en-US')})`}
+                      </h3>
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                      {adminWithdrawals
+                        .filter((w) => w.status === 'PENDING')
+                        .map((w) => (
+                          <div key={w.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div>
+                              <span className="font-mono font-bold text-slate-900 dark:text-white">#{w.referenceCode}</span>
+                              <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">{w.providerName}</span>
+                              <span className="ml-2 text-slate-500">({w.method} {w.maskedAccount})</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                ৳{Number(w.amount || 0).toLocaleString('en-US')}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={reviewingWithdrawalId === w.id}
+                                onClick={async () => {
+                                  setReviewingWithdrawalId(w.id);
+                                  try {
+                                    await adminService.reviewWithdrawal(w.id, 'APPROVE');
+                                    await fetchAdminData(false);
+                                  } finally {
+                                    setReviewingWithdrawalId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                {isBn ? 'অনুমোদন' : 'Approve'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reviewingWithdrawalId === w.id}
+                                onClick={async () => {
+                                  const reason = window.prompt(isBn ? 'বাতিলের কারণ লিখুন:' : 'Reason for rejecting withdrawal:') || 'Rejected by admin';
+                                  setReviewingWithdrawalId(w.id);
+                                  try {
+                                    await adminService.reviewWithdrawal(w.id, 'REJECT', reason);
+                                    await fetchAdminData(false);
+                                  } finally {
+                                    setReviewingWithdrawalId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer"
+                              >
+                                {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1402,6 +1715,36 @@ export const AdminDashboard: React.FC = () => {
                   <span className="font-medium text-slate-700 dark:text-slate-300">Operational Territory</span>
                   <span className="font-mono text-slate-800 dark:text-slate-200">{selectedProfile.city}</span>
                 </div>
+
+                {Array.isArray(selectedProfile.documents) && selectedProfile.documents.some((d) => Boolean(d.documentUrl)) && (
+                  <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-2">
+                    <span className="text-[10px] font-mono uppercase text-slate-500 font-bold block">
+                      Uploaded KYC Photos & Documents
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {selectedProfile.documents
+                        .filter((d) => Boolean(d.documentUrl))
+                        .map((doc) => (
+                          <a
+                            key={doc.id}
+                            href={doc.documentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 hover:border-amber-500 transition-colors flex flex-col items-center gap-1 text-center"
+                          >
+                            <img
+                              src={doc.documentUrl}
+                              alt={doc.adminNotes || doc.documentType}
+                              className="w-full h-16 object-cover rounded-lg"
+                            />
+                            <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-300 truncate w-full">
+                              {doc.adminNotes || doc.documentType}
+                            </span>
+                          </a>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>

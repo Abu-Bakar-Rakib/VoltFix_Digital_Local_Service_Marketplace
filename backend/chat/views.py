@@ -247,12 +247,52 @@ def _match_price_category(q_lower, categories):
     return best_cat
 
 
+def _extract_area_match(q: str):
+    areas = [
+        ('মিরপুর', 'Mirpur'), ('mirpur', 'Mirpur'),
+        ('উত্তরা', 'Uttara'), ('uttara', 'Uttara'),
+        ('ধানমন্ডি', 'Dhanmondi'), ('dhanmondi', 'Dhanmondi'),
+        ('গুলশান', 'Gulshan'), ('gulshan', 'Gulshan'),
+        ('বনানী', 'Banani'), ('banani', 'Banani'),
+        ('মোহাম্মদপুর', 'Mohammadpur'), ('mohammadpur', 'Mohammadpur'),
+        ('বাড্ডা', 'Badda'), ('badda', 'Badda'),
+        ('বসুন্ধরা', 'Bashundhara'), ('bashundhara', 'Bashundhara'),
+        ('বারিধারা', 'Baridhara'), ('baridhara', 'Baridhara'),
+        ('মতিঝিল', 'Motijheel'), ('motijheel', 'Motijheel'),
+        ('রামপুরা', 'Rampura'), ('rampura', 'Rampura'),
+        ('খিলগাঁও', 'Khilgaon'), ('khilgaon', 'Khilgaon'),
+        ('ফার্মগেট', 'Farmgate'), ('farmgate', 'Farmgate'),
+    ]
+    for kw, label in areas:
+        if kw in q:
+            return label
+    return None
+
+
+def _extract_device_topic(q: str, is_bn: bool):
+    devices = [
+        (('ফ্যান', 'পাখা', 'fan', 'ceiling fan'), 'সিলিং ফ্যান/বৈদ্যুতিক মেরামত' if is_bn else 'ceiling fan repair', 'electrical-services'),
+        (('এসি', 'ac ', 'air condition', 'কুলিং'), 'এসি সার্ভিসিং/মেরামত' if is_bn else 'AC servicing/repair', 'ac-refrigeration'),
+        (('ফ্রিজ', 'fridge', 'refrigerator'), 'ফ্রিজ মেরামত' if is_bn else 'refrigerator repair', 'ac-refrigeration'),
+        (('পাম্প', 'মোটর', 'pump', 'motor'), 'পানির পাম্প/মোটর মেরামত' if is_bn else 'water pump/motor repair', 'plumbing-sanitary'),
+        (('ব্রেকার', 'সুইচ', 'সকেট', 'ওয়্যারিং', 'wiring', 'breaker', 'switch', 'socket'), 'ওয়্যারিং ও সুইচবোর্ড মেরামত' if is_bn else 'wiring & switchboard repair', 'electrical-services'),
+        (('গিজার', 'ওভেন', 'টিভি', 'geyser', 'microwave', 'tv', 'washing machine'), 'হোম অ্যাপ্লায়েন্স মেরামত' if is_bn else 'home appliance repair', 'appliance-repair'),
+    ]
+    for kws, label, slug in devices:
+        if any(kw in q for kw in kws):
+            return label, slug
+    return None, None
+
+
 def _fallback_assistant_reply(message, language, categories, specialist_count):
     q = message.lower()
     is_bn = language == 'bn'
     cat_list = ', '.join(c['name'] for c in categories[:6])
     if not cat_list:
         cat_list = 'ইলেকট্রিক্যাল, প্লাম্বিং, এসি রিপেয়ার, অ্যাপ্লায়েন্স' if is_bn else 'Electrical, Plumbing, AC Repair, Appliance Repair'
+
+    area_label = _extract_area_match(q)
+    device_label, device_slug = _extract_device_topic(q, is_bn)
 
     if any(k in q for k in ['emergency', 'urgent', '24/7', 'জরুরি', 'এখনই']):
         reply = (
@@ -266,34 +306,56 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
             {'label': 'জরুরি সেবা দেখুন' if is_bn else 'Find Specialists', 'to': '/search'},
             {'label': 'অ্যাকাউন্ট খুলুন' if is_bn else 'Sign Up', 'to': '/register'},
         ]
-    elif any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট', 'how much']):
+    elif device_label or area_label or any(k in q for k in ['price', 'cost', 'rate', 'fee', 'tk', 'bdt', 'দাম', 'খরচ', 'টাকা', 'রেট', 'কত', 'লাগবে', 'how much']):
         from electricians.models import ElectricianProfile, Service
         from django.db.models import Min, Max
 
         matched_cat = _match_price_category(q, categories)
+        if not matched_cat and device_slug:
+            matched_cat = next((c for c in categories if c.get('slug') == device_slug), {'slug': device_slug, 'name': device_label})
         prof_qs = ElectricianProfile.objects.filter(verificationStatus='APPROVED', hourlyRate__gt=0)
         srv_qs = Service.objects.filter(isActive=True, basePrice__gt=0)
         if matched_cat:
             prof_qs = prof_qs.filter(services__category__slug=matched_cat['slug']).distinct()
             srv_qs = srv_qs.filter(category__slug=matched_cat['slug'])
+        if area_label:
+            area_prof = prof_qs.filter(Q(city__icontains=area_label) | Q(addressText__icontains=area_label))
+            if area_prof.exists():
+                prof_qs = area_prof
         p_agg = prof_qs.aggregate(min_r=Min('hourlyRate'), max_r=Max('hourlyRate'))
         s_agg = srv_qs.aggregate(min_p=Min('basePrice'), max_p=Max('basePrice'))
         candidates_min = [v for v in (p_agg['min_r'], s_agg['min_p']) if v]
         candidates_max = [v for v in (p_agg['max_r'], s_agg['max_p']) if v]
         min_p = int(min(candidates_min)) if candidates_min else 250
-        max_p = int(max(candidates_max)) if candidates_max else 1200
-        cat_label = matched_cat['name'] if matched_cat else ('সকল সেবা' if is_bn else 'all services')
-        search_to = f"/search?categoryId={matched_cat['slug']}" if matched_cat else '/search'
+        max_p = int(max(candidates_max)) if candidates_max else 800
+        topic_bn = (
+            f"{device_label} ({matched_cat['name']})"
+            if device_label and matched_cat and matched_cat.get('name') and device_label != matched_cat.get('name')
+            else (matched_cat['name'] if matched_cat else (device_label or 'সকল সেবা'))
+        )
+        topic_en = (
+            f"{device_label} ({matched_cat['name']})"
+            if device_label and matched_cat and matched_cat.get('name') and device_label != matched_cat.get('name')
+            else (matched_cat['name'] if matched_cat else (device_label or 'matched services'))
+        )
+        area_bn = f"{area_label} এলাকায় " if area_label else ''
+        area_en = f"in {area_label} " if area_label else ''
+        params = []
+        if matched_cat and matched_cat.get('slug'):
+            params.append(f"categoryId={matched_cat['slug']}")
+        if area_label:
+            params.append(f"query={area_label}")
+        search_to = f"/search?{'&'.join(params)}" if params else '/search'
 
         reply = (
-            f"{cat_label}-এর জন্য আমাদের কারিগরদের রেট সাধারণত ৳{min_p} থেকে ৳{max_p}/ঘণ্টা। "
+            f"{area_bn}{topic_bn}-এর জন্য আমাদের কারিগরদের রেট সাধারণত ৳{min_p} থেকে ৳{max_p}/ঘণ্টা (পার্টস লাগলে আলাদা মূল্য)। "
             f"বুকিংয়ের আগেই প্রোফাইলে স্পষ্ট রেট দেখতে পারবেন অথবা কাস্টম জব পোস্ট করে বিড তুলনা করতে পারবেন।"
             if is_bn else
-            f"{cat_label} specialists on VoltFix charge ৳{min_p}–৳{max_p}/hr. "
-            f"You can view upfront rates on each profile or post a custom job to compare bids."
+            f"For {topic_en} {area_en}on VoltFix, specialists typically charge ৳{min_p}–৳{max_p}/hr (parts billed separately if needed). "
+            f"You can compare verified pros on search or post an open job to receive quotes."
         )
         actions = [
-            {'label': 'কারিগর খুঁজুন' if is_bn else 'Browse Matching Pros', 'to': search_to},
+            {'label': f"{area_label + ' ' if area_label else ''}কারিগর খুঁজুন" if is_bn else f"Browse {area_label or 'Matching'} Pros", 'to': search_to},
         ]
     elif any(k in q for k in ['pay', 'bkash', 'nagad', 'card', 'ssl', 'cash', 'পেমেন্ট', 'বিকাশ', 'নগদ', 'ক্যাশ']):
         reply = (
@@ -327,7 +389,7 @@ def _fallback_assistant_reply(message, language, categories, specialist_count):
         ]
 
     suggestions = (
-        ['জরুরি ইলেকট্রিশিয়ান দরকার', 'সার্ভিস চার্জ কেমন?', 'পেমেন্ট কীভাবে করব?', 'কারিগর হিসেবে যোগ দেব']
+        ['মিরপুরে ফ্যান ঠিক করতে কত লাগবে?', 'জরুরি ইলেকট্রিশিয়ান দরকার', 'পেমেন্ট কীভাবে করব?', 'কারিগর হিসেবে যোগ দেব']
         if is_bn else
         ['I need an urgent electrician', 'How does pricing work?', 'How can I pay?', 'Join as a specialist']
     )
@@ -366,10 +428,13 @@ def ai_assistant_view(request):
         return api_error('Message is too long (max 500 characters).', status_code=400)
 
     raw_lang = (request.data.get('language') or '').strip().lower()
-    if raw_lang in ('en', 'bn'):
+    has_bengali = any('\u0980' <= ch <= '\u09FF' for ch in message)
+    if has_bengali:
+        language = 'bn'
+    elif raw_lang in ('en', 'bn'):
         language = raw_lang
     else:
-        language = 'bn' if any('\u0980' <= ch <= '\u09FF' for ch in message) else 'en'
+        language = 'en'
 
     if _is_prompt_injection(message):
         safe_reply = (

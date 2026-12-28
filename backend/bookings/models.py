@@ -47,6 +47,7 @@ class Booking(models.Model):
     addressLng = models.FloatField()
     customerPhone = models.CharField(max_length=50)
     electricianPhone = models.CharField(max_length=50, blank=True, null=True)
+    startOtp = models.CharField(max_length=6, blank=True, null=True)
     cancellationReason = models.TextField(blank=True, null=True)
     cancelledBy = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='cancelledBookings')
     createdAt = models.DateTimeField(auto_now_add=True)

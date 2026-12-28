@@ -160,7 +160,7 @@ export const SearchPage: React.FC = () => {
 
   const handleBookingSuccess = (bookingId: string) => {
     setBookingElectrician(null);
-    navigate(`/bookings/${bookingId}?showDispatch=true`);
+    navigate(`/bookings/${bookingId}?requestSent=true`);
   };
 
   const getTradeBadge = (elec: ElectricianProfile) => {

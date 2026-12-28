@@ -329,3 +329,26 @@ class ElectricianAPITests(TestCase):
         self.assertEqual(fallback.data['meta']['total'], 4)
         self.assertEqual(fallback.data['meta']['page'], 1)
         self.assertEqual(fallback.data['meta']['limit'], 12)
+
+    def test_favorites_list_toggle_and_remove_works_without_500(self):
+        pro = self._create_provider('favpro@test.com', 'Fav Specialist')
+        customer = User.objects.create_user(
+            email='favcust@test.com',
+            password='Password@123!',
+            name='Fav Customer',
+            role='CUSTOMER',
+        )
+        self.client.force_authenticate(user=customer)
+        add_res = self.client.post(f'/api/service-providers/{pro.id}/favorite')
+        self.assertEqual(add_res.status_code, 201)
+
+        list_res = self.client.get('/api/service-providers/favorites')
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(len(list_res.data['data']), 1)
+        self.assertEqual(list_res.data['data'][0]['id'], str(pro.id))
+
+        del_res = self.client.delete(f'/api/service-providers/{pro.id}/favorite')
+        self.assertEqual(del_res.status_code, 200)
+        list_after = self.client.get('/api/service-providers/favorites')
+        self.assertEqual(list_after.status_code, 200)
+        self.assertEqual(list_after.data['data'], [])

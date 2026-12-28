@@ -102,6 +102,7 @@ export interface ElectricianProfile {
     documentType: string;
     documentNumber: string;
     documentUrl?: string;
+    adminNotes?: string;
     verificationStatus: string;
   }[];
 }
@@ -223,6 +224,8 @@ export interface Booking {
   addressLng: number;
   customerPhone?: string;
   electricianPhone?: string;
+  startOtp?: string;
+  hasStartOtp?: boolean;
   cancellationReason?: string;
   cancelledBy_id?: string;
   createdAt: string;
