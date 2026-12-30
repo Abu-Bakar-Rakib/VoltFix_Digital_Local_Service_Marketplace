@@ -405,67 +405,18 @@ export const BookingDetailPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Provider Summary */}
-              <div className="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                  {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white truncate block">
-                  {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
-                </span>
-              </div>
-
-              <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-snug bg-slate-100/90 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 font-medium">
-                {booking.problemDescription}
-              </p>
-
-              {Array.isArray(booking.photos) && booking.photos.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {booking.photos.map((photo, idx) => (
-                    <a
-                      key={photo.id || idx}
-                      href={photo.photoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-amber-500 transition-colors"
-                    >
-                      <img src={photo.photoUrl} alt={photo.caption || `Problem photo ${idx + 1}`} className="w-full h-full object-cover" />
-                    </a>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                  <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                      {t('scheduledAtLabel')}
-                    </span>
-                    <span className="font-semibold text-slate-900 dark:text-white truncate block">
-                      {formatBdDateTime(booking.scheduledAt, language)}
-                    </span>
-                  </div>
+              {/* Provider & Contact Phone (One Compact Box) */}
+              <div className="px-3 py-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                    {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
+                  </span>
+                  <span className="font-bold text-slate-900 dark:text-white truncate block">
+                    {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                  <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                      {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
-                      {providerDistanceKm !== null && (
-                        <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                          {`• ${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
-                        </span>
-                      )}
-                    </span>
-                    <span className="font-semibold text-slate-900 dark:text-white truncate block" title={`${booking.addressStreet}, ${booking.addressCity}`}>
-                      {booking.addressStreet}, {booking.addressCity}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-2 min-w-0 sm:pl-4 sm:border-l sm:border-slate-200/80 dark:sm:border-slate-700/80">
                   <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
                     {(() => {
@@ -504,6 +455,57 @@ export const BookingDetailPage: React.FC = () => {
                         </>
                       );
                     })()}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-snug bg-slate-100/90 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 font-medium">
+                {booking.problemDescription}
+              </p>
+
+              {Array.isArray(booking.photos) && booking.photos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {booking.photos.map((photo, idx) => (
+                    <a
+                      key={photo.id || idx}
+                      href={photo.photoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-amber-500 transition-colors"
+                    >
+                      <img src={photo.photoUrl} alt={photo.caption || `Problem photo ${idx + 1}`} className="w-full h-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                  <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                      {t('scheduledAtLabel')}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate block">
+                      {formatBdDateTime(booking.scheduledAt, language)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                  <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                      {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
+                      {providerDistanceKm !== null && (
+                        <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                          {`• ${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate block" title={`${booking.addressStreet}, ${booking.addressCity}`}>
+                      {booking.addressStreet}, {booking.addressCity}
+                    </span>
                   </div>
                 </div>
               </div>

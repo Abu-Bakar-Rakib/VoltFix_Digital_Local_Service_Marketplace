@@ -1407,10 +1407,6 @@ export const ElectricianDashboard: React.FC = () => {
               const nettedDueTotalAmt = Number(earnings?.nettedDueTotal ?? 0);
               const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
               const disputedBookingsList: string[] = Array.isArray(earnings?.disputedBookingNumbers) ? earnings.disputedBookingNumbers : [];
-              const netWalletBalanceAmt = Number(
-                earnings?.netWalletBalance ?? Math.max(0, cashNetEarnedAmt + onlineNetEarnedAmt - withdrawnTotalAmt - pendingWithdrawnAmt - nettedDueTotalAmt)
-              );
-              const totalBalanceAmt = netWalletBalanceAmt;
               const paidCashCommission = Number(earnings?.paidCommission ?? 0);
               const activePaidCount = paidRows.filter((b) => {
                 const ledger = ledgerByBookingId.get(String(b.id));
@@ -1430,15 +1426,15 @@ export const ElectricianDashboard: React.FC = () => {
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-500/30 flex flex-col justify-between gap-2">
                       <div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {isBn ? 'নিট ওয়ালেট ব্যালেন্স (কমিশন বাদে)' : 'Net Balance (After Commission)'}
+                          {isBn ? 'মোট আয় (কমিশন বাদে)' : 'Total Earnings (After Commission)'}
                         </p>
                         <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-                          ৳{totalBalanceAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          ৳{(cashNetEarnedAmt + onlineNetEarnedAmt).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
-                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1 text-[11px] tabular-nums">
+                        <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] space-y-1.5 text-[11px] tabular-nums">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-500 dark:text-slate-400">
-                              {isBn ? 'নগদ আয় (কমিশন বাদে)' : 'Cash (after commission)'}
+                              {isBn ? 'নগদ আয় (হাতে পেয়েছেন)' : 'Cash (Received in hand)'}
                             </span>
                             <span className="font-semibold text-slate-800 dark:text-slate-200">
                               ৳{cashNetEarnedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -1446,32 +1442,60 @@ export const ElectricianDashboard: React.FC = () => {
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-500 dark:text-slate-400">
-                              {isBn ? 'অনলাইন আয় (কমিশন বাদে)' : 'Online (after commission)'}
+                              {isBn ? 'অনলাইন আয়' : 'Online Earnings'}
                             </span>
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
                               ৳{onlineNetEarnedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
-                          {disputeLockedAmt > 0 && (
-                            <div className="flex items-center justify-between gap-2 text-[10px]">
-                              <span className="text-amber-600 dark:text-amber-400">
-                                {isBn ? 'ডিসপিউটে হোল্ড' : `Held (open dispute${disputedBookingsList.length > 0 ? `: #${disputedBookingsList[0]}` : ''})`}
+                          {withdrawnTotalAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {isBn ? 'উত্তোলন করা হয়েছে' : 'Withdrawn'}
                               </span>
-                              <span className="font-bold text-amber-600 dark:text-amber-400">
+                              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                -৳{withdrawnTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                          {pendingWithdrawnAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-amber-600 dark:text-amber-400">
+                                {isBn ? 'অনুমোদনের অপেক্ষায় (উইথড্র)' : 'Pending Withdrawal'}
+                              </span>
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                -৳{pendingWithdrawnAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                          {nettedDueTotalAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {isBn ? 'বকেয়া কমিশন পরিশোধ' : 'Due Paid from Balance'}
+                              </span>
+                              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                -৳{nettedDueTotalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                          {disputeLockedAmt > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-amber-600 dark:text-amber-400">
+                                {isBn ? 'ডিসপিউটে হোল্ড' : `Held (Dispute${disputedBookingsList.length > 0 ? `: #${disputedBookingsList[0]}` : ''})`}
+                              </span>
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
                                 -৳{disputeLockedAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                             </div>
                           )}
-                          {(withdrawnTotalAmt > 0 || pendingWithdrawnAmt > 0 || disputeLockedAmt > 0 || nettedDueTotalAmt > 0) && (
-                            <div className="flex items-center justify-between gap-2 text-[10px]">
-                              <span className="text-slate-500 dark:text-slate-400">
-                                {isBn ? 'উত্তোলনযোগ্য অবশিষ্ট' : 'Withdrawable left'}
-                              </span>
-                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                                ৳{withdrawableOnlineAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                          )}
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-white/[0.06]">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200">
+                              {isBn ? 'উত্তোলনযোগ্য (অনলাইন)' : 'Withdrawable (Online)'}
+                            </span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              ৳{withdrawableOnlineAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-400">

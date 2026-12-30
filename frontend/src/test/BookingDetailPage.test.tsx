@@ -80,6 +80,7 @@ const directBooking: Booking = {
     longitude: 90.41,
     verificationStatus: 'APPROVED',
   },
+  electricianPhone: '+8801811223344',
   service: {
     id: 'svc-1',
     electricianProfileId: 'elec-1',
@@ -142,7 +143,11 @@ describe('BookingDetailPage regression rendering', () => {
     });
 
     expect(screen.queryByText(/Something went wrong loading this view/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Tariqul Islam')).toBeInTheDocument();
+    const providerEl = screen.getByText('Tariqul Islam');
+    const phoneEl = screen.getByText('+8801811223344');
+    expect(providerEl).toBeInTheDocument();
+    expect(phoneEl).toBeInTheDocument();
+    expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
     expect(screen.getAllByText(/km away/i).length).toBeGreaterThan(0);
   });
@@ -171,7 +176,11 @@ describe('BookingDetailPage regression rendering', () => {
     });
 
     expect(screen.queryByText(/Something went wrong loading this view/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Tariqul Islam')).toBeInTheDocument();
+    const providerEl = screen.getByText('Tariqul Islam');
+    const phoneEl = screen.getByText('+8801811223344');
+    expect(providerEl).toBeInTheDocument();
+    expect(phoneEl).toBeInTheDocument();
+    expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
     expect(screen.queryByText('Ceiling Fan Installation')).not.toBeInTheDocument();
     expect(screen.getAllByText('Start Work OTP')).toHaveLength(1);
@@ -203,7 +212,11 @@ describe('BookingDetailPage regression rendering', () => {
     });
 
     expect(screen.queryByText(/Something went wrong loading this view/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Tariqul Islam')).toBeInTheDocument();
+    const providerEl = screen.getByText('Tariqul Islam');
+    const phoneEl = screen.getByText('+8801811223344');
+    expect(providerEl).toBeInTheDocument();
+    expect(phoneEl).toBeInTheDocument();
+    expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
   });
 });
