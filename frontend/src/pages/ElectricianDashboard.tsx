@@ -1814,14 +1814,22 @@ export const ElectricianDashboard: React.FC = () => {
               const withdrawableOnlineAmt = Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0);
               const withdrawnTotalAmt = Number(earnings?.withdrawnTotal ?? 0);
               const pendingWithdrawalAmt = Number(earnings?.pendingWithdrawalTotal ?? 0);
-              const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 100);
+              const minWithdrawAmt = Number(earnings?.minWithdrawalAmount ?? 0);
+              const dailyMaxAmt = Number(earnings?.dailyMaxWithdrawalAmount ?? 5000);
+              const dailyUsedToday = Number(earnings?.dailyWithdrawnToday ?? 0);
+              const dailyRemainingAmt = Number(earnings?.dailyRemainingWithdrawal ?? Math.max(0, dailyMaxAmt - dailyUsedToday));
               const disputeLockedAmt = Number(earnings?.disputeLockedAmount ?? 0);
               const isKycVerified = earnings?.isKycVerified ?? (profile?.verificationStatus === 'APPROVED');
               const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
+              const pendingWithdrawalRow = withdrawalHistory.find((wd) => wd.status === 'PENDING');
+              const hasPendingWithdrawal = Boolean(earnings?.hasPendingWithdrawal || pendingWithdrawalRow);
+              const pendingWithdrawalRef = earnings?.pendingWithdrawalRef || pendingWithdrawalRow?.referenceCode || null;
               const completedWithdrawalCount = Number(
                 earnings?.completedWithdrawalCount ?? withdrawalHistory.filter((wd) => wd.status === 'COMPLETED').length
               );
-              const canClickWithdraw = !isSuspended && isKycVerified && withdrawableOnlineAmt >= minWithdrawAmt;
+              const meetsMinWithdraw = minWithdrawAmt > 0 ? withdrawableOnlineAmt >= minWithdrawAmt : withdrawableOnlineAmt > 0;
+              const withinDailyCap = dailyMaxAmt <= 0 || dailyRemainingAmt > 0;
+              const canClickWithdraw = !isSuspended && isKycVerified && !hasPendingWithdrawal && withinDailyCap && meetsMinWithdraw;
 
               return (
                 <div className="space-y-4">
@@ -1839,9 +1847,19 @@ export const ElectricianDashboard: React.FC = () => {
                             ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে আনুন' : 'Blocked while suspended (pay due < ৳500)')
                             : !isKycVerified
                               ? (isBn ? 'উইথড্রর জন্য KYC ভেরিফিকেশন সম্পন্ন করুন' : 'Complete KYC verification to unlock withdrawals')
-                              : disputeLockedAmt > 0
-                                ? (isBn ? `৳${disputeLockedAmt.toLocaleString('en-US')} ওপেন ডিসপিউটে হোল্ড আছে` : `৳${disputeLockedAmt.toLocaleString('en-US')} held due to open dispute`)
-                                : (isBn ? 'বিকাশ / নগদ / রকেট-এ তোলা যাবে' : 'Withdraw via bKash, Nagad, or Rocket')}
+                              : hasPendingWithdrawal
+                                ? (isBn
+                                  ? `একটি উইথড্র রিকোয়েস্ট অপেক্ষমাণ${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''} — অনুমোদন বা বাতিল হওয়া পর্যন্ত নতুন রিকোয়েস্ট করা যাবে না`
+                                  : `Pending withdrawal${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''} in progress — wait for approval/rejection before requesting again`)
+                                : dailyMaxAmt > 0 && dailyRemainingAmt <= 0
+                                  ? (isBn
+                                    ? `আজকের দৈনিক সর্বোচ্চ ৳${dailyMaxAmt.toLocaleString('en-US')} উইথড্র সীমা শেষ — আগামীকাল আবার চেষ্টা করুন`
+                                    : `Daily limit of ৳${dailyMaxAmt.toLocaleString('en-US')} reached today — try again tomorrow`)
+                                  : disputeLockedAmt > 0
+                                    ? (isBn ? `৳${disputeLockedAmt.toLocaleString('en-US')} ওপেন ডিসপিউটে হোল্ড আছে` : `৳${disputeLockedAmt.toLocaleString('en-US')} held due to open dispute`)
+                                    : (isBn
+                                      ? `বিকাশ / নগদ / রকেট · দৈনিক সর্বোচ্চ ৳${dailyMaxAmt.toLocaleString('en-US')} (আজ বাকি: ৳${dailyRemainingAmt.toLocaleString('en-US')})`
+                                      : `bKash / Nagad / Rocket · Daily max ৳${dailyMaxAmt.toLocaleString('en-US')} (Left today: ৳${dailyRemainingAmt.toLocaleString('en-US')})`)}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -1853,9 +1871,15 @@ export const ElectricianDashboard: React.FC = () => {
                               ? (isBn ? 'অ্যাকাউন্ট স্থগিত — ডিউ ৳৫০০-এর নিচে নামালে চালু হবে' : 'Withdrawals blocked while suspended — pay due below ৳500')
                               : !isKycVerified
                                 ? (isBn ? 'KYC ভেরিফাইড নয়' : 'Complete KYC verification first')
-                                : withdrawableOnlineAmt < minWithdrawAmt
-                                  ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
-                                  : undefined
+                                : hasPendingWithdrawal
+                                  ? (isBn ? 'আগের পেন্ডিং রিকোয়েস্ট অ্যাপ্রুভ বা রিজেক্ট না হওয়া পর্যন্ত নতুন রিকোয়েস্ট করা যাবে না' : 'Wait for your existing pending withdrawal to be approved or rejected')
+                                  : dailyMaxAmt > 0 && dailyRemainingAmt <= 0
+                                    ? (isBn ? `দৈনিক সর্বোচ্চ ৳${dailyMaxAmt.toLocaleString('en-US')} সীমা শেষ` : `Daily withdrawal limit (৳${dailyMaxAmt.toLocaleString('en-US')}) reached today`)
+                                    : !meetsMinWithdraw
+                                      ? (minWithdrawAmt > 0
+                                        ? (isBn ? `উইথড্রর জন্য কমপক্ষে ৳${minWithdrawAmt} প্রয়োজন` : `Minimum ৳${minWithdrawAmt} required to withdraw`)
+                                        : (isBn ? 'উত্তোলনযোগ্য অনলাইন ব্যালেন্স নেই' : 'No withdrawable online balance available'))
+                                      : undefined
                           }
                           onClick={() => {
                             setWithdrawNotice(null);
@@ -1868,7 +1892,15 @@ export const ElectricianDashboard: React.FC = () => {
                         >
                           {isBn ? 'টাকা তুলুন' : 'Withdraw'}
                         </button>
-                        {withdrawableOnlineAmt < minWithdrawAmt && !isSuspended && isKycVerified && (
+                        {hasPendingWithdrawal ? (
+                          <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                            {isBn ? 'পেন্ডিং রিকোয়েস্ট চলমান' : '1 pending request'}
+                          </span>
+                        ) : dailyMaxAmt > 0 && dailyRemainingAmt <= 0 ? (
+                          <span className="text-[10px] font-medium text-rose-600 dark:text-rose-400">
+                            {isBn ? `দৈনিক সীমা ৳${dailyMaxAmt.toLocaleString('en-US')} শেষ` : `Daily limit reached`}
+                          </span>
+                        ) : minWithdrawAmt > 0 && withdrawableOnlineAmt < minWithdrawAmt && !isSuspended && isKycVerified && (
                           <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                             {isBn ? `সর্বনিম্ন ৳${minWithdrawAmt}` : `Minimum ৳${minWithdrawAmt}`}
                           </span>
@@ -2149,7 +2181,11 @@ export const ElectricianDashboard: React.FC = () => {
           isOpen={showWithdrawModal}
           onClose={() => setShowWithdrawModal(false)}
           withdrawableBalance={Number(earnings?.withdrawableBalance ?? earnings?.availableBalance ?? 0)}
-          minWithdrawalAmount={Number(earnings?.minWithdrawalAmount ?? 100)}
+          minWithdrawalAmount={Number(earnings?.minWithdrawalAmount ?? 0)}
+          dailyLimit={Number(earnings?.dailyMaxWithdrawalAmount ?? 5000)}
+          dailyRemaining={Number(earnings?.dailyRemainingWithdrawal ?? 5000)}
+          hasPendingWithdrawal={Boolean(earnings?.hasPendingWithdrawal)}
+          pendingWithdrawalRef={earnings?.pendingWithdrawalRef || null}
           commissionDue={Number(earnings?.commissionDue ?? 0)}
           disputeLockedAmount={Number(earnings?.disputeLockedAmount ?? 0)}
           disputedBookingNumbers={Array.isArray(earnings?.disputedBookingNumbers) ? earnings.disputedBookingNumbers : []}

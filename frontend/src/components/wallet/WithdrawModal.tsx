@@ -9,6 +9,10 @@ interface WithdrawModalProps {
   onClose: () => void;
   withdrawableBalance: number;
   minWithdrawalAmount?: number;
+  dailyLimit?: number;
+  dailyRemaining?: number;
+  hasPendingWithdrawal?: boolean;
+  pendingWithdrawalRef?: string | null;
   commissionDue?: number;
   disputeLockedAmount?: number;
   disputedBookingNumbers?: string[];
@@ -29,7 +33,11 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   isOpen,
   onClose,
   withdrawableBalance,
-  minWithdrawalAmount = 100,
+  minWithdrawalAmount = 0,
+  dailyLimit = 5000,
+  dailyRemaining,
+  hasPendingWithdrawal = false,
+  pendingWithdrawalRef,
   commissionDue = 0,
   disputeLockedAmount = 0,
   disputedBookingNumbers = [],
@@ -46,19 +54,28 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const normalizedBalance = Math.max(0, Math.round(Number(withdrawableBalance || 0) * 100) / 100);
-  const minAmount = Math.max(1, Math.round(Number(minWithdrawalAmount || 100)));
+  const parsedMin = Number(minWithdrawalAmount ?? 0);
+  const minAmount = Number.isFinite(parsedMin) ? Math.max(0, Math.round(parsedMin)) : 0;
+  const parsedDailyLimit = Number(dailyLimit ?? 5000);
+  const effectiveDailyLimit = Number.isFinite(parsedDailyLimit) ? Math.max(0, Math.round(parsedDailyLimit * 100) / 100) : 5000;
+  const effectiveDailyRemaining =
+    dailyRemaining !== undefined && Number.isFinite(Number(dailyRemaining))
+      ? Math.max(0, Math.round(Number(dailyRemaining) * 100) / 100)
+      : effectiveDailyLimit;
+  const suggestedInitialAmount =
+    effectiveDailyLimit > 0 ? Math.min(normalizedBalance, effectiveDailyRemaining) : normalizedBalance;
   const dueBalance = Math.max(0, Math.round(Number(commissionDue || 0) * 100) / 100);
   const disputeHeld = Math.max(0, Math.round(Number(disputeLockedAmount || 0) * 100) / 100);
   const verifiedPhone = normalizeBdMobile(defaultPhone);
 
   useEffect(() => {
     if (!isOpen) return;
-    setAmountInput(normalizedBalance > 0 ? String(normalizedBalance) : '');
+    setAmountInput(suggestedInitialAmount > 0 ? String(suggestedInitialAmount) : '');
     setMethod('BKASH');
     setMobileAccount(verifiedPhone);
     setAutoNetDue(false);
     setError(null);
-  }, [isOpen, normalizedBalance, verifiedPhone]);
+  }, [isOpen, suggestedInitialAmount, verifiedPhone]);
 
   if (!isOpen) return null;
 
@@ -69,10 +86,15 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   const netPayoutPreview = Number.isFinite(parsedAmount)
     ? Math.max(0, Math.round((parsedAmount - dueSettledPreview) * 100) / 100)
     : 0;
+  const meetsMinThreshold = minAmount > 0 ? netPayoutPreview >= minAmount : netPayoutPreview > 0;
+  const withinDailyLimit = effectiveDailyLimit <= 0 || netPayoutPreview <= effectiveDailyRemaining + 0.01;
   const isAmountValid =
+    !hasPendingWithdrawal &&
     Number.isFinite(parsedAmount) &&
+    parsedAmount > 0 &&
     parsedAmount <= normalizedBalance + 0.01 &&
-    netPayoutPreview >= minAmount;
+    meetsMinThreshold &&
+    withinDailyLimit;
   const effectiveAmount = isAmountValid ? Math.min(parsedAmount, normalizedBalance) : 0;
   const effectivePayout = isAmountValid ? netPayoutPreview : 0;
   const remainingAfter = Math.max(0, Math.round((normalizedBalance - effectiveAmount) * 100) / 100);
@@ -104,7 +126,21 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (!Number.isFinite(parsedAmount) || parsedAmount < minAmount || netPayoutPreview < minAmount) {
+    if (hasPendingWithdrawal) {
+      setError(
+        isBn
+          ? `আপনার ইতিমধ্যে একটি অপেক্ষমাণ (PENDING) উইথড্র রিকোয়েস্ট${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''} রয়েছে। সেটি অ্যাপ্রুভ বা রিজেক্ট হওয়ার আগে নতুন রিকোয়েস্ট করা যাবে না।`
+          : `You already have a pending withdrawal request${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''}. Wait for admin approval or rejection before submitting a new request.`
+      );
+      return;
+    }
+
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError(isBn ? '৳০-এর বেশি উত্তোলন পরিমাণ লিখুন।' : 'Enter a withdrawal amount greater than ৳0.');
+      return;
+    }
+
+    if (minAmount > 0 && (parsedAmount < minAmount || netPayoutPreview < minAmount)) {
       setError(
         dueSettledPreview > 0
           ? (isBn
@@ -117,11 +153,35 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
       return;
     }
 
+    if (minAmount === 0 && netPayoutPreview <= 0) {
+      setError(
+        dueSettledPreview > 0
+          ? (isBn
+            ? `৳${dueSettledPreview.toLocaleString('en-US')} ডিউ কাটার পর উত্তোলনের জন্য অবশিষ্ট পরিমাণ ৳০-এর বেশি হতে হবে।`
+            : `After settling ৳${dueSettledPreview.toLocaleString('en-US')} due, remaining payout must be greater than ৳0.`)
+          : (isBn ? '৳০-এর বেশি উত্তোলন পরিমাণ লিখুন।' : 'Enter a withdrawal amount greater than ৳0.')
+      );
+      return;
+    }
+
     if (parsedAmount > normalizedBalance + 0.01) {
       setError(
         isBn
           ? `আপনার উত্তোলনযোগ্য অনলাইন ব্যালেন্স ৳${normalizedBalance.toLocaleString('en-US')} (নগদ টাকা আগেই হাতে পেয়েছেন)।`
           : `Amount exceeds your withdrawable online balance (৳${normalizedBalance.toLocaleString('en-US')}). Cash earnings are already collected in hand.`
+      );
+      return;
+    }
+
+    if (effectiveDailyLimit > 0 && netPayoutPreview > effectiveDailyRemaining + 0.01) {
+      setError(
+        effectiveDailyRemaining <= 0
+          ? (isBn
+            ? `দৈনিক সর্বোচ্চ ৳${effectiveDailyLimit.toLocaleString('en-US')} অনলাইন উইথড্র সীমা (pending + paid) আজকের জন্য পূর্ণ হয়ে গেছে। আগামীকাল চেষ্টা করুন।`
+            : `Daily online withdrawal limit of ৳${effectiveDailyLimit.toLocaleString('en-US')} reached today (pending + paid). Please try again tomorrow.`)
+          : (isBn
+            ? `দৈনিক সর্বোচ্চ অনলাইন উইথড্র সীমা ৳${effectiveDailyLimit.toLocaleString('en-US')} (pending + paid মিলিয়ে)। আজ সর্বোচ্চ আরও ৳${effectiveDailyRemaining.toLocaleString('en-US')} তুলতে পারবেন।`
+            : `Daily online withdrawal limit is ৳${effectiveDailyLimit.toLocaleString('en-US')} (pending + paid). You can withdraw up to ৳${effectiveDailyRemaining.toLocaleString('en-US')} more today.`)
       );
       return;
     }
@@ -206,6 +266,14 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {hasPendingWithdrawal && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              {isBn
+                ? `আপনার একটি অপেক্ষমাণ উইথড্র রিকোয়েস্ট রয়েছে${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''}। সেটি অ্যাপ্রুভ বা রিজেক্ট হওয়ার আগে নতুন রিকোয়েস্ট করা যাবে না।`
+                : `You already have a pending withdrawal request${pendingWithdrawalRef ? ` (#${pendingWithdrawalRef})` : ''}. Wait for admin approval or rejection before creating a new request.`}
+            </div>
+          )}
+
           {disputeHeld > 0 && (
             <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-300">
               {isBn
@@ -226,16 +294,16 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               <label htmlFor="withdraw-amount-input" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {isBn ? 'পরিমাণ (৳)' : 'Amount (৳)'}
               </label>
-              {Math.abs(parsedAmount - normalizedBalance) > 0.01 && normalizedBalance >= minAmount && (
+              {Math.abs(parsedAmount - suggestedInitialAmount) > 0.01 && suggestedInitialAmount >= minAmount && suggestedInitialAmount > 0 && (
                 <button
                   type="button"
                   onClick={() => {
-                    setAmountInput(String(normalizedBalance));
+                    setAmountInput(String(suggestedInitialAmount));
                     setError(null);
                   }}
                   className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
                 >
-                  {isBn ? `সব (৳${normalizedBalance.toLocaleString('en-US')})` : `Full (৳${normalizedBalance.toLocaleString('en-US')})`}
+                  {isBn ? `সর্বোচ্চ (৳${suggestedInitialAmount.toLocaleString('en-US')})` : `Max (৳${suggestedInitialAmount.toLocaleString('en-US')})`}
                 </button>
               )}
             </div>
@@ -252,6 +320,13 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               }}
               className="input-base w-full font-mono font-bold tabular-nums"
             />
+            {effectiveDailyLimit > 0 && (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                {isBn
+                  ? `দৈনিক সর্বোচ্চ সীমা: ৳${effectiveDailyLimit.toLocaleString('en-US')} (আজ বাকি: ৳${effectiveDailyRemaining.toLocaleString('en-US')}) · কোনো সর্বনিম্ন সীমা নেই`
+                  : `Daily max: ৳${effectiveDailyLimit.toLocaleString('en-US')} (Left today: ৳${effectiveDailyRemaining.toLocaleString('en-US')}) · ${minAmount > 0 ? `Min ৳${minAmount.toLocaleString('en-US')}` : 'No minimum'}`}
+              </p>
+            )}
           </div>
 
           {/* Mobile Banking Only (3 options) */}
@@ -358,14 +433,14 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting || !isAmountValid}
+              disabled={submitting || hasPendingWithdrawal || !Number.isFinite(parsedAmount) || parsedAmount <= 0}
               className="btn-primary !py-2 !px-5 text-xs font-bold cursor-pointer disabled:opacity-50"
             >
               {submitting
                 ? (isBn ? 'প্রক্রিয়াধীন...' : 'Withdrawing...')
                 : (isBn
-                  ? `উইথড্র করুন ৳${effectivePayout.toLocaleString('en-US')}`
-                  : `Withdraw ৳${effectivePayout.toLocaleString('en-US')}`)}
+                  ? `উইথড্র করুন ৳${(isAmountValid ? effectivePayout : Math.max(0, netPayoutPreview)).toLocaleString('en-US')}`
+                  : `Withdraw ৳${(isAmountValid ? effectivePayout : Math.max(0, netPayoutPreview)).toLocaleString('en-US')}`)}
             </button>
           </div>
         </form>

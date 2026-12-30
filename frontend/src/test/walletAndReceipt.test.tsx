@@ -493,4 +493,78 @@ describe('WithdrawModal Mobile Banking Popup', () => {
     expect(screen.getByText('SSLCommerz (VISA-City Bank)')).toBeInTheDocument();
     expect(screen.getByText('VFSSL-ABC12345')).toBeInTheDocument();
   });
+
+  it('enforces online withdraw rules in WithdrawModal: min 0, daily max 5000, and single pending lock', async () => {
+    const spy = vi.spyOn(invoiceService, 'withdrawBalance').mockResolvedValue({
+      withdrawableBalance: 75,
+      withdrawal: {
+        id: 'wd-small-1',
+        referenceCode: 'WD-SM25',
+        amount: 25,
+        method: 'BKASH',
+        methodLabel: 'bKash',
+        maskedAccount: '••••3344',
+        status: 'PENDING',
+      },
+    });
+
+    // 1. Minimum = 0 allows small ৳25 withdrawal, blocks ৳0, and enforces daily max ৳5,000
+    const { rerender } = render(
+      <WithdrawModal
+        isOpen={true}
+        onClose={vi.fn()}
+        withdrawableBalance={7000}
+        minWithdrawalAmount={0}
+        dailyLimit={5000}
+        dailyRemaining={3000}
+        hasPendingWithdrawal={false}
+        defaultPhone="01711223344"
+        isBn={false}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    const amountInput = screen.getByLabelText(/Amount \(৳\)/i) as HTMLInputElement;
+    // Prefills capped dailyRemaining (3000) rather than full 7000
+    expect(amountInput.value).toBe('3000');
+
+    // Exceeding daily remaining (3500 > 3000) shows clear error without calling API
+    fireEvent.change(amountInput, { target: { value: '3500' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw/i }));
+    expect(screen.getByText(/Daily online withdrawal limit is ৳5,000.*3,000 more today/i)).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
+
+    // Small ৳25 withdrawal succeeds when minWithdrawalAmount=0
+    fireEvent.change(amountInput, { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Withdraw ৳25$/i }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith({
+        amount: 25,
+        method: 'BKASH',
+        mobileAccount: '01711223344',
+      });
+    });
+    spy.mockClear();
+
+    // 2. When a PENDING withdrawal already exists, modal shows warning & keeps submit disabled
+    rerender(
+      <WithdrawModal
+        isOpen={true}
+        onClose={vi.fn()}
+        withdrawableBalance={4000}
+        minWithdrawalAmount={0}
+        dailyLimit={5000}
+        dailyRemaining={2000}
+        hasPendingWithdrawal={true}
+        pendingWithdrawalRef="WD-WAIT01"
+        defaultPhone="01711223344"
+        isBn={false}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/already have a pending withdrawal request \(#WD-WAIT01\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Withdraw/i })).toBeDisabled();
+    spy.mockRestore();
+  });
 });

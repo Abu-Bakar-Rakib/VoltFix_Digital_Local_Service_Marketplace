@@ -78,9 +78,39 @@ def format_grace_duration_label(grace_hours: float):
 
 def get_min_withdrawal_amount() -> float:
     try:
-        return max(1.0, float(getattr(settings, 'MIN_WITHDRAWAL_AMOUNT', 100.0)))
+        return max(0.0, float(getattr(settings, 'MIN_WITHDRAWAL_AMOUNT', 0.0)))
     except (TypeError, ValueError):
-        return 100.0
+        return 0.0
+
+
+def get_daily_max_withdrawal_amount() -> float:
+    try:
+        return max(0.0, float(getattr(settings, 'DAILY_MAX_WITHDRAWAL_AMOUNT', 5000.0)))
+    except (TypeError, ValueError):
+        return 5000.0
+
+
+def get_provider_today_withdrawal_total(profile, now=None) -> float:
+    """Sum PENDING + COMPLETED withdrawal amounts created today in Asia/Dhaka timezone."""
+    if not profile:
+        return 0.0
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    from django.db.models import Sum
+
+    dhaka_tz = ZoneInfo('Asia/Dhaka')
+    current = now or timezone.now()
+    local_now = timezone.localtime(current, dhaka_tz) if timezone.is_aware(current) else current.replace(tzinfo=dhaka_tz)
+    day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_end = day_start + timedelta(days=1)
+
+    total = WithdrawalRequest.objects.filter(
+        electrician=profile,
+        status__in=[WithdrawalStatus.PENDING, WithdrawalStatus.COMPLETED],
+        createdAt__gte=day_start,
+        createdAt__lt=day_end,
+    ).aggregate(sum=Sum('amount'))['sum'] or 0.0
+    return round(float(total), 2)
 
 
 def get_withdrawal_review_threshold() -> float:
@@ -1029,19 +1059,38 @@ def get_earnings(request):
     warn_limit = get_warn_limit()
     grace_hours = get_grace_hours()
     min_withdrawal = get_min_withdrawal_amount()
+    daily_max = get_daily_max_withdrawal_amount()
+    daily_used_today = get_provider_today_withdrawal_total(profile)
+    daily_remaining = round(max(0.0, daily_max - daily_used_today), 2) if daily_max > 0 else available_balance
+    pending_req = WithdrawalRequest.objects.filter(
+        electrician=profile,
+        status=WithdrawalStatus.PENDING,
+    ).order_by('-createdAt').first()
+    has_pending_withdrawal = bool(pending_req)
     is_suspended = bool(profile.isSuspended)
     is_kyc_verified = bool(getattr(profile, 'verificationStatus', '') == 'APPROVED')
     due_grace_deadline = profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None
     grace_active = bool(not is_suspended and profile.dueGraceDeadline is not None and commission_due >= suspend_limit)
-    can_withdraw = bool(is_kyc_verified and (not is_suspended) and available_balance >= min_withdrawal)
+    meets_min = available_balance >= min_withdrawal if min_withdrawal > 0 else available_balance > 0
+    can_withdraw = bool(
+        is_kyc_verified
+        and (not is_suspended)
+        and (not has_pending_withdrawal)
+        and (daily_remaining > 0 or daily_max <= 0)
+        and meets_min
+    )
     if is_suspended:
         withdraw_blocked_reason = 'SUSPENDED'
     elif not is_kyc_verified:
         withdraw_blocked_reason = 'KYC_REQUIRED'
-    elif dispute_locked_amount > 0 and available_balance < min_withdrawal:
+    elif has_pending_withdrawal:
+        withdraw_blocked_reason = 'PENDING_WITHDRAWAL_EXISTS'
+    elif daily_max > 0 and daily_remaining <= 0:
+        withdraw_blocked_reason = 'DAILY_LIMIT_REACHED'
+    elif dispute_locked_amount > 0 and not meets_min:
         withdraw_blocked_reason = 'DISPUTE_HOLD'
-    elif available_balance < min_withdrawal:
-        withdraw_blocked_reason = 'BELOW_MINIMUM'
+    elif not meets_min:
+        withdraw_blocked_reason = 'BELOW_MINIMUM' if min_withdrawal > 0 else 'NO_WITHDRAWABLE_BALANCE'
     else:
         withdraw_blocked_reason = None
 
@@ -1089,6 +1138,11 @@ def get_earnings(request):
         'verificationStatus': getattr(profile, 'verificationStatus', 'PENDING'),
         'withdrawalReviewThreshold': get_withdrawal_review_threshold(),
         'minWithdrawalAmount': min_withdrawal,
+        'dailyMaxWithdrawalAmount': daily_max,
+        'dailyWithdrawnToday': daily_used_today,
+        'dailyRemainingWithdrawal': daily_remaining,
+        'hasPendingWithdrawal': has_pending_withdrawal,
+        'pendingWithdrawalRef': pending_req.referenceCode if pending_req else None,
         'canWithdraw': can_withdraw,
         'withdrawBlockedReason': withdraw_blocked_reason,
         'completedPayouts': total_payouts_count,
@@ -1303,6 +1357,17 @@ def withdraw_online_balance(request):
             status_code=403,
         )
 
+    pending_existing = WithdrawalRequest.objects.filter(
+        electrician=profile,
+        status=WithdrawalStatus.PENDING,
+    ).order_by('-createdAt').first()
+    if pending_existing:
+        return api_error(
+            f'You already have a pending withdrawal request (#{pending_existing.referenceCode} for ৳{pending_existing.amount:,.0f}). Wait for admin approval or rejection before submitting a new request.',
+            code='PENDING_WITHDRAWAL_EXISTS',
+            status_code=400,
+        )
+
     method = str(request.data.get('method') or '').upper().strip()
     if method not in (WithdrawalMethod.BKASH, WithdrawalMethod.NAGAD, WithdrawalMethod.ROCKET):
         return api_error(
@@ -1333,6 +1398,9 @@ def withdraw_online_balance(request):
     disputed_bookings = bal_details['disputed_bookings']
     withdrawable = bal_details['withdrawable']
     min_amount = get_min_withdrawal_amount()
+    daily_max = get_daily_max_withdrawal_amount()
+    today_used = get_provider_today_withdrawal_total(profile)
+    daily_remaining = round(max(0.0, daily_max - today_used), 2) if daily_max > 0 else withdrawable
     raw_amount = request.data.get('amount')
     auto_net_due = str(request.data.get('autoNetDue', '')).lower() in ('true', '1', 'yes')
 
@@ -1344,7 +1412,13 @@ def withdraw_online_balance(request):
         except (TypeError, ValueError):
             return api_error('Enter a valid withdrawal amount.', code='INVALID_AMOUNT', status_code=400)
 
-    if target_gross <= 0 or target_gross < min_amount:
+    if target_gross <= 0:
+        return api_error(
+            'Enter a withdrawal amount greater than ৳0.',
+            code='INVALID_AMOUNT' if min_amount <= 0 else 'BELOW_MINIMUM_WITHDRAWAL',
+            status_code=400,
+        )
+    if min_amount > 0 and target_gross < min_amount:
         return api_error(
             f'Minimum withdrawal amount is ৳{min_amount:,.0f}.',
             code='BELOW_MINIMUM_WITHDRAWAL',
@@ -1372,12 +1446,31 @@ def withdraw_online_balance(request):
     if auto_net_due and due_amt > 0:
         due_to_settle = round(min(due_amt, target_gross), 2)
         payout_amount = round(target_gross - due_to_settle, 2)
-        if payout_amount < min_amount:
+        if payout_amount <= 0 or (min_amount > 0 and payout_amount < min_amount):
             return api_error(
-                f'After auto-settling ৳{due_to_settle:,.0f} commission due, remaining payout (৳{payout_amount:,.0f}) must be at least ৳{min_amount:,.0f}.',
-                code='BELOW_MINIMUM_WITHDRAWAL',
+                (
+                    f'After auto-settling ৳{due_to_settle:,.0f} commission due, remaining payout (৳{payout_amount:,.0f}) must be at least ৳{min_amount:,.0f}.'
+                    if min_amount > 0
+                    else f'After auto-settling ৳{due_to_settle:,.0f} commission due, remaining payout must be greater than ৳0.'
+                ),
+                code='BELOW_MINIMUM_WITHDRAWAL' if min_amount > 0 else 'INVALID_AMOUNT',
                 status_code=400,
             )
+    else:
+        payout_amount = target_gross
+
+    if daily_max > 0 and today_used + payout_amount > daily_max + 0.01:
+        return api_error(
+            (
+                f'Daily online withdrawal limit of ৳{daily_max:,.0f} reached (৳{today_used:,.0f} used/pending today). Please try again tomorrow.'
+                if daily_remaining <= 0
+                else f'Daily online withdrawal limit is ৳{daily_max:,.0f} (pending + paid today). You can withdraw up to ৳{daily_remaining:,.0f} more today.'
+            ),
+            code='DAILY_WITHDRAWAL_LIMIT_EXCEEDED',
+            status_code=400,
+        )
+
+    if due_to_settle > 0:
         due_entries = list(
             CommissionLedger.objects.select_for_update().select_related('booking').filter(
                 electrician=profile,
@@ -1392,8 +1485,6 @@ def withdraw_online_balance(request):
             deduct_from_wallet=True,
         )
         sync_provider_due_and_suspension(profile, actor=request.user)
-    else:
-        payout_amount = target_gross
 
     target_amount = payout_amount
     review_threshold = get_withdrawal_review_threshold()
@@ -1505,6 +1596,10 @@ def list_provider_withdrawals(request):
     profile.refresh_from_db()
     bal_details = get_provider_online_balance_details(profile)
     rows = WithdrawalRequest.objects.filter(electrician=profile).order_by('-createdAt')
+    daily_max = get_daily_max_withdrawal_amount()
+    daily_used_today = get_provider_today_withdrawal_total(profile)
+    daily_remaining = round(max(0.0, daily_max - daily_used_today), 2) if daily_max > 0 else bal_details['withdrawable']
+    pending_req = rows.filter(status=WithdrawalStatus.PENDING).first()
     return api_success(data={
         'withdrawableBalance': bal_details['withdrawable'],
         'onlineNetEarned': bal_details['online_net'],
@@ -1512,6 +1607,11 @@ def list_provider_withdrawals(request):
         'completedWithdrawalCount': bal_details['completed_count'],
         'pendingWithdrawalTotal': bal_details['pending_total'],
         'minWithdrawalAmount': get_min_withdrawal_amount(),
+        'dailyMaxWithdrawalAmount': daily_max,
+        'dailyWithdrawnToday': daily_used_today,
+        'dailyRemainingWithdrawal': daily_remaining,
+        'hasPendingWithdrawal': bool(pending_req),
+        'pendingWithdrawalRef': pending_req.referenceCode if pending_req else None,
         'isSuspended': bool(profile.isSuspended),
         'withdrawals': WithdrawalRequestSerializer(rows, many=True).data,
     })

@@ -1283,13 +1283,13 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(bad_phone.status_code, 400)
         self.assertEqual(bad_phone.json()['error']['code'], 'INVALID_MOBILE_ACCOUNT')
 
-        too_small = self.client.post(
+        zero_amt = self.client.post(
             '/api/payments/withdraw',
-            {'amount': 50, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            {'amount': 0, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
             format='json',
         )
-        self.assertEqual(too_small.status_code, 400)
-        self.assertEqual(too_small.json()['error']['code'], 'BELOW_MINIMUM_WITHDRAWAL')
+        self.assertEqual(zero_amt.status_code, 400)
+        self.assertEqual(zero_amt.json()['error']['code'], 'INVALID_AMOUNT')
 
         try_cash = self.client.post(
             '/api/payments/withdraw',
@@ -1346,7 +1346,7 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn['cashNetEarned'], 955.0)
         self.assertEqual(earn['cashGrossCollected'], 1000.0)
 
-    @override_settings(ALLOW_SANDBOX_PAYMENTS=True)
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, DAILY_MAX_WITHDRAWAL_AMOUNT=10000)
     def test_pending_cash_list_and_large_withdrawal_admin_review(self):
         admin_user = User.objects.create_user(
             email='adm_wd_rev@test.com',
@@ -2059,3 +2059,165 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(not_found.status_code, 404)
         self.assertNotIn('Using the URLconf', not_found.content.decode('utf-8'))
         self.assertEqual(not_found.json()['error']['code'], 'NOT_FOUND')
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, WITHDRAWAL_REVIEW_THRESHOLD=0)
+    def test_online_withdraw_rules_min_zero_daily_max_5000_and_single_pending_lock(self):
+        from datetime import timedelta
+        admin_user = User.objects.create_user(
+            email='adm_rules@test.com',
+            password='Password@123!',
+            name='Admin Rules',
+            role='ADMIN',
+        )
+        # Seed ৳10,000 online invoice -> net ৳9,000 withdrawable, plus a ৳1,000 cash job (cash stays in hand)
+        self._issue_invoice(labor=10000.0, parts=0.0)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Cash job unaffected',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 5',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        Invoice.objects.create(
+            booking=b_cash,
+            electrician=self.electrician_profile,
+            customer=self.customer,
+            laborCost=1000.0,
+            partsCost=0.0,
+            tax=0.0,
+            platformFee=100.0,
+            totalAmount=1000.0,
+            status=InvoiceStatus.ISSUED,
+        )
+        self._pay_via_cash_and_ack(method='CASH', amount=1000.0, booking=b_cash)
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn['minWithdrawalAmount'], 0.0)
+        self.assertEqual(earn['dailyMaxWithdrawalAmount'], 5000.0)
+        self.assertEqual(earn['dailyRemainingWithdrawal'], 5000.0)
+        self.assertFalse(earn['hasPendingWithdrawal'])
+        self.assertEqual(earn['cashGrossCollected'], 1000.0)
+
+        # RULE 1: Minimum online withdraw is 0 -> ৳0 fails, small ৳25 succeeds
+        bad_zero = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 0, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(bad_zero.status_code, 400)
+        self.assertEqual(bad_zero.json()['error']['code'], 'INVALID_AMOUNT')
+
+        wd1 = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 25, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd1.status_code, 201)
+        wd1_id = wd1.json()['data']['withdrawal']['id']
+        self.assertEqual(wd1.json()['data']['withdrawal']['status'], 'PENDING')
+
+        # RULE 3: While a PENDING online request exists, a second request MUST be blocked
+        earn_pending = self.client.get('/api/payments/earnings').json()['data']
+        self.assertTrue(earn_pending['hasPendingWithdrawal'])
+        self.assertFalse(earn_pending['canWithdraw'])
+        self.assertEqual(earn_pending['withdrawBlockedReason'], 'PENDING_WITHDRAWAL_EXISTS')
+
+        blocked_dup = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 100, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(blocked_dup.status_code, 400)
+        self.assertEqual(blocked_dup.json()['error']['code'], 'PENDING_WITHDRAWAL_EXISTS')
+
+        # Admin rejects wd1 -> rejected does NOT block new request and does NOT consume daily ৳5,000 cap
+        self.client.force_authenticate(user=admin_user)
+        self.client.post(f'/api/admin/withdrawals/{wd1_id}/review', {'action': 'REJECT', 'reason': 'Retry'}, format='json')
+
+        self.client.force_authenticate(user=self.electrician_user)
+        wd2 = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 2000, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd2.status_code, 201)
+        wd2_id = wd2.json()['data']['withdrawal']['id']
+
+        # RULE 2: Daily max is ৳5,000 combined (pending + paid today)
+        # Approve wd2 (2000 paid today -> 3000 left today)
+        self.client.force_authenticate(user=admin_user)
+        self.client.post(
+            f'/api/admin/withdrawals/{wd2_id}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'TRX-DAY-1'},
+            format='json',
+        )
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_mid = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_mid['dailyWithdrawnToday'], 2000.0)
+        self.assertEqual(earn_mid['dailyRemainingWithdrawal'], 3000.0)
+        self.assertTrue(earn_mid['canWithdraw'])
+
+        # Request 3500 (> 3000 left today) -> blocked by daily cap
+        over_cap = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 3500, 'method': 'ROCKET', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(over_cap.status_code, 400)
+        self.assertEqual(over_cap.json()['error']['code'], 'DAILY_WITHDRAWAL_LIMIT_EXCEEDED')
+        self.assertIn('3,000', over_cap.json()['error']['message'])
+
+        # Exact remaining 3000 succeeds -> PENDING (2000 paid + 3000 pending = 5000 today)
+        wd3 = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 3000, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd3.status_code, 201)
+        wd3_id = wd3.json()['data']['withdrawal']['id']
+
+        # Approve wd3 -> dailyWithdrawnToday = 5000, dailyRemainingWithdrawal = 0, canWithdraw = False
+        self.client.force_authenticate(user=admin_user)
+        self.client.post(
+            f'/api/admin/withdrawals/{wd3_id}/review',
+            {'action': 'APPROVE', 'payoutTransactionId': 'TRX-DAY-2'},
+            format='json',
+        )
+
+        self.client.force_authenticate(user=self.electrician_user)
+        earn_full = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_full['dailyWithdrawnToday'], 5000.0)
+        self.assertEqual(earn_full['dailyRemainingWithdrawal'], 0.0)
+        self.assertFalse(earn_full['canWithdraw'])
+        self.assertEqual(earn_full['withdrawBlockedReason'], 'DAILY_LIMIT_REACHED')
+
+        at_cap = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 1, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(at_cap.status_code, 400)
+        self.assertEqual(at_cap.json()['error']['code'], 'DAILY_WITHDRAWAL_LIMIT_EXCEEDED')
+
+        # Yesterday's withdrawals do NOT count against today's ৳5,000 limit
+        from invoices.models import WithdrawalRequest
+        WithdrawalRequest.objects.filter(id__in=[wd2_id, wd3_id]).update(
+            createdAt=timezone.now() - timedelta(days=1)
+        )
+        earn_next_day = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_next_day['dailyWithdrawnToday'], 0.0)
+        self.assertEqual(earn_next_day['dailyRemainingWithdrawal'], 5000.0)
+        self.assertTrue(earn_next_day['canWithdraw'])
+
+        # Cash-in-hand earnings remain unchanged
+        self.assertEqual(earn_next_day['cashGrossCollected'], 1000.0)
+        self.assertEqual(earn_next_day['commissionDue'], 100.0)
