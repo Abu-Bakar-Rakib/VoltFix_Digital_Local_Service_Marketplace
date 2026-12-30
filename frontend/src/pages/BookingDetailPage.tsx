@@ -405,14 +405,18 @@ export const BookingDetailPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Provider & Contact Phone (One Compact Box) */}
+              {/* Counterpart Name & Contact Phone (One Compact Box) */}
               <div className="px-3 py-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
                 <div className="min-w-0">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                    {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
+                    {isCustomer
+                      ? (isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider')
+                      : (isBn ? 'গ্রাহক' : 'Customer')}
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white truncate block">
-                    {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
+                    {isCustomer
+                      ? (booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment'))
+                      : (booking.customer?.name || (isBn ? 'গ্রাহক' : 'Customer'))}
                   </span>
                 </div>
 

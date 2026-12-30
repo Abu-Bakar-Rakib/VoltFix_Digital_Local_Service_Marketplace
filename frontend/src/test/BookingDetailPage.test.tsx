@@ -219,4 +219,45 @@ describe('BookingDetailPage regression rendering', () => {
     expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
   });
+
+  it('shows Customer name instead of Provider name in the top box when viewed by a Service Provider', async () => {
+    mockAuthState.isCustomer = false;
+    mockAuthState.isElectrician = true;
+    mockAuthState.user = {
+      ...mockAuthState.user,
+      id: 'prov-user-1',
+      name: 'Tariqul Islam',
+      role: 'SERVICE_PROVIDER' as any,
+    };
+
+    vi.spyOn(bookingService, 'getBookingById').mockResolvedValue({
+      ...directBooking,
+      status: 'ACCEPTED',
+      customerPhone: '+8801711122233',
+    });
+
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/bookings/6f9ce9b5-94ba-4ccd-aff5-071a29d91638']}>
+          <ErrorBoundary>
+            <Routes>
+              <Route path="/bookings/:id" element={<BookingDetailPage />} />
+            </Routes>
+          </ErrorBoundary>
+        </MemoryRouter>
+      </LanguageProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('#VF-2026-7988').length).toBeGreaterThan(0);
+    });
+
+    const custLabel = screen.getByText('Customer');
+    const custName = screen.getByText('Arif Chowdhury');
+    const custPhone = screen.getByText('+8801711122233');
+    expect(custLabel).toBeInTheDocument();
+    expect(custName).toBeInTheDocument();
+    expect(custName.closest('.rounded-xl')).toBe(custPhone.closest('.rounded-xl'));
+    expect(screen.queryByText('Tariqul Islam')).not.toBeInTheDocument();
+  });
 });
