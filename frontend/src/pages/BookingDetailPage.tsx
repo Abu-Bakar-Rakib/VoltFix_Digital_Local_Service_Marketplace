@@ -12,10 +12,12 @@ import { ReviewModal } from '../components/review/ReviewModal';
 import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
-import { computeCommissionBreakdown, getBookingAgreedAmount, isBidBooking } from '../utils/bookingUtils';
 import {
+  computeCommissionBreakdown,
   formatAutoDiscardCountdown,
+  getBookingAgreedAmount,
   getPendingAutoDiscardRemainingMs,
+  isBidBooking,
 } from '../utils/bookingUtils';
 import { getBookingDistanceKm, formatDistanceKm } from '../utils/distance';
 import {
@@ -346,7 +348,7 @@ export const BookingDetailPage: React.FC = () => {
               </div>
               {providerDistanceKm !== null && (
                 <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 shrink-0">
-                  {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
+                  {`${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
                 </span>
               )}
             </div>
@@ -403,40 +405,14 @@ export const BookingDetailPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Service Name, Provider Name & Amount Summary (Always Visible) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                <div className="px-3 py-2 rounded-xl bg-amber-500/[0.06] dark:bg-amber-500/10 border border-amber-500/20">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                    {isBn ? 'সেবা' : 'Service'}
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-white truncate block">
-                    {booking.service?.title || booking.category?.name || (isBn ? 'সাধারণ ইলেকট্রিক্যাল সেবা' : 'General Electrical Service')}
-                  </span>
-                </div>
-                <div className="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                    {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-white truncate block">
-                    {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
-                  </span>
-                </div>
-                <div className="px-3 py-2 rounded-xl bg-emerald-500/[0.06] dark:bg-emerald-500/10 border border-emerald-500/20">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
-                    {booking.invoice
-                      ? (isBn ? 'ইনভয়েস মোট' : 'Invoice Total')
-                      : isBidBooking(booking)
-                        ? (isBn ? 'চুক্তিকৃত মূল্য' : 'Agreed Amount')
-                        : (isBn ? 'বেস রেট' : 'Base Rate')}
-                  </span>
-                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 block tabular-nums">
-                    {booking.invoice
-                      ? `৳${Number(booking.invoice.totalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : isBidBooking(booking)
-                        ? `৳${Math.round(getBookingAgreedAmount(booking)).toLocaleString('en-US')}`
-                        : `৳${Math.round(getDirectBookingRate(booking)).toLocaleString('en-US')}/hr`}
-                  </span>
-                </div>
+              {/* Provider Summary */}
+              <div className="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
+                  {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white truncate block">
+                  {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
+                </span>
               </div>
 
               <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-snug bg-slate-100/90 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 font-medium">
@@ -479,7 +455,7 @@ export const BookingDetailPage: React.FC = () => {
                       {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
                       {providerDistanceKm !== null && (
                         <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                          • {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
+                          {`• ${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
                         </span>
                       )}
                     </span>
@@ -492,22 +468,6 @@ export const BookingDetailPage: React.FC = () => {
                 <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
                   <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
-                    {isCustomer && booking.startOtp && ['ACCEPTED', 'ON_THE_WAY'].includes(booking.status) && (
-                      <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
-                        <div>
-                          <span className="font-bold text-purple-800 dark:text-purple-200 block">
-                            {isBn ? 'কাজ শুরুর OTP কোড' : 'Start Work OTP'}
-                          </span>
-                          <span className="text-[11px] text-purple-700/80 dark:text-purple-300/80">
-                            {isBn ? 'প্রোভাইডার এলে এই কোডটি দিন' : 'Share this 4-digit code when specialist arrives'}
-                          </span>
-                        </div>
-                        <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-500/40 font-mono text-base font-extrabold tracking-widest text-purple-700 dark:text-purple-300 shrink-0">
-                          {booking.startOtp}
-                        </span>
-                      </div>
-                    )}
-
                     {(() => {
                       const contactLabel = isCustomer
                         ? isBn
