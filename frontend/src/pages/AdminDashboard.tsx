@@ -28,9 +28,7 @@ import {
   X,
   ChevronDown,
   Layers,
-  Download,
   Plus,
-  RefreshCw,
   Calendar,
   Smartphone,
 } from 'lucide-react';
@@ -106,18 +104,6 @@ export const AdminDashboard: React.FC = () => {
   const getTradeLicenseNumber = (profile?: ElectricianProfile | null) => {
     const licenseDoc = profile?.documents?.find((d) => d.documentType === 'TRADE_LICENSE');
     return licenseDoc?.documentNumber || 'Not provided';
-  };
-
-  const downloadCsv = (filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) => {
-    const escape = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-    const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   const fetchAnalyticsScoped = async (filter: AnalyticsFilterSelection) => {
@@ -541,42 +527,6 @@ export const AdminDashboard: React.FC = () => {
             {/* Overview Module (Revenue, Earnings, Bookings & Users) */}
             {activeTab === 'overview' && analytics && (
               <div className="space-y-5">
-                <div>
-                  <div className="flex items-center justify-end gap-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => fetchAdminData(false)}
-                        className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                        title={isBn ? 'ডেটা রিফ্রেশ করুন' : 'Refresh live analytics'}
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadCsv(
-                            'voltfix-overview.csv',
-                            ['Metric', 'Value'],
-                            [
-                              ['Total Revenue (BDT)', analytics.totalRevenue ?? analytics.gmv ?? 0],
-                              ['Platform Earnings (BDT)', analytics.platformEarnings ?? analytics.platformRevenue ?? 0],
-                              ['Total Bookings', analytics.totalBookings || 0],
-                              ['Completed Bookings', analytics.completedBookings || 0],
-                              ['Registered Users', analytics.totalUsers || 0],
-                            ]
-                          )
-                        }
-                        className="btn-secondary !py-1.5 !px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export CSV</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Metric 1: Total Revenue */}
                   <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
@@ -675,17 +625,6 @@ export const AdminDashboard: React.FC = () => {
 
               return (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => fetchAdminData(false)}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
-                    </button>
-                  </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08]">
                     <input
                       type="text"
@@ -958,27 +897,6 @@ export const AdminDashboard: React.FC = () => {
                           className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
                         />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadCsv(
-                            'voltfix-users.csv',
-                            ['Name', 'Email', 'Phone', 'Role', 'Status', 'Created At'],
-                            filteredUsers.map((u) => [
-                              u.name,
-                              u.email,
-                              u.phone || '',
-                              u.role === 'SERVICE_PROVIDER' ? 'SERVICE PROVIDER' : u.role,
-                              getDirectoryStatus(u).label,
-                              u.createdAt || '',
-                            ])
-                          )
-                        }
-                        className="btn-secondary !py-2 !px-3 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export</span>
-                      </button>
                     </div>
                   </div>
 
@@ -1339,21 +1257,11 @@ export const AdminDashboard: React.FC = () => {
               const pendingWithdrawals = adminWithdrawals.filter((w) => w.status === 'PENDING');
               return (
                 <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isBn
-                        ? `অপেক্ষমাণ: ${pendingWithdrawals.length} · মোট রেকর্ড: ${adminWithdrawals.length}`
-                        : `Pending Approval: ${pendingWithdrawals.length} · Total Requests: ${adminWithdrawals.length}`}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => fetchAdminData(false)}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
-                    </button>
-                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isBn
+                      ? `অপেক্ষমাণ: ${pendingWithdrawals.length} · মোট রেকর্ড: ${adminWithdrawals.length}`
+                      : `Pending Approval: ${pendingWithdrawals.length} · Total Requests: ${adminWithdrawals.length}`}
+                  </p>
 
                   <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
                     {adminWithdrawals.length === 0 ? (
@@ -1468,17 +1376,6 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB: COMMISSION LEDGER */}
             {activeTab === 'commissions' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => fetchAdminData(false)}
-                    className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
-                  </button>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/30">
                     <p className="text-xs text-slate-500 dark:text-slate-400">

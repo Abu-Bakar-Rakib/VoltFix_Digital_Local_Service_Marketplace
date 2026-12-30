@@ -35,14 +35,25 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Sora', 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+    font-family: 'Sora', 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
     letter-spacing: -0.028em;
   }
 
-  /* High-end Bengali typography override */
+  /* High-end Bengali typography override (crisp digits & matras) */
   [lang="bn"],
   :lang(bn) {
-    font-family: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+    font-feature-settings: normal;
+  }
+
+  :lang(bn) h1,
+  :lang(bn) h2,
+  :lang(bn) h3,
+  :lang(bn) h4,
+  :lang(bn) h5,
+  :lang(bn) h6 {
+    font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Sora', sans-serif;
+    letter-spacing: 0;
   }
 }
 

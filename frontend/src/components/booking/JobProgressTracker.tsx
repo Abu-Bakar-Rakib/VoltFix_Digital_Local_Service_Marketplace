@@ -123,9 +123,9 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
         <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
           {title}
         </h3>
-        <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold tabular-nums">
+        <span className={`px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold ${isBn ? 'text-xs leading-normal font-bengali' : 'text-[10px] tabular-nums'}`}>
           {isBn
-            ? `ধাপ ${currentIdx + 1}/${STAGE_META.length}`
+            ? `ধাপ ${toBanglaStep(currentIdx + 1)}/${toBanglaStep(STAGE_META.length)}`
             : `Step ${currentIdx + 1} of ${STAGE_META.length}`}
         </span>
         <WorkDurationTimer
@@ -180,7 +180,9 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
                 </div>
 
                 <span
-                  className={`min-h-[2rem] flex items-center justify-center text-center text-[11px] font-bold mt-1.5 leading-snug ${
+                  className={`min-h-[2.25rem] flex items-center justify-center text-center font-bold mt-1.5 ${
+                    isBn ? 'text-xs leading-snug font-bengali' : 'text-[11px] leading-snug'
+                  } ${
                     isCurrent
                       ? 'text-amber-700 dark:text-amber-400'
                       : isPast
@@ -193,16 +195,30 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
 
                 <div className="mt-auto pt-1 flex items-center justify-center">
                   {reachedTime ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-[10px] font-medium text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap shrink-0 leading-none">
-                      <Clock className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800/80 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 ${
+                        isBn
+                          ? 'px-2.5 py-0.5 text-xs leading-normal font-bengali font-semibold'
+                          : 'px-2 py-0.5 text-[10px] tabular-nums leading-none text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Clock className={`${isBn ? 'w-3 h-3' : 'w-2.5 h-2.5'} text-slate-400 shrink-0`} />
                       <span>{reachedTime}</span>
                     </span>
                   ) : isCurrent ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 text-[10px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 leading-none">
+                    <span
+                      className={`inline-flex items-center rounded-md bg-amber-500/15 font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 ${
+                        isBn ? 'px-2.5 py-0.5 text-xs leading-normal font-bengali' : 'px-2 py-0.5 text-[10px] leading-none'
+                      }`}
+                    >
                       {isBn ? 'এখন চলছে' : 'Active now'}
                     </span>
                   ) : (
-                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-600 tabular-nums whitespace-nowrap leading-none">
+                    <span
+                      className={`font-medium text-slate-400 dark:text-slate-600 whitespace-nowrap ${
+                        isBn ? 'text-xs leading-normal font-bengali' : 'text-[10px] tabular-nums leading-none'
+                      }`}
+                    >
                       {isBn ? `ধাপ ${toBanglaStep(idx + 1)}` : `Step ${idx + 1}`}
                     </span>
                   )}
@@ -263,15 +279,15 @@ export const JobProgressTracker: React.FC<JobProgressTrackerProps> = ({
                 </div>
               </div>
 
-              <div className="shrink-0 text-[10px] font-semibold whitespace-nowrap">
+              <div className={`shrink-0 font-semibold whitespace-nowrap ${isBn ? 'text-xs leading-normal font-bengali' : 'text-[10px]'}`}>
                 {reachedTime ? (
-                  <span className="text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">{reachedTime}</span>
+                  <span className={`text-slate-600 dark:text-slate-300 whitespace-nowrap ${isBn ? 'font-bengali leading-normal' : 'tabular-nums text-slate-500 dark:text-slate-400'}`}>{reachedTime}</span>
                 ) : isCurrent ? (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 whitespace-nowrap">
                     {isBn ? 'চলমান' : 'Active'}
                   </span>
                 ) : (
-                  <span className="text-slate-400 tabular-nums whitespace-nowrap">{isBn ? `${toBanglaStep(idx + 1)}/৫` : `${idx + 1}/5`}</span>
+                  <span className={`text-slate-400 whitespace-nowrap ${isBn ? 'font-bengali' : 'tabular-nums'}`}>{isBn ? `${toBanglaStep(idx + 1)}/৫` : `${idx + 1}/5`}</span>
                 )}
               </div>
             </div>

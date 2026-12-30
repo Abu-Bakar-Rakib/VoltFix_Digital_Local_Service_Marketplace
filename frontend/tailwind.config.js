@@ -53,9 +53,9 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', '"Hind Siliguri"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        heading: ['Sora', '"Plus Jakarta Sans"', '"Hind Siliguri"', 'sans-serif'],
-        bengali: ['"Hind Siliguri"', '"Plus Jakarta Sans"', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Bengali"', '"Hind Siliguri"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        heading: ['Sora', '"Plus Jakarta Sans"', '"Noto Sans Bengali"', '"Hind Siliguri"', 'sans-serif'],
+        bengali: ['"Noto Sans Bengali"', '"Hind Siliguri"', '"Plus Jakarta Sans"', 'sans-serif'],
       },
       boxShadow: {
         'glow-volt': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
