@@ -26,6 +26,7 @@ interface InvoiceModalProps {
   serviceAddress?: string;
   serviceDescription?: string;
   pricingType?: string;
+  commissionRate?: number;
   invoice: Invoice | null;
   payments?: Array<{
     id?: string;
@@ -90,6 +91,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   serviceAddress,
   serviceDescription,
   pricingType,
+  commissionRate,
   invoice,
   payments = [],
   isElectrician,
@@ -105,6 +107,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   onDispute,
 }) => {
   const { t, language } = useLanguage();
+  const effectiveCommissionRate = Number(invoice?.commissionRate ?? commissionRate ?? 0.10);
+  const commissionPctLabel = Number((effectiveCommissionRate * 100).toFixed(2));
   const effectiveHourlyRate = Math.max(0, Math.round(Number(hourlyRate || defaultAmount || 200)));
   const showHoursBilling = Boolean(isDirectBooking && pricingType !== 'FIXED' && effectiveHourlyRate > 0);
   // Electrician Creation State
@@ -589,7 +593,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             {(() => {
               const subtotal = invoice.laborCost + invoice.partsCost + (invoice.tax || 0);
               const isLegacy = Boolean(invoice.isLegacy || (subtotal > 0 && invoice.totalAmount > subtotal + 0.5));
-              const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10, invoice.partsCost);
+              const split = computeCommissionBreakdown(invoice.totalAmount, effectiveCommissionRate, invoice.partsCost);
               const commission = invoice.platformFee !== undefined && invoice.platformFee !== null ? Math.round(invoice.platformFee) : split.commissionAmount;
               const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
 
@@ -644,8 +648,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           {isLegacy
                             ? (language === 'bn' ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
                             : invoice.partsCost > 0
-                              ? (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%, যন্ত্রাংশে কোনো ফি নেই):' : 'Platform commission (10%, no fee on parts):')
-                              : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                              ? (language === 'bn' ? `প্ল্যাটফর্ম কমিশন (${commissionPctLabel}%, যন্ত্রাংশে কোনো ফি নেই):` : `Platform commission (${commissionPctLabel}%, no fee on parts):`)
+                              : (language === 'bn' ? `প্ল্যাটফর্ম কমিশন (${commissionPctLabel}%):` : `Platform commission (${commissionPctLabel}%):`)}
                         </span>
                         <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
                       </div>
@@ -1050,7 +1054,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           (() => {
             const latestPaid = payments.find((p) => p.status === 'COMPLETED');
             const pendingCash = payments.find((p) => p.status === 'PENDING' && ['CASH', 'COD'].includes(p.method));
-            const split = computeCommissionBreakdown(invoice.totalAmount, invoice.commissionRate ?? 0.10, invoice.partsCost);
+            const split = computeCommissionBreakdown(invoice.totalAmount, effectiveCommissionRate, invoice.partsCost);
             const commission = invoice.platformFee !== undefined && invoice.platformFee !== null ? Math.round(invoice.platformFee) : split.commissionAmount;
             const netPayout = invoice.netPayout !== undefined ? Math.round(invoice.netPayout) : Math.max(0, Math.round(invoice.totalAmount) - commission);
 
@@ -1103,7 +1107,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <span>৳{Number(invoice.totalAmount || 0).toLocaleString('en-US')}</span>
                   </div>
                   <div className="flex justify-between text-rose-600 dark:text-rose-400">
-                    <span>{language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):'}</span>
+                    <span>{language === 'bn' ? `প্ল্যাটফর্ম কমিশন (${commissionPctLabel}%):` : `Platform commission (${commissionPctLabel}%):`}</span>
                     <span className="font-semibold">−৳{commission.toLocaleString('en-US')}</span>
                   </div>
                   <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-400">
@@ -1201,7 +1205,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
 
             {(() => {
-              const split = computeCommissionBreakdown(laborCost + partsCost, undefined, partsCost);
+              const split = computeCommissionBreakdown(laborCost + partsCost, effectiveCommissionRate, partsCost);
               return (
                 <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
                   <div className="flex justify-between items-center">
@@ -1215,8 +1219,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600 dark:text-slate-400">
                       {Number(partsCost) > 0
-                        ? (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%, যন্ত্রাংশে ফি নেই):' : 'Platform commission (10%, no fee on parts):')
-                        : (language === 'bn' ? 'প্ল্যাটফর্ম কমিশন (১০%):' : 'Platform commission (10%):')}
+                        ? (language === 'bn' ? `প্ল্যাটফর্ম কমিশন (${commissionPctLabel}%, যন্ত্রাংশে ফি নেই):` : `Platform commission (${commissionPctLabel}%, no fee on parts):`)
+                        : (language === 'bn' ? `প্ল্যাটফর্ম কমিশন (${commissionPctLabel}%):` : `Platform commission (${commissionPctLabel}%):`)}
                     </span>
                     <span className="font-semibold text-rose-600 dark:text-rose-400">
                       −৳{split.commissionAmount.toLocaleString('en-US')}

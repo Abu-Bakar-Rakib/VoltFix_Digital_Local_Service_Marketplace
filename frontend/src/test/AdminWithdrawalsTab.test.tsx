@@ -81,6 +81,22 @@ describe('AdminDashboard Withdrawals Tab Approve & Reject Dialogs', () => {
       threshold: 0,
       withdrawals: liveRows.map((r) => ({ ...r })),
     }));
+    vi.spyOn(adminService, 'getSystemSettings').mockResolvedValue({
+      commissionPercentage: 10,
+      minOnlineWithdraw: 0,
+      dailyMaxOnlineWithdraw: 5000,
+      blockMultiplePendingWithdrawals: true,
+      commissionDueLimit: 500,
+      dueGraceHours: 168,
+    });
+    vi.spyOn(adminService, 'updateSystemSettings').mockImplementation(async (payload) => ({
+      commissionPercentage: Number(payload.commissionPercentage ?? 10),
+      minOnlineWithdraw: Number(payload.minOnlineWithdraw ?? 0),
+      dailyMaxOnlineWithdraw: Number(payload.dailyMaxOnlineWithdraw ?? 5000),
+      blockMultiplePendingWithdrawals: Boolean(payload.blockMultiplePendingWithdrawals ?? true),
+      commissionDueLimit: Number(payload.commissionDueLimit ?? 500),
+      dueGraceHours: Number(payload.dueGraceHours ?? 168),
+    }));
     vi.spyOn(adminService, 'reviewWithdrawal').mockImplementation(async (id, action, reason, trxId) => {
       liveRows = liveRows.map((r) => {
         if (r.id !== id) return r;
@@ -151,5 +167,45 @@ describe('AdminDashboard Withdrawals Tab Approve & Reject Dialogs', () => {
     await waitFor(() => expect(screen.getByText(/Per-Job Commission Records/i)).toBeInTheDocument());
     expect(screen.queryByText(/Withdrawal Approval Queue/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Payout TrxID/i)).not.toBeInTheDocument();
+  });
+
+  it('places System Settings tab right before Django Admin Portal and saves updated rules', async () => {
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/admin']}>
+          <AdminDashboard />
+        </MemoryRouter>
+      </LanguageProvider>
+    );
+
+    const sysBtn = await screen.findByRole('button', { name: /System Settings/i });
+    const djangoLink = screen.getByRole('link', { name: /Django Admin Portal/i });
+    expect(sysBtn.compareDocumentPosition(djangoLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(sysBtn);
+    const commInput = await screen.findByLabelText(/Commission Percentage/i) as HTMLInputElement;
+    expect(commInput.value).toBe('10');
+
+    fireEvent.change(commInput, { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText(/Online Withdraw Minimum/i), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText(/Daily Maximum Online Withdraw/i), { target: { value: '4000' } });
+    fireEvent.change(screen.getByLabelText(/Commission Due Limit/i), { target: { value: '600' } });
+    fireEvent.change(screen.getByLabelText(/Due Grace Hours/i), { target: { value: '72' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Settings/i }));
+    await waitFor(() => {
+      expect(adminService.updateSystemSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commissionPercentage: 12,
+          minOnlineWithdraw: 50,
+          dailyMaxOnlineWithdraw: 4000,
+          blockMultiplePendingWithdrawals: false,
+          commissionDueLimit: 600,
+          dueGraceHours: 72,
+        })
+      );
+    });
+    expect(await screen.findByText(/System settings saved successfully/i)).toBeInTheDocument();
   });
 });

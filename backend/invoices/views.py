@@ -27,6 +27,17 @@ from .models import (
     WithdrawalMethod,
     WithdrawalStatus,
     WithdrawalRequest,
+    SystemSettings,
+)
+from .system_settings import (
+    get_commission_rate,
+    get_suspend_limit,
+    get_warn_limit,
+    get_grace_hours,
+    get_min_withdrawal_amount,
+    get_daily_max_withdrawal_amount,
+    get_block_multiple_pending_withdrawals,
+    get_effective_system_settings,
 )
 from .serializers import (
     InvoiceSerializer,
@@ -38,34 +49,6 @@ from bookings.models import Booking, BookingStatus, BookingStatusHistory
 from accounts.models import Notification, AuditLog
 
 
-def get_commission_rate() -> float:
-    try:
-        return float(getattr(settings, 'PLATFORM_COMMISSION_RATE', 0.10))
-    except (TypeError, ValueError):
-        return 0.10
-
-
-def get_suspend_limit() -> float:
-    try:
-        return float(getattr(settings, 'COMMISSION_DUE_LIMIT', getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0)))
-    except (TypeError, ValueError):
-        return 500.0
-
-
-def get_warn_limit() -> float:
-    try:
-        return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
-    except (TypeError, ValueError):
-        return 400.0
-
-
-def get_grace_hours() -> float:
-    try:
-        return float(getattr(settings, 'DUE_GRACE_HOURS', 168.0))
-    except (TypeError, ValueError):
-        return 168.0
-
-
 def format_grace_duration_label(grace_hours: float):
     if float(grace_hours) >= 24.0 and float(grace_hours) % 24.0 == 0.0:
         days = int(float(grace_hours) // 24)
@@ -74,20 +57,6 @@ def format_grace_duration_label(grace_hours: float):
         return f'{days} {unit_title}', f'{days} {unit_lower}', f'{days}-day'
     hrs = int(grace_hours) if float(grace_hours).is_integer() else grace_hours
     return f'{hrs} Hours', f'{hrs} hours', f'{hrs}-hour'
-
-
-def get_min_withdrawal_amount() -> float:
-    try:
-        return max(0.0, float(getattr(settings, 'MIN_WITHDRAWAL_AMOUNT', 0.0)))
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def get_daily_max_withdrawal_amount() -> float:
-    try:
-        return max(0.0, float(getattr(settings, 'DAILY_MAX_WITHDRAWAL_AMOUNT', 5000.0)))
-    except (TypeError, ValueError):
-        return 5000.0
 
 
 def get_provider_today_withdrawal_total(profile, now=None) -> float:
@@ -499,9 +468,9 @@ def sync_provider_due_and_suspension(profile, actor=None, now=None):
     }
 
 
-def calculate_commission_split(gross_amount: float, parts_cost: float = 0.0, labor_cost: float | None = None):
-    """Compute 10% platform commission on labor/service only; parts_cost is 0% commission pass-through."""
-    rate = get_commission_rate()
+def calculate_commission_split(gross_amount: float, parts_cost: float = 0.0, labor_cost: float | None = None, rate_override: float | None = None):
+    """Compute platform commission on labor/service only; parts_cost is 0% commission pass-through."""
+    rate = float(rate_override) if rate_override is not None else get_commission_rate()
     gross = round(float(gross_amount or 0.0), 2)
     safe_parts = max(0.0, float(parts_cost or 0.0))
     use_explicit_labor = labor_cost is not None and (float(labor_cost) > 0 or safe_parts > 0)
@@ -516,10 +485,12 @@ def record_commission_entry(booking, invoice, payment, raw_method: str):
         return None
     inv_parts = float(invoice.partsCost or 0.0) if invoice else 0.0
     inv_labor = float(invoice.laborCost) if (invoice and invoice.laborCost is not None) else None
+    locked_rate = float(invoice.commissionRate) if (invoice and getattr(invoice, 'commissionRate', None) is not None) else None
     gross, commission, net_payout, rate = calculate_commission_split(
         payment.amount,
         parts_cost=inv_parts,
         labor_cost=inv_labor,
+        rate_override=locked_rate,
     )
     method_upper = str(raw_method or 'ONLINE').upper().strip()
     is_cash = method_upper in ('COD', 'CASH')
@@ -614,7 +585,7 @@ def _create_invoice_impl(request, bookingId):
             return api_error('Invoice amounts cannot exceed ৳50,000 per line.', code='INVALID_AMOUNT', status_code=400)
 
         total_amount = round(labor_cost + parts_cost + tax, 2)
-        _, platform_fee, _, _ = calculate_commission_split(total_amount, parts_cost=parts_cost, labor_cost=labor_cost)
+        _, platform_fee, _, locked_rate = calculate_commission_split(total_amount, parts_cost=parts_cost, labor_cost=labor_cost)
 
         items = data.get('items', [])
         if not isinstance(items, list):
@@ -629,6 +600,7 @@ def _create_invoice_impl(request, bookingId):
                 'partsCost': parts_cost,
                 'tax': tax,
                 'platformFee': platform_fee,
+                'commissionRate': locked_rate,
                 'totalAmount': total_amount,
                 'items': items,
                 'notes': data.get('notes', '') or '',
@@ -1062,6 +1034,7 @@ def get_earnings(request):
     daily_max = get_daily_max_withdrawal_amount()
     daily_used_today = get_provider_today_withdrawal_total(profile)
     daily_remaining = round(max(0.0, daily_max - daily_used_today), 2) if daily_max > 0 else available_balance
+    block_pending = get_block_multiple_pending_withdrawals()
     pending_req = WithdrawalRequest.objects.filter(
         electrician=profile,
         status=WithdrawalStatus.PENDING,
@@ -1072,10 +1045,11 @@ def get_earnings(request):
     due_grace_deadline = profile.dueGraceDeadline.isoformat() if profile.dueGraceDeadline else None
     grace_active = bool(not is_suspended and profile.dueGraceDeadline is not None and commission_due >= suspend_limit)
     meets_min = available_balance >= min_withdrawal if min_withdrawal > 0 else available_balance > 0
+    blocked_by_pending = bool(block_pending and has_pending_withdrawal)
     can_withdraw = bool(
         is_kyc_verified
         and (not is_suspended)
-        and (not has_pending_withdrawal)
+        and (not blocked_by_pending)
         and (daily_remaining > 0 or daily_max <= 0)
         and meets_min
     )
@@ -1083,7 +1057,7 @@ def get_earnings(request):
         withdraw_blocked_reason = 'SUSPENDED'
     elif not is_kyc_verified:
         withdraw_blocked_reason = 'KYC_REQUIRED'
-    elif has_pending_withdrawal:
+    elif blocked_by_pending:
         withdraw_blocked_reason = 'PENDING_WITHDRAWAL_EXISTS'
     elif daily_max > 0 and daily_remaining <= 0:
         withdraw_blocked_reason = 'DAILY_LIMIT_REACHED'
@@ -1142,6 +1116,7 @@ def get_earnings(request):
         'dailyWithdrawnToday': daily_used_today,
         'dailyRemainingWithdrawal': daily_remaining,
         'hasPendingWithdrawal': has_pending_withdrawal,
+        'blockMultiplePendingWithdrawals': block_pending,
         'pendingWithdrawalRef': pending_req.referenceCode if pending_req else None,
         'canWithdraw': can_withdraw,
         'withdrawBlockedReason': withdraw_blocked_reason,
@@ -1357,16 +1332,17 @@ def withdraw_online_balance(request):
             status_code=403,
         )
 
-    pending_existing = WithdrawalRequest.objects.filter(
-        electrician=profile,
-        status=WithdrawalStatus.PENDING,
-    ).order_by('-createdAt').first()
-    if pending_existing:
-        return api_error(
-            f'You already have a pending withdrawal request (#{pending_existing.referenceCode} for ৳{pending_existing.amount:,.0f}). Wait for admin approval or rejection before submitting a new request.',
-            code='PENDING_WITHDRAWAL_EXISTS',
-            status_code=400,
-        )
+    if get_block_multiple_pending_withdrawals():
+        pending_existing = WithdrawalRequest.objects.filter(
+            electrician=profile,
+            status=WithdrawalStatus.PENDING,
+        ).order_by('-createdAt').first()
+        if pending_existing:
+            return api_error(
+                f'You already have a pending withdrawal request (#{pending_existing.referenceCode} for ৳{pending_existing.amount:,.0f}). Wait for admin approval or rejection before submitting a new request.',
+                code='PENDING_WITHDRAWAL_EXISTS',
+                status_code=400,
+            )
 
     method = str(request.data.get('method') or '').upper().strip()
     if method not in (WithdrawalMethod.BKASH, WithdrawalMethod.NAGAD, WithdrawalMethod.ROCKET):
@@ -1611,6 +1587,7 @@ def list_provider_withdrawals(request):
         'dailyWithdrawnToday': daily_used_today,
         'dailyRemainingWithdrawal': daily_remaining,
         'hasPendingWithdrawal': bool(pending_req),
+        'blockMultiplePendingWithdrawals': get_block_multiple_pending_withdrawals(),
         'pendingWithdrawalRef': pending_req.referenceCode if pending_req else None,
         'isSuspended': bool(profile.isSuspended),
         'withdrawals': WithdrawalRequestSerializer(rows, many=True).data,
@@ -2978,3 +2955,87 @@ def admin_review_withdrawal(request, id):
         pass
 
     return api_success(data=WithdrawalRequestSerializer(withdrawal).data, message=f'Withdrawal {withdrawal.status.lower()}.')
+
+
+@api_view(['GET', 'PUT', 'PATCH'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def admin_system_settings_view(request):
+    """Admin-only GET/UPDATE endpoint for DB-persisted VoltFix business rules."""
+    if getattr(request.user, 'role', '') != 'ADMIN':
+        return api_error('Forbidden: Admin access required', code='FORBIDDEN', status_code=403)
+
+    if request.method == 'GET':
+        return api_success(data=get_effective_system_settings())
+
+    current = get_effective_system_settings()
+    data = request.data if isinstance(request.data, dict) else {}
+
+    def _parse_float(key, default_val, label, min_val=0.0, max_val=None):
+        raw = data.get(key, default_val)
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f'{label} must be a valid number.')
+        if val < min_val:
+            raise ValueError(f'{label} cannot be less than {min_val:g}.')
+        if max_val is not None and val > max_val:
+            raise ValueError(f'{label} cannot exceed {max_val:g}.')
+        return round(val, 4 if key == 'commissionPercentage' else 2)
+
+    try:
+        comm_pct = _parse_float('commissionPercentage', current['commissionPercentage'], 'Commission percentage', 0.0, 100.0)
+        min_wd = _parse_float('minOnlineWithdraw', current['minOnlineWithdraw'], 'Minimum online withdraw', 0.0)
+        daily_max = _parse_float('dailyMaxOnlineWithdraw', current['dailyMaxOnlineWithdraw'], 'Daily maximum online withdraw', 0.0)
+        due_limit = _parse_float('commissionDueLimit', current['commissionDueLimit'], 'Commission Due limit', 0.0)
+        grace_hrs = _parse_float('dueGraceHours', current['dueGraceHours'], 'Grace hours', 0.0)
+    except ValueError as exc:
+        return api_error(str(exc), code='INVALID_SYSTEM_SETTINGS', status_code=400)
+
+    if daily_max > 0 and min_wd > daily_max:
+        return api_error(
+            'Minimum online withdraw cannot exceed Daily maximum online withdraw.',
+            code='INVALID_SYSTEM_SETTINGS',
+            status_code=400,
+        )
+
+    raw_block = data.get('blockMultiplePendingWithdrawals', current['blockMultiplePendingWithdrawals'])
+    if isinstance(raw_block, bool):
+        block_pending = raw_block
+    elif str(raw_block).lower() in ('true', '1', 'yes', 'on'):
+        block_pending = True
+    elif str(raw_block).lower() in ('false', '0', 'no', 'off'):
+        block_pending = False
+    else:
+        return api_error(
+            'blockMultiplePendingWithdrawals must be a boolean.',
+            code='INVALID_SYSTEM_SETTINGS',
+            status_code=400,
+        )
+
+    row, _ = SystemSettings.objects.update_or_create(
+        key='default',
+        defaults={
+            'commissionPercentage': comm_pct,
+            'minOnlineWithdraw': min_wd,
+            'dailyMaxOnlineWithdraw': daily_max,
+            'blockMultiplePendingWithdrawals': block_pending,
+            'commissionDueLimit': due_limit,
+            'dueGraceHours': grace_hrs,
+            'updatedBy': request.user,
+        },
+    )
+
+    after = get_effective_system_settings()
+    try:
+        AuditLog.objects.create(
+            user=request.user,
+            action='ADMIN_UPDATE_SYSTEM_SETTINGS',
+            entityType='SystemSettings',
+            entityId=str(row.id),
+            details={'before': current, 'after': after},
+        )
+    except Exception:
+        pass
+
+    return api_success(data=after, message='System settings updated.')

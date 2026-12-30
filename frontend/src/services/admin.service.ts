@@ -1,6 +1,17 @@
 import { api } from './api';
 import { ApiResponse, User, ElectricianProfile } from '../types';
 
+export interface SystemSettingsData {
+  commissionPercentage: number;
+  minOnlineWithdraw: number;
+  dailyMaxOnlineWithdraw: number;
+  blockMultiplePendingWithdrawals: boolean;
+  commissionDueLimit: number;
+  dueGraceHours: number;
+  updatedAt?: string | null;
+  updatedByName?: string | null;
+}
+
 export const adminService = {
   async getAnalytics(params?: { view?: 'all' | 'day' | 'month' | 'year'; year?: number; month?: number }): Promise<any> {
     const res = await api.get<ApiResponse<any>>('/admin/analytics', { params });
@@ -200,6 +211,16 @@ export const adminService = {
       reason: reasonOrNote,
       payoutTransactionId,
     });
+    return res.data.data;
+  },
+
+  async getSystemSettings(): Promise<SystemSettingsData> {
+    const res = await api.get<ApiResponse<SystemSettingsData>>('/admin/settings');
+    return res.data.data;
+  },
+
+  async updateSystemSettings(payload: Partial<SystemSettingsData>): Promise<SystemSettingsData> {
+    const res = await api.patch<ApiResponse<SystemSettingsData>>('/admin/settings', payload);
     return res.data.data;
   },
 };

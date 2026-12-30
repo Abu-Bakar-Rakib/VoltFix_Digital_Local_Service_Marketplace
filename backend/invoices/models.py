@@ -42,6 +42,7 @@ class Invoice(models.Model):
     partsCost = models.FloatField(default=0.0)
     tax = models.FloatField(default=0.0)
     platformFee = models.FloatField(default=0.0)
+    commissionRate = models.FloatField(blank=True, null=True)
     totalAmount = models.FloatField()
     items = models.JSONField(blank=True, null=True)
     notes = models.TextField(blank=True, null=True)
@@ -163,3 +164,30 @@ class WithdrawalRequest(models.Model):
 
     def __str__(self):
         return f"{self.referenceCode} · ৳{self.amount:.0f} ({self.method})"
+
+
+class SystemSettings(models.Model):
+    key = models.CharField(max_length=32, unique=True, default='default')
+    commissionPercentage = models.FloatField(default=10.0)
+    minOnlineWithdraw = models.FloatField(default=0.0)
+    dailyMaxOnlineWithdraw = models.FloatField(default=5000.0)
+    blockMultiplePendingWithdrawals = models.BooleanField(default=True)
+    commissionDueLimit = models.FloatField(default=500.0)
+    dueGraceHours = models.FloatField(default=168.0)
+    updatedBy = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updatedSystemSettings',
+    )
+    createdAt = models.DateTimeField(auto_now_add=True)
+    updatedAt = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'system_settings'
+        verbose_name = 'System Settings'
+        verbose_name_plural = 'System Settings'
+
+    def __str__(self):
+        return f"VoltFix System Settings ({self.commissionPercentage:g}% comm)"

@@ -27,5 +27,6 @@ urlpatterns = [
     path('bookings/<uuid:id>/cancel', views.admin_cancel_booking),
     path('withdrawals', invoice_views.admin_withdrawals_list),
     path('withdrawals/<uuid:id>/review', invoice_views.admin_review_withdrawal),
+    path('settings', invoice_views.admin_system_settings_view),
 ]
 

@@ -27,7 +27,14 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return round(max(0.0, gross - fee), 2)
 
     def get_commissionRate(self, instance):
-        return getattr(settings, 'PLATFORM_COMMISSION_RATE', 0.10)
+        if getattr(instance, 'commissionRate', None) is not None:
+            return float(instance.commissionRate)
+        if hasattr(instance, 'commissionEntries'):
+            entry = instance.commissionEntries.first()
+            if entry and entry.commissionRate is not None:
+                return float(entry.commissionRate)
+        from .system_settings import get_commission_rate
+        return get_commission_rate()
 
     def get_isLegacy(self, instance):
         subtotal = round(

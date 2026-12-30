@@ -643,9 +643,9 @@ def admin_analytics_view(request):
 
     paid_payment_booking_ids = {p.booking_id for p in filtered_payments if p.booking_id}
     paid_payments_sum = sum(float(p.amount or 0.0) for p in filtered_payments)
-    from django.conf import settings as _settings
     from invoices.models import CommissionLedger, CommissionStatus
-    comm_rate = float(getattr(_settings, 'PLATFORM_COMMISSION_RATE', 0.10))
+    from invoices.system_settings import get_commission_rate
+    comm_rate = get_commission_rate()
 
     # 1. Revenue = exact sum of PAID invoices in scope
     total_revenue = round(sum(float(inv.totalAmount or 0.0) for inv in filtered_invoices), 2)

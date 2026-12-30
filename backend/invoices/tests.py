@@ -2221,3 +2221,204 @@ class PaymentBusinessLogicTests(TestCase):
         # Cash-in-hand earnings remain unchanged
         self.assertEqual(earn_next_day['cashGrossCollected'], 1000.0)
         self.assertEqual(earn_next_day['commissionDue'], 100.0)
+
+    @override_settings(ALLOW_SANDBOX_PAYMENTS=True, WITHDRAWAL_REVIEW_THRESHOLD=0)
+    def test_admin_system_settings_persistence_permissions_and_dynamic_enforcement(self):
+        admin_user = User.objects.create_user(
+            email='adm_sysset@test.com',
+            password='Password@123!',
+            name='Admin System Settings',
+            role='ADMIN',
+        )
+
+        # Only Admin can view or modify system settings
+        for non_admin in (self.customer, self.electrician_user):
+            self.client.force_authenticate(user=non_admin)
+            self.assertEqual(self.client.get('/api/admin/settings').status_code, 403)
+            self.assertEqual(
+                self.client.patch('/api/admin/settings', {'commissionPercentage': 25}, format='json').status_code,
+                403,
+            )
+
+        self.client.force_authenticate(user=admin_user)
+        get_res = self.client.get('/api/admin/settings')
+        self.assertEqual(get_res.status_code, 200)
+        self.assertEqual(get_res.json()['data']['commissionPercentage'], 10.0)
+        self.assertEqual(get_res.json()['data']['minOnlineWithdraw'], 0.0)
+        self.assertEqual(get_res.json()['data']['dailyMaxOnlineWithdraw'], 5000.0)
+        self.assertTrue(get_res.json()['data']['blockMultiplePendingWithdrawals'])
+        self.assertEqual(get_res.json()['data']['commissionDueLimit'], 500.0)
+        self.assertEqual(get_res.json()['data']['dueGraceHours'], 168.0)
+
+        # Validation rejects out-of-range commission / min > max / negative values
+        self.assertEqual(
+            self.client.patch('/api/admin/settings', {'commissionPercentage': 120}, format='json').status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.patch(
+                '/api/admin/settings',
+                {'minOnlineWithdraw': 600, 'dailyMaxOnlineWithdraw': 400},
+                format='json',
+            ).status_code,
+            400,
+        )
+
+        # Booking 1 (issued + paid at 10%) and Booking 2 (issued at 10% BEFORE setting change) via real API
+        self.client.force_authenticate(user=self.electrician_user)
+        inv1_res = self.client.post(
+            f'/api/invoices/{self.booking.id}',
+            {'laborCost': 1000.0, 'partsCost': 0.0, 'notes': 'Rate 10%'},
+            format='json',
+        )
+        self.assertEqual(inv1_res.status_code, 201)
+        self.assertEqual(inv1_res.json()['data']['platformFee'], 100.0)
+        self.assertEqual(inv1_res.json()['data']['commissionRate'], 0.10)
+        inv1 = Invoice.objects.get(booking=self.booking)
+        self._pay_via_sandbox_sslcommerz(channel='bKash')
+
+        b2 = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='Issued before rate change',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 2',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        self.client.force_authenticate(user=self.electrician_user)
+        inv2_res = self.client.post(
+            f'/api/invoices/{b2.id}',
+            {'laborCost': 1000.0, 'partsCost': 0.0, 'notes': 'Locked at 10%'},
+            format='json',
+        )
+        self.assertEqual(inv2_res.status_code, 201)
+        self.assertEqual(inv2_res.json()['data']['platformFee'], 100.0)
+        inv2 = Invoice.objects.get(booking=b2)
+
+        # Admin updates all rules in DB
+        self.client.force_authenticate(user=admin_user)
+        upd_res = self.client.patch(
+            '/api/admin/settings',
+            {
+                'commissionPercentage': 15,
+                'minOnlineWithdraw': 50,
+                'dailyMaxOnlineWithdraw': 2000,
+                'blockMultiplePendingWithdrawals': False,
+                'commissionDueLimit': 300,
+                'dueGraceHours': 48,
+            },
+            format='json',
+        )
+        self.assertEqual(upd_res.status_code, 200)
+        self.assertEqual(upd_res.json()['data']['commissionPercentage'], 15.0)
+        self.assertFalse(upd_res.json()['data']['blockMultiplePendingWithdrawals'])
+
+        # Old invoice #1 and already-issued invoice #2 keep their original 10% calculation untouched!
+        inv1.refresh_from_db()
+        inv2.refresh_from_db()
+        self.assertEqual(inv1.platformFee, 100.0)
+        self.assertEqual(inv2.platformFee, 100.0)
+        ledger1 = CommissionLedger.objects.get(booking=self.booking)
+        self.assertEqual(ledger1.commissionAmount, 100.0)
+        self.assertEqual(ledger1.commissionRate, 0.10)
+
+        self._pay_via_sandbox_sslcommerz(channel='Nagad', booking=b2)
+        ledger2 = CommissionLedger.objects.get(booking=b2)
+        self.assertEqual(ledger2.commissionAmount, 100.0)
+        self.assertEqual(ledger2.commissionRate, 0.10)
+
+        # New booking #3 issued AFTER settings update uses the new 15% commission rate (৳150 on ৳1000)
+        b3 = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='New booking at 15% rate',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 3',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        self.client.force_authenticate(user=self.electrician_user)
+        inv3_res = self.client.post(
+            f'/api/invoices/{b3.id}',
+            {'laborCost': 1000.0, 'partsCost': 0.0, 'notes': 'Rate 15%'},
+            format='json',
+        )
+        self.assertEqual(inv3_res.status_code, 201)
+        self.assertEqual(inv3_res.json()['data']['platformFee'], 150.0)
+        self.assertEqual(inv3_res.json()['data']['commissionRate'], 0.15)
+        self._pay_via_sandbox_sslcommerz(channel='bKash', booking=b3)
+        ledger3 = CommissionLedger.objects.get(booking=b3)
+        self.assertEqual(ledger3.commissionAmount, 150.0)
+        self.assertEqual(ledger3.commissionRate, 0.15)
+        self.assertEqual(ledger3.netPayout, 850.0)
+
+        # Withdrawal rules dynamically reflect DB settings: min=50, dailyMax=2000, blockMultiplePending=False
+        self.client.force_authenticate(user=self.electrician_user)
+        below_new_min = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 40, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(below_new_min.status_code, 400)
+        self.assertEqual(below_new_min.json()['error']['code'], 'BELOW_MINIMUM_WITHDRAWAL')
+
+        # Multiple simultaneous PENDING requests succeed because blockMultiplePendingWithdrawals=False
+        wd_a = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'BKASH', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_a.status_code, 201)
+        wd_b = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 500, 'method': 'NAGAD', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(wd_b.status_code, 201)
+
+        # Exceeding new daily max 2000 (500 + 500 + 1100 = 2100 > 2000) is blocked
+        over_new_daily = self.client.post(
+            '/api/payments/withdraw',
+            {'amount': 1100, 'method': 'ROCKET', 'mobileAccount': '01711223344'},
+            format='json',
+        )
+        self.assertEqual(over_new_daily.status_code, 400)
+        self.assertEqual(over_new_daily.json()['error']['code'], 'DAILY_WITHDRAWAL_LIMIT_EXCEEDED')
+
+        # New cash booking crossing new 300 due limit starts ~48-hour grace period dynamically
+        b_cash = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.electrician_profile,
+            problemDescription='New cash job for due limit 300 + grace 48h',
+            scheduledAt=timezone.now(),
+            addressStreet='Road 4',
+            addressCity='Dhaka',
+            addressLat=23.79,
+            addressLng=90.40,
+            customerPhone='01711223344',
+            status=BookingStatus.COMPLETED,
+        )
+        self.client.force_authenticate(user=self.electrician_user)
+        inv_cash_res = self.client.post(
+            f'/api/invoices/{b_cash.id}',
+            {'laborCost': 2000.0, 'partsCost': 0.0, 'notes': 'Cash 15%'},
+            format='json',
+        )
+        self.assertEqual(inv_cash_res.status_code, 201)
+        self._pay_via_cash_and_ack(method='CASH', amount=2000.0, booking=b_cash)
+
+        earn_after = self.client.get('/api/payments/earnings').json()['data']
+        self.assertEqual(earn_after['commissionRate'], 0.15)
+        self.assertEqual(earn_after['commissionDue'], 300.0)
+        self.assertEqual(earn_after['commissionDueLimit'], 300.0)
+        self.assertEqual(earn_after['dueGraceHours'], 48.0)
+        self.assertTrue(earn_after['graceActive'])
+        self.assertFalse(earn_after['isSuspended'])
+        self.assertEqual(earn_after['cashGrossCollected'], 2000.0)

@@ -699,9 +699,11 @@ export const BookingDetailPage: React.FC = () => {
                 )}
 
                 {latestCompletedPayment && (() => {
+                  const activeCommRate = Number(booking.invoice?.commissionRate ?? booking.commissionRate ?? 0.10);
+                  const activeCommPct = Number((activeCommRate * 100).toFixed(2));
                   const split = computeCommissionBreakdown(
                     latestCompletedPayment.amount,
-                    booking.invoice?.commissionRate ?? 0.10,
+                    activeCommRate,
                     booking.invoice?.partsCost ?? 0
                   );
                   const isLegacy = Boolean(
@@ -745,8 +747,8 @@ export const BookingDetailPage: React.FC = () => {
                                 {isLegacy
                                   ? (isBn ? 'পূর্ববর্তী প্ল্যাটফর্ম ফি:' : 'Legacy platform fee:')
                                   : isCashMethod
-                                    ? (isBn ? 'কমিশন বাকি / ডিউ (১০%):' : 'Commission Due (10% cash):')
-                                    : (isBn ? 'কমিশন (১০% অনলাইন):' : 'Commission (10% online):')}
+                                    ? (isBn ? `কমিশন বাকি / ডিউ (${activeCommPct}%):` : `Commission Due (${activeCommPct}% cash):`)
+                                    : (isBn ? `কমিশন (${activeCommPct}% অনলাইন):` : `Commission (${activeCommPct}% online):`)}
                               </span>
                               <span className="font-semibold">
                                 −৳{Math.round(commissionAmt).toLocaleString('en-US')}
@@ -772,8 +774,8 @@ export const BookingDetailPage: React.FC = () => {
                               <div className="text-[11px] space-y-0.5">
                                 <p className="text-rose-600 dark:text-rose-400">
                                   {isCashMethod
-                                    ? (isBn ? 'কমিশন বাকি / ডিউ (১০%):' : 'Commission Due (10% cash):')
-                                    : (isBn ? 'কমিশন (১০% অনলাইন):' : 'Commission (10% online):')} −৳{Math.round(commissionAmt).toLocaleString('en-US')}
+                                    ? (isBn ? `কমিশন বাকি / ডিউ (${activeCommPct}%):` : `Commission Due (${activeCommPct}% cash):`)
+                                    : (isBn ? `কমিশন (${activeCommPct}% অনলাইন):` : `Commission (${activeCommPct}% online):`)} −৳{Math.round(commissionAmt).toLocaleString('en-US')}
                                 </p>
                                 <p className="font-bold text-emerald-700 dark:text-emerald-400">
                                   {isBn ? 'আপনার নিট আয়:' : 'Your net earning:'} ৳{Math.round(netAmt).toLocaleString('en-US')}
@@ -1019,6 +1021,7 @@ export const BookingDetailPage: React.FC = () => {
         serviceAddress={`${booking.addressStreet}, ${booking.addressCity}`}
         serviceDescription={booking.service?.title || booking.category?.name || booking.problemDescription}
         pricingType={booking.service?.pricingType}
+        commissionRate={booking.invoice?.commissionRate ?? booking.commissionRate ?? 0.10}
         invoice={booking.invoice || null}
         payments={booking.payments || []}
         isElectrician={isElectrician}

@@ -137,9 +137,13 @@ class BookingSerializer(serializers.ModelSerializer):
         if is_participant:
             if hasattr(instance, 'invoice') and instance.invoice:
                 from invoices.serializers import InvoiceSerializer
-                ret['invoice'] = InvoiceSerializer(instance.invoice).data
+                inv_data = InvoiceSerializer(instance.invoice).data
+                ret['invoice'] = inv_data
+                ret['commissionRate'] = inv_data.get('commissionRate')
             else:
                 ret['invoice'] = None
+                from invoices.system_settings import get_commission_rate
+                ret['commissionRate'] = get_commission_rate()
 
             from invoices.serializers import PaymentSerializer
             ret['payments'] = PaymentSerializer(instance.payments.all(), many=True).data

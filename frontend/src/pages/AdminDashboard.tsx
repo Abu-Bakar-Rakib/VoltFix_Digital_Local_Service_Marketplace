@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { adminService } from '../services/admin.service';
+import { adminService, SystemSettingsData } from '../services/admin.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { User, ElectricianProfile } from '../types';
@@ -31,9 +31,10 @@ import {
   Plus,
   Calendar,
   Smartphone,
+  Settings,
 } from 'lucide-react';
 
-type AdminTab = 'overview' | 'bookings' | 'commissions' | 'withdrawals' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs';
+type AdminTab = 'overview' | 'bookings' | 'commissions' | 'withdrawals' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs' | 'settings';
 
 export const AdminDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -48,7 +49,7 @@ export const AdminDashboard: React.FC = () => {
 
   const initialTab = (() => {
     const p = searchParams.get('tab');
-    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs', 'settings'];
     return p && valid.includes(p as AdminTab) ? (p as AdminTab) : 'overview';
   })();
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
@@ -82,6 +83,19 @@ export const AdminDashboard: React.FC = () => {
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
   const [savingCat, setSavingCat] = useState(false);
+  const DEFAULT_SYSTEM_SETTINGS: SystemSettingsData = {
+    commissionPercentage: 10,
+    minOnlineWithdraw: 0,
+    dailyMaxOnlineWithdraw: 5000,
+    blockMultiplePendingWithdrawals: true,
+    commissionDueLimit: 500,
+    dueGraceHours: 168,
+  };
+  const [systemSettingsForm, setSystemSettingsForm] = useState<SystemSettingsData>(DEFAULT_SYSTEM_SETTINGS);
+  const systemSettingsInitializedRef = useRef(false);
+  const [savingSystemSettings, setSavingSystemSettings] = useState(false);
+  const [systemSettingsNotice, setSystemSettingsNotice] = useState<string | null>(null);
+  const [systemSettingsError, setSystemSettingsError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN'>('ALL');
@@ -121,7 +135,7 @@ export const AdminDashboard: React.FC = () => {
     if (showSpinner) setLoading(true);
     try {
       const activeFilterToUse = filterOverride || analyticsFilter;
-      const [stats, queue, userList, disputeList, catList, logs, commRes, bookingsRes, wdRes] = await Promise.all([
+      const [stats, queue, userList, disputeList, catList, logs, commRes, bookingsRes, wdRes, sysSettingsRes] = await Promise.all([
         adminService.getAnalytics(activeFilterToUse),
         adminService.getVerificationQueue(),
         adminService.getUsers({ limit: 50 }),
@@ -131,6 +145,7 @@ export const AdminDashboard: React.FC = () => {
         adminService.getCommissions().catch(() => null),
         adminService.getBookings().catch(() => ({ bookings: [], availableProviders: [] })),
         adminService.getWithdrawals().catch(() => ({ threshold: 0, withdrawals: [] })),
+        adminService.getSystemSettings().catch(() => null),
       ]);
       setAnalytics(stats);
       setVerifications(queue);
@@ -145,6 +160,10 @@ export const AdminDashboard: React.FC = () => {
       }
       if (wdRes) {
         setAdminWithdrawals(wdRes.withdrawals || []);
+      }
+      if (sysSettingsRes && !systemSettingsInitializedRef.current) {
+        setSystemSettingsForm(sysSettingsRes);
+        systemSettingsInitializedRef.current = true;
       }
     } catch (err) {
       console.error(err);
@@ -191,7 +210,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs'];
+    const valid: AdminTab[] = ['overview', 'bookings', 'commissions', 'withdrawals', 'verifications', 'users', 'disputes', 'categories', 'logs', 'settings'];
     if (tabParam && valid.includes(tabParam as AdminTab)) {
       setActiveTab(tabParam as AdminTab);
     }
@@ -505,6 +524,19 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <Camera className="w-4 h-4 text-slate-400 shrink-0" />
                   <span>{isBn ? 'ছবি আপলোড করুন' : 'Upload Avatar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab('settings')}
+                  className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${activeTab === 'settings'
+                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Settings className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{isBn ? 'সিস্টেম সেটিংস' : 'System Settings'}</span>
+                  </span>
                 </button>
                 <a
                   href={`http://${window.location.hostname}:8000/admin/`}
@@ -1602,6 +1634,230 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* TAB: SYSTEM SETTINGS */}
+            {activeTab === 'settings' && (
+              <div className="space-y-4">
+                {systemSettingsNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    {systemSettingsNotice}
+                  </div>
+                )}
+                {systemSettingsError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    {systemSettingsError}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSystemSettingsNotice(null);
+                    setSystemSettingsError(null);
+                    const {
+                      commissionPercentage,
+                      minOnlineWithdraw,
+                      dailyMaxOnlineWithdraw,
+                      commissionDueLimit,
+                      dueGraceHours,
+                    } = systemSettingsForm;
+                    if (commissionPercentage < 0 || commissionPercentage > 100) {
+                      setSystemSettingsError(isBn ? 'কমিশন শতাংশ ০ থেকে ১০০-এর মধ্যে হতে হবে।' : 'Commission percentage must be between 0 and 100.');
+                      return;
+                    }
+                    if (minOnlineWithdraw < 0 || dailyMaxOnlineWithdraw < 0 || commissionDueLimit < 0 || dueGraceHours < 0) {
+                      setSystemSettingsError(isBn ? 'কোনো মান ঋণাত্মক হতে পারবে না।' : 'Numeric rule values cannot be negative.');
+                      return;
+                    }
+                    if (dailyMaxOnlineWithdraw > 0 && minOnlineWithdraw > dailyMaxOnlineWithdraw) {
+                      setSystemSettingsError(isBn ? 'সর্বনিম্ন উইথড্র দৈনিক সর্বোচ্চের চেয়ে বেশি হতে পারবে না।' : 'Minimum online withdraw cannot exceed daily maximum.');
+                      return;
+                    }
+                    setSavingSystemSettings(true);
+                    try {
+                      const updated = await adminService.updateSystemSettings(systemSettingsForm);
+                      setSystemSettingsForm(updated);
+                      systemSettingsInitializedRef.current = true;
+                      setSystemSettingsNotice(
+                        isBn ? 'সিস্টেম সেটিংস সফলভাবে সংরক্ষণ করা হয়েছে।' : 'System settings saved successfully.'
+                      );
+                      await fetchAdminData(false);
+                    } catch (err: any) {
+                      setSystemSettingsError(
+                        err?.response?.data?.error?.message ||
+                        (isBn ? 'সেটিংস সংরক্ষণ করা যায়নি।' : 'Failed to save system settings.')
+                      );
+                    } finally {
+                      setSavingSystemSettings(false);
+                    }
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* 1. Commission Rate */}
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] space-y-2">
+                      <label htmlFor="sys-commission-pct" className="block text-xs font-bold text-slate-900 dark:text-white">
+                        {isBn ? '১. প্ল্যাটফর্ম কমিশন (%)' : '1. Commission Percentage (%)'}
+                      </label>
+                      <input
+                        id="sys-commission-pct"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="any"
+                        value={systemSettingsForm.commissionPercentage}
+                        onChange={(e) => {
+                          setSystemSettingsForm((prev) => ({ ...prev, commissionPercentage: Number(e.target.value) }));
+                          setSystemSettingsNotice(null);
+                          setSystemSettingsError(null);
+                        }}
+                        className="input-base w-full font-mono text-xs"
+                      />
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {isBn ? 'ডিফল্ট ১০% (যন্ত্রাংশের খরচে ০%)' : 'Default 10% on labor/service (0% on parts)'}
+                      </p>
+                    </div>
+
+                    {/* 4. Commission Due Limit & Grace Hours */}
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] space-y-3">
+                      <div>
+                        <label htmlFor="sys-due-limit" className="block text-xs font-bold text-slate-900 dark:text-white mb-1">
+                          {isBn ? '৪. কমিশন ডিউ সীমা (৳)' : '4. Commission Due Limit (৳)'}
+                        </label>
+                        <input
+                          id="sys-due-limit"
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={systemSettingsForm.commissionDueLimit}
+                          onChange={(e) => {
+                            setSystemSettingsForm((prev) => ({ ...prev, commissionDueLimit: Number(e.target.value) }));
+                            setSystemSettingsNotice(null);
+                            setSystemSettingsError(null);
+                          }}
+                          className="input-base w-full font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="sys-grace-hours" className="block text-xs font-bold text-slate-900 dark:text-white mb-1">
+                          {isBn ? 'গ্রেস সময়সীমা (ঘণ্টা)' : 'Due Grace Hours'}
+                        </label>
+                        <input
+                          id="sys-grace-hours"
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={systemSettingsForm.dueGraceHours}
+                          onChange={(e) => {
+                            setSystemSettingsForm((prev) => ({ ...prev, dueGraceHours: Number(e.target.value) }));
+                            setSystemSettingsNotice(null);
+                            setSystemSettingsError(null);
+                          }}
+                          className="input-base w-full font-mono text-xs"
+                        />
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          {isBn ? 'ডিফল্ট ৳৫০০ ও ১৬৮ ঘণ্টা (৭ দিন)' : 'Default ৳500 due limit and 168 grace hours (7 days)'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 2. Online Withdraw Min & Daily Max */}
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] space-y-3">
+                      <div>
+                        <label htmlFor="sys-min-withdraw" className="block text-xs font-bold text-slate-900 dark:text-white mb-1">
+                          {isBn ? '২. অনলাইন উইথড্র সর্বনিম্ন (৳)' : '2. Online Withdraw Minimum (৳)'}
+                        </label>
+                        <input
+                          id="sys-min-withdraw"
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={systemSettingsForm.minOnlineWithdraw}
+                          onChange={(e) => {
+                            setSystemSettingsForm((prev) => ({ ...prev, minOnlineWithdraw: Number(e.target.value) }));
+                            setSystemSettingsNotice(null);
+                            setSystemSettingsError(null);
+                          }}
+                          className="input-base w-full font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="sys-daily-max-withdraw" className="block text-xs font-bold text-slate-900 dark:text-white mb-1">
+                          {isBn ? 'দৈনিক সর্বোচ্চ অনলাইন উইথড্র (৳)' : 'Daily Maximum Online Withdraw (৳)'}
+                        </label>
+                        <input
+                          id="sys-daily-max-withdraw"
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={systemSettingsForm.dailyMaxOnlineWithdraw}
+                          onChange={(e) => {
+                            setSystemSettingsForm((prev) => ({ ...prev, dailyMaxOnlineWithdraw: Number(e.target.value) }));
+                            setSystemSettingsNotice(null);
+                            setSystemSettingsError(null);
+                          }}
+                          className="input-base w-full font-mono text-xs"
+                        />
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          {isBn ? 'ডিফল্ট সর্বনিম্ন ৳০, দৈনিক সর্বোচ্চ ৳৫,০০০ (Pending + Paid)' : 'Default minimum ৳0, daily max ৳5,000 (pending + paid combined)'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 3. Block New Request While Pending Toggle */}
+                    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] flex flex-col justify-between gap-3">
+                      <span className="block text-xs font-bold text-slate-900 dark:text-white">
+                        {isBn ? '৩. পেন্ডিং উইথড্র লক' : '3. Block New Request While Pending'}
+                      </span>
+
+                      <label className="inline-flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/[0.08] cursor-pointer">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                          {systemSettingsForm.blockMultiplePendingWithdrawals
+                            ? (isBn ? 'চালু (ON — ১টি পেন্ডিং হলে ব্লক)' : 'ON — Block while 1 pending')
+                            : (isBn ? 'বন্ধ (OFF — একাধিক পেন্ডিং অনুমোদিত)' : 'OFF — Allow multiple pending')}
+                        </span>
+                        <input
+                          id="sys-block-pending"
+                          type="checkbox"
+                          checked={Boolean(systemSettingsForm.blockMultiplePendingWithdrawals)}
+                          onChange={(e) => {
+                            setSystemSettingsForm((prev) => ({ ...prev, blockMultiplePendingWithdrawals: e.target.checked }));
+                            setSystemSettingsNotice(null);
+                            setSystemSettingsError(null);
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={savingSystemSettings}
+                      onClick={() => {
+                        setSystemSettingsForm(DEFAULT_SYSTEM_SETTINGS);
+                        setSystemSettingsNotice(null);
+                        setSystemSettingsError(null);
+                      }}
+                      className="btn-secondary !py-2 !px-4 text-xs cursor-pointer"
+                    >
+                      {isBn ? 'ডিফল্ট রিসেট' : 'Reset to Defaults'}
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={savingSystemSettings}
+                      className="btn-primary !py-2.5 !px-6 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {savingSystemSettings
+                        ? (isBn ? 'সংরক্ষণ হচ্ছে...' : 'Saving Settings...')
+                        : (isBn ? 'সেটিংস সংরক্ষণ করুন' : 'Save Settings')}
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
           </div>

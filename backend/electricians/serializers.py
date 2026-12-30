@@ -143,19 +143,19 @@ class ElectricianProfileSerializer(serializers.ModelSerializer):
         return round(sum(max(0.0, float(r.commissionAmount or 0.0) - float(r.settledAmount or 0.0)) for r in due_rows), 2)
 
     def get_commissionDueLimit(self, instance):
-        from django.conf import settings
-        return float(getattr(settings, 'COMMISSION_DUE_LIMIT', getattr(settings, 'COMMISSION_DUE_SUSPEND_LIMIT', 500.0)))
+        from invoices.system_settings import get_suspend_limit
+        return get_suspend_limit()
 
     def get_commissionDueSuspendLimit(self, instance):
         return self.get_commissionDueLimit(instance)
 
     def get_commissionDueWarnLimit(self, instance):
-        from django.conf import settings
-        return float(getattr(settings, 'COMMISSION_DUE_WARN_LIMIT', 400.0))
+        from invoices.system_settings import get_warn_limit
+        return get_warn_limit()
 
     def get_dueGraceHours(self, instance):
-        from django.conf import settings
-        return float(getattr(settings, 'DUE_GRACE_HOURS', 168.0))
+        from invoices.system_settings import get_grace_hours
+        return get_grace_hours()
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

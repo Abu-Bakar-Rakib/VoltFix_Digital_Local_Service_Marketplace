@@ -1822,7 +1822,8 @@ export const ElectricianDashboard: React.FC = () => {
               const isKycVerified = earnings?.isKycVerified ?? (profile?.verificationStatus === 'APPROVED');
               const withdrawalHistory: any[] = Array.isArray(earnings?.withdrawalHistory) ? earnings.withdrawalHistory : [];
               const pendingWithdrawalRow = withdrawalHistory.find((wd) => wd.status === 'PENDING');
-              const hasPendingWithdrawal = Boolean(earnings?.hasPendingWithdrawal || pendingWithdrawalRow);
+              const blockMultiplePending = earnings?.blockMultiplePendingWithdrawals !== false;
+              const hasPendingWithdrawal = Boolean(blockMultiplePending && (earnings?.hasPendingWithdrawal || pendingWithdrawalRow));
               const pendingWithdrawalRef = earnings?.pendingWithdrawalRef || pendingWithdrawalRow?.referenceCode || null;
               const completedWithdrawalCount = Number(
                 earnings?.completedWithdrawalCount ?? withdrawalHistory.filter((wd) => wd.status === 'COMPLETED').length
@@ -2184,7 +2185,7 @@ export const ElectricianDashboard: React.FC = () => {
           minWithdrawalAmount={Number(earnings?.minWithdrawalAmount ?? 0)}
           dailyLimit={Number(earnings?.dailyMaxWithdrawalAmount ?? 5000)}
           dailyRemaining={Number(earnings?.dailyRemainingWithdrawal ?? 5000)}
-          hasPendingWithdrawal={Boolean(earnings?.hasPendingWithdrawal)}
+          hasPendingWithdrawal={Boolean(earnings?.blockMultiplePendingWithdrawals !== false && earnings?.hasPendingWithdrawal)}
           pendingWithdrawalRef={earnings?.pendingWithdrawalRef || null}
           commissionDue={Number(earnings?.commissionDue ?? 0)}
           disputeLockedAmount={Number(earnings?.disputeLockedAmount ?? 0)}

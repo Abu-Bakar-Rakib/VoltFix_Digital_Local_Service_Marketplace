@@ -237,6 +237,7 @@ export interface Booking {
   payments?: Payment[];
   review?: Review;
   quotes?: Quote[];
+  commissionRate?: number;
 }
 
 export interface Message {
