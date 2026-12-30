@@ -148,6 +148,11 @@ describe('BookingDetailPage regression rendering', () => {
     expect(providerEl).toBeInTheDocument();
     expect(phoneEl).toBeInTheDocument();
     expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
+    const probEl = screen.getByText('Need new fan installed');
+    const addrEl = screen.getByText('Road 12, Dhanmondi, Dhaka');
+    const schedLabel = screen.getByText('Appointment Scheduled:');
+    expect(probEl.closest('.rounded-xl')).toBe(addrEl.closest('.rounded-xl'));
+    expect(probEl.closest('.rounded-xl')).toBe(schedLabel.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
     expect(screen.getAllByText(/km away/i).length).toBeGreaterThan(0);
   });
@@ -181,6 +186,11 @@ describe('BookingDetailPage regression rendering', () => {
     expect(providerEl).toBeInTheDocument();
     expect(phoneEl).toBeInTheDocument();
     expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
+    const probEl = screen.getByText('Need new fan installed');
+    const addrEl = screen.getByText('Road 12, Dhanmondi, Dhaka');
+    const schedLabel = screen.getByText('Appointment Scheduled:');
+    expect(probEl.closest('.rounded-xl')).toBe(addrEl.closest('.rounded-xl'));
+    expect(probEl.closest('.rounded-xl')).toBe(schedLabel.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
     expect(screen.queryByText('Ceiling Fan Installation')).not.toBeInTheDocument();
     expect(screen.getAllByText('Start Work OTP')).toHaveLength(1);
@@ -217,6 +227,11 @@ describe('BookingDetailPage regression rendering', () => {
     expect(providerEl).toBeInTheDocument();
     expect(phoneEl).toBeInTheDocument();
     expect(providerEl.closest('.rounded-xl')).toBe(phoneEl.closest('.rounded-xl'));
+    const probEl = screen.getByText('Need new fan installed');
+    const addrEl = screen.getByText('Road 12, Dhanmondi, Dhaka');
+    const schedLabel = screen.getByText('Appointment Scheduled:');
+    expect(probEl.closest('.rounded-xl')).toBe(addrEl.closest('.rounded-xl'));
+    expect(probEl.closest('.rounded-xl')).toBe(schedLabel.closest('.rounded-xl'));
     expect(screen.queryByText('Base Rate')).not.toBeInTheDocument();
   });
 
