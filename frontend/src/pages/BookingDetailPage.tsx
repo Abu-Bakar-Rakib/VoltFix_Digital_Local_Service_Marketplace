@@ -12,7 +12,7 @@ import { ReviewModal } from '../components/review/ReviewModal';
 import { LiveTrackingMap } from '../components/maps/LiveTrackingMap';
 import { JobProgressTracker } from '../components/booking/JobProgressTracker';
 import { formatBdDateTime } from '../utils/dateTime';
-import { computeCommissionBreakdown, getBookingAgreedAmount, getDirectBookingRate, isBidBooking } from '../utils/bookingUtils';
+import { computeCommissionBreakdown, getBookingAgreedAmount, isBidBooking } from '../utils/bookingUtils';
 import {
   formatAutoDiscardCountdown,
   getPendingAutoDiscardRemainingMs,
@@ -346,7 +346,7 @@ export const BookingDetailPage: React.FC = () => {
               </div>
               {providerDistanceKm !== null && (
                 <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 shrink-0">
-                  {`${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
+                  {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
                 </span>
               )}
             </div>
@@ -416,7 +416,6 @@ export const BookingDetailPage: React.FC = () => {
                 <div className="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-tight">
                     {isBn ? 'সার্ভিস প্রোভাইডার' : 'Provider'}
-                    {booking.customer?.name ? ` · ${isBn ? 'গ্রাহক' : 'Customer'}: ${booking.customer.name}` : ''}
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white truncate block">
                     {booking.electrician?.user?.name || (isBn ? 'নির্ধারণের অপেক্ষায়' : 'Awaiting Assignment')}
@@ -480,7 +479,7 @@ export const BookingDetailPage: React.FC = () => {
                       {isBn ? 'সেবার ঠিকানা' : 'Service Address'}
                       {providerDistanceKm !== null && (
                         <span className="ml-1.5 font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                          {`• ${formatDistanceKm(providerDistanceKm, language)} ${isBn ? 'দূরে' : 'away'}`}
+                          • {formatDistanceKm(providerDistanceKm, language)} {isBn ? 'দূরে' : 'away'}
                         </span>
                       )}
                     </span>
