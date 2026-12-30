@@ -41,7 +41,7 @@ export const WorkDurationTimer: React.FC<WorkDurationTimerProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border whitespace-nowrap shrink-0 ${
         isRunning
           ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
           : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'

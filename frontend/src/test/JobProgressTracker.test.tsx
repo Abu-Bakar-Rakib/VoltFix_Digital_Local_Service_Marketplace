@@ -57,4 +57,45 @@ describe('JobProgressTracker', () => {
     expect(screen.getByText('Booking Cancelled')).toBeInTheDocument();
     expect(screen.getByText('Customer rescheduled')).toBeInTheDocument();
   });
+
+  it('renders clean non-wrapping Bangla timestamps without mixed AM/PM', () => {
+    const bnLabels: Record<string, string> = {
+      PENDING: 'অপেক্ষমাণ',
+      ACCEPTED: 'গৃহীত',
+      ON_THE_WAY: 'পথে আছেন',
+      IN_PROGRESS: 'চলমান',
+      COMPLETED: 'সম্পন্ন',
+    };
+
+    render(
+      <JobProgressTracker
+        status="COMPLETED"
+        statusHistory={[
+          {
+            id: 'h1',
+            bookingId: 'b1',
+            toStatus: 'PENDING',
+            changedByUserId: 'u1',
+            createdAt: '2026-12-30T04:26:00.000Z', // সকাল ১০:২৬
+          },
+          {
+            id: 'h2',
+            bookingId: 'b1',
+            toStatus: 'COMPLETED',
+            changedByUserId: 'u2',
+            createdAt: '2026-12-30T07:38:00.000Z', // দুপুর ১:৩৮
+          },
+        ]}
+        isBn={true}
+        title="লাইভ কাজের অগ্রগতি"
+        getStatusLabel={(s) => bnLabels[s] || s}
+      />
+    );
+
+    const morningTimes = screen.getAllByText('সকাল ১০:২৬');
+    expect(morningTimes.length).toBeGreaterThan(0);
+    expect(screen.getAllByText('দুপুর ১:৩৮').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/AM|PM/)).not.toBeInTheDocument();
+    expect(morningTimes[0].closest('.whitespace-nowrap')).toBeInTheDocument();
+  });
 });

@@ -17,6 +17,32 @@ const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮'
 export const toBanglaDigits = (value: string | number): string =>
   String(value).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
 
+const getBanglaDayPeriod = (hour24: number): string => {
+  if (hour24 >= 5 && hour24 < 12) return 'সকাল';
+  if (hour24 >= 12 && hour24 < 16) return 'দুপুর';
+  if (hour24 >= 16 && hour24 < 18) return 'বিকাল';
+  if (hour24 >= 18 && hour24 < 20) return 'সন্ধ্যা';
+  return 'রাত';
+};
+
+const formatBanglaTime12h = (d: Date, includeSeconds = false): string => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: BD_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(includeSeconds ? { second: '2-digit' } : {}),
+    hourCycle: 'h23',
+  }).formatToParts(d);
+
+  const hour24 = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  const second = parts.find((p) => p.type === 'second')?.value ?? '00';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const period = getBanglaDayPeriod(hour24);
+  const clock = includeSeconds ? `${hour12}:${minute}:${second}` : `${hour12}:${minute}`;
+  return `${period} ${toBanglaDigits(clock)}`;
+};
+
 /** Format date in Bangladesh format: e.g. "30 Nov 2026" or Bangla locale when language='bn'. */
 export const formatBdDate = (value?: string | number | Date | null, language: 'en' | 'bn' = 'en'): string => {
   const d = parseSafeDate(value);
@@ -42,12 +68,7 @@ export const formatBdTime = (value?: string | number | Date | null, language: 'e
   const d = parseSafeDate(value);
   if (!d) return '';
   if (language === 'bn') {
-    return new Intl.DateTimeFormat('bn-BD', {
-      timeZone: BD_TIMEZONE,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }).format(d);
+    return formatBanglaTime12h(d, false);
   }
   const formatted = new Intl.DateTimeFormat('en-GB', {
     timeZone: BD_TIMEZONE,
@@ -259,7 +280,9 @@ const formatLocalizedDateWithYear = (d: Date, language: 'en' | 'bn'): string => 
 };
 
 const formatLocalizedTime12h = (d: Date, language: 'en' | 'bn', includeSeconds = false): string => {
-  const locale = language === 'bn' ? 'bn-BD' : 'en-GB';
+  if (language === 'bn') {
+    return formatBanglaTime12h(d, includeSeconds);
+  }
   const opts: Intl.DateTimeFormatOptions = {
     timeZone: BD_TIMEZONE,
     hour: 'numeric',
@@ -267,8 +290,8 @@ const formatLocalizedTime12h = (d: Date, language: 'en' | 'bn', includeSeconds =
     hour12: true,
   };
   if (includeSeconds) opts.second = '2-digit';
-  const raw = new Intl.DateTimeFormat(locale, opts).format(d);
-  return language === 'en' ? normalizeAmPm(raw) : raw;
+  const raw = new Intl.DateTimeFormat('en-GB', opts).format(d);
+  return normalizeAmPm(raw);
 };
 
 /**

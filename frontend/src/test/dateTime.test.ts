@@ -37,4 +37,11 @@ describe('Bangladesh (Asia/Dhaka, GMT+6) date & time utilities', () => {
     expect(formatTime24To12h('20:00')).toBe('8:00 PM');
     expect(formatTime24To12h('00:30')).toBe('12:30 AM');
   });
+
+  it('formats Bangla times cleanly with Bangla day-period instead of mixed AM/PM', () => {
+    expect(formatBdTime('2026-12-30T04:26:00.000Z', 'bn')).toBe('সকাল ১০:২৬');
+    expect(formatBdTime('2026-12-30T07:32:00.000Z', 'bn')).toBe('দুপুর ১:৩২');
+    expect(formatBdTime('2026-11-30T11:30:00.000Z', 'bn')).toBe('বিকাল ৫:৩০');
+    expect(formatBdTime('2026-11-30T20:15:00.000Z', 'bn')).toBe('রাত ২:১৫');
+  });
 });
