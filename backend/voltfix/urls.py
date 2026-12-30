@@ -65,3 +65,27 @@ urlpatterns = [
     path('api/chat/', include('chat.urls')),
     path('uploads/<path:path>', serve_protected_upload),
 ]
+
+
+def custom_404(request, exception=None):
+    return JsonResponse(
+        {
+            'success': False,
+            'error': {'code': 'NOT_FOUND', 'message': 'Requested resource was not found.'},
+        },
+        status=404,
+    )
+
+
+def custom_500(request):
+    return JsonResponse(
+        {
+            'success': False,
+            'error': {'code': 'SERVER_ERROR', 'message': 'An internal server error occurred.'},
+        },
+        status=500,
+    )
+
+
+handler404 = 'voltfix.urls.custom_404'
+handler500 = 'voltfix.urls.custom_500'

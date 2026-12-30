@@ -102,26 +102,6 @@ class BookingSerializer(serializers.ModelSerializer):
             if instance.service and instance.service.basePrice:
                 ret['estimatedPrice'] = float(instance.service.basePrice)
 
-        is_participant = self._is_participant_or_admin(instance)
-        is_confirmed = instance.status in ('ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED')
-
-        # Strip exact contact/address/coords until booking is confirmed AND viewer is participant/admin
-        if not (is_confirmed and is_participant):
-            ret['addressStreet'] = '[Protected: Confirmed Bookings Only]'
-            ret['addressZip'] = ''
-            ret['addressLat'] = None
-            ret['addressLng'] = None
-            ret['customerPhone'] = '[Protected]'
-            ret['electricianPhone'] = '[Protected]'
-            if instance.customer:
-                ret['customer'] = PublicUserSerializer(instance.customer).data
-            if instance.electrician:
-                ret['electrician'] = PublicElectricianProfileSerializer(instance.electrician).data
-        elif instance.electrician and instance.electrician.user and instance.electrician.user.phone:
-            # Always expose one consistent verified provider phone across all fields
-            ret['electricianPhone'] = instance.electrician.user.phone
-
-        # Reveal 4-digit startOtp ONLY to the customer (or Admin) before work starts
         request = self.context.get('request')
         viewer = getattr(request, 'user', None)
         is_cust_or_admin = bool(
@@ -129,6 +109,28 @@ class BookingSerializer(serializers.ModelSerializer):
             and getattr(viewer, 'is_authenticated', False)
             and (viewer.id == instance.customer_id or getattr(viewer, 'role', '') == 'ADMIN')
         )
+        is_participant = self._is_participant_or_admin(instance)
+        is_confirmed = instance.status in ('ACCEPTED', 'ON_THE_WAY', 'IN_PROGRESS', 'COMPLETED')
+
+        # Strip exact customer address/phone for unconfirmed bookings from providers & outsiders,
+        # while always letting the booking's customer owner (and Admin) see their own address/phone.
+        if not (is_confirmed and is_participant):
+            if not is_cust_or_admin:
+                ret['addressStreet'] = '[Protected: Confirmed Bookings Only]'
+                ret['addressZip'] = ''
+                ret['addressLat'] = None
+                ret['addressLng'] = None
+                ret['customerPhone'] = '[Protected]'
+                if instance.customer:
+                    ret['customer'] = PublicUserSerializer(instance.customer).data
+            ret['electricianPhone'] = '[Protected]'
+            if instance.electrician:
+                ret['electrician'] = PublicElectricianProfileSerializer(instance.electrician).data
+        elif instance.electrician and instance.electrician.user and instance.electrician.user.phone:
+            # Always expose one consistent verified provider phone across all fields
+            ret['electricianPhone'] = instance.electrician.user.phone
+
+        # Reveal 4-digit startOtp ONLY to the customer (or Admin) before work starts
         if not (is_cust_or_admin and instance.status in ('ACCEPTED', 'ON_THE_WAY')):
             ret.pop('startOtp', None)
 

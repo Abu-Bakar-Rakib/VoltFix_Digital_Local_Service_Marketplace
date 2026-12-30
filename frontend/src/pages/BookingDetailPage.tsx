@@ -1008,6 +1008,10 @@ export const BookingDetailPage: React.FC = () => {
       {/* Invoice Modal */}
       <InvoiceModal
         bookingId={booking.id}
+        bookingNumber={booking.bookingNumber}
+        serviceAddress={`${booking.addressStreet}, ${booking.addressCity}`}
+        serviceDescription={booking.service?.title || booking.category?.name || booking.problemDescription}
+        pricingType={booking.service?.pricingType}
         invoice={booking.invoice || null}
         payments={booking.payments || []}
         isElectrician={isElectrician}

@@ -1699,12 +1699,71 @@ def _sslcommerz_api_base():
     )
 
 
+def _resolve_sslcommerz_browser_origin(request):
+    """Extract a trusted browser origin (e.g. LAN/Vite HTTPS origin) from Origin/Referer headers."""
+    if not request:
+        return ''
+    candidates = [
+        request.META.get('HTTP_ORIGIN', ''),
+        request.META.get('HTTP_REFERER', ''),
+    ]
+    allowed_hosts = {str(h).strip().lower() for h in getattr(settings, 'ALLOWED_HOSTS', []) if str(h).strip()}
+    cors_origins = {str(o).strip().rstrip('/').lower() for o in getattr(settings, 'CORS_ALLOWED_ORIGINS', []) if str(o).strip()}
+    frontend_url = getattr(settings, 'FRONTEND_URL', '').strip().rstrip('/')
+    if frontend_url:
+        cors_origins.add(frontend_url.lower())
+
+    for raw in candidates:
+        raw_str = str(raw or '').strip()
+        if not raw_str:
+            continue
+        parsed = urllib.parse.urlparse(raw_str)
+        if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+            continue
+        origin = f'{parsed.scheme}://{parsed.netloc}'.rstrip('/')
+        hostname = (parsed.hostname or '').lower()
+        if (
+            origin.lower() in cors_origins
+            or hostname in allowed_hosts
+            or '*' in allowed_hosts
+            or getattr(settings, 'CORS_ALLOW_ALL_ORIGINS', False)
+        ):
+            return origin
+    return ''
+
+
 def _build_sslcommerz_callback_url(request, path):
     normalized_path = path if str(path).startswith('/') else f'/{path}'
     public_base = getattr(settings, 'PUBLIC_BASE_URL', '').strip().rstrip('/')
     if public_base:
         return f'{public_base}{normalized_path}'
+
+    browser_origin = _resolve_sslcommerz_browser_origin(request)
+    if browser_origin:
+        return f'{browser_origin}{normalized_path}'
+
+    try:
+        req_host = (request.get_host() or '').split(':')[0].lower()
+    except Exception:
+        req_host = ''
+    frontend_url = getattr(settings, 'FRONTEND_URL', '').strip().rstrip('/')
+    if req_host in ('127.0.0.1', 'localhost') and frontend_url:
+        fe_host = (urllib.parse.urlparse(frontend_url).hostname or '').lower()
+        if fe_host and fe_host not in ('127.0.0.1', 'localhost'):
+            return f'{frontend_url}{normalized_path}'
+
     return request.build_absolute_uri(normalized_path)
+
+
+def _resolve_sslcommerz_frontend_url(request, payment=None):
+    public_base = getattr(settings, 'PUBLIC_BASE_URL', '').strip().rstrip('/')
+    configured_frontend = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').strip().rstrip('/')
+    if public_base:
+        return configured_frontend
+    meta_origin = ''
+    if payment is not None and isinstance(getattr(payment, 'metadata', None), dict):
+        meta_origin = str(payment.metadata.get('frontendUrl') or '').strip().rstrip('/')
+    return meta_origin or _resolve_sslcommerz_browser_origin(request) or configured_frontend
 
 
 def _sandbox_signature(tran_id, amount):
@@ -1953,6 +2012,10 @@ def sslcommerz_init(request):
         return api_error('Zero-amount invoices should be settled directly without a payment gateway redirect.', code='INVALID_AMOUNT', status_code=400)
 
     tran_id = f"VFSSL-{uuid.uuid4().hex[:12].upper()}"
+    browser_origin = _resolve_sslcommerz_browser_origin(request)
+    init_metadata = {'gateway': 'SSLCommerz', 'initiatedAt': timezone.now().isoformat()}
+    if browser_origin:
+        init_metadata['frontendUrl'] = browser_origin
     payment = Payment.objects.create(
         booking=booking,
         invoice=invoice,
@@ -1962,7 +2025,7 @@ def sslcommerz_init(request):
         method='SSLCOMMERZ',
         status=PaymentStatus.PENDING,
         transactionId=tran_id,
-        metadata={'gateway': 'SSLCommerz', 'initiatedAt': timezone.now().isoformat()},
+        metadata=init_metadata,
     )
 
     store_id = getattr(settings, 'SSLCOMMERZ_STORE_ID', '')
@@ -2156,7 +2219,7 @@ def sslcommerz_success(request):
     sandbox_sig = _sslcommerz_param(request, 'sandbox_sig')
 
     payment = Payment.objects.select_for_update().select_related('booking', 'invoice', 'booking__electrician__user', 'booking__customer').filter(transactionId=tran_id).first()
-    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    frontend_url = _resolve_sslcommerz_frontend_url(request, payment)
     if not payment:
         return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=failed')
 
@@ -2194,7 +2257,7 @@ def sslcommerz_success(request):
 def sslcommerz_fail(request):
     tran_id = _sslcommerz_param(request, 'tran_id')
     payment = Payment.objects.select_for_update().filter(transactionId=tran_id).first()
-    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    frontend_url = _resolve_sslcommerz_frontend_url(request, payment)
     if not payment:
         return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=failed')
 
@@ -2211,7 +2274,7 @@ def sslcommerz_fail(request):
 def sslcommerz_cancel(request):
     tran_id = _sslcommerz_param(request, 'tran_id')
     payment = Payment.objects.select_for_update().filter(transactionId=tran_id).first()
-    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    frontend_url = _resolve_sslcommerz_frontend_url(request, payment)
     if not payment:
         return HttpResponseRedirect(f'{frontend_url}/dashboard?paymentStatus=cancelled')
 

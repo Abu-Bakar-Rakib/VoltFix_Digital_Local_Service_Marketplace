@@ -22,6 +22,10 @@ import {
 
 interface InvoiceModalProps {
   bookingId: string;
+  bookingNumber?: string;
+  serviceAddress?: string;
+  serviceDescription?: string;
+  pricingType?: string;
   invoice: Invoice | null;
   payments?: Array<{
     id?: string;
@@ -82,6 +86,10 @@ const RocketLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' })
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   bookingId,
+  bookingNumber,
+  serviceAddress,
+  serviceDescription,
+  pricingType,
   invoice,
   payments = [],
   isElectrician,
@@ -98,6 +106,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const effectiveHourlyRate = Math.max(0, Math.round(Number(hourlyRate || defaultAmount || 200)));
+  const showHoursBilling = Boolean(isDirectBooking && pricingType !== 'FIXED' && effectiveHourlyRate > 0);
   // Electrician Creation State
   const initialLabor = invoice?.laborCost ?? Math.max(0, defaultAmount || 45);
   const initialParts = invoice?.partsCost ?? 0;
@@ -131,7 +140,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       const nextLabor = invoice ? Number(invoice.laborCost) || 0 : Math.max(0, Number(defaultAmount) || 45);
       const nextParts = invoice ? Number(invoice.partsCost) || 0 : 0;
       const derivedHours =
-        isDirectBooking && effectiveHourlyRate > 0 && nextLabor > 0
+        showHoursBilling && effectiveHourlyRate > 0 && nextLabor > 0
           ? Number((nextLabor / effectiveHourlyRate).toFixed(2))
           : 1;
       setHoursInput(String(derivedHours));
@@ -139,7 +148,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       setPartsCost(nextParts);
       setNotes(invoice?.notes || 'Standard 90-day electrical work warranty.');
     }
-  }, [isOpen, isElectrician, invoice?.id, defaultAmount, isDirectBooking, effectiveHourlyRate]);
+  }, [isOpen, isElectrician, invoice?.id, defaultAmount, showHoursBilling, effectiveHourlyRate]);
 
   if (!isOpen) return null;
 
@@ -191,7 +200,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     try {
       const parsedHours = parseFloat(hoursInput);
       const laborLabel =
-        isDirectBooking && !Number.isNaN(parsedHours) && parsedHours > 0
+        showHoursBilling && !Number.isNaN(parsedHours) && parsedHours > 0
           ? `Service work (${parsedHours} hr × ৳${effectiveHourlyRate.toLocaleString('en-US')}/hr)`
           : 'Labor & service fee';
       const autoItems = [
@@ -346,19 +355,37 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     }
   };
 
+  const completedPayment =
+    payments.find((p) => p.status === 'COMPLETED') ||
+    payments.find((p) => Boolean(p.transactionId)) ||
+    null;
+
+  const resolvePaymentMethodLabel = (p: typeof completedPayment) => {
+    if (!p) return 'Paid Online / Verified';
+    const metaDisplay = p.metadata?.methodDisplay || p.metadata?.channel || p.metadata?.provider;
+    if (metaDisplay && p.method === 'SSLCOMMERZ' && !String(metaDisplay).toLowerCase().includes('sslcommerz')) {
+      return `SSLCommerz (${metaDisplay})`;
+    }
+    if (metaDisplay) return String(metaDisplay);
+    if (p.method === 'COD' || p.method === 'CASH') return 'Cash on Service';
+    return p.method || 'Paid Online / Verified';
+  };
+
   const handleDownloadPdf = () => {
     if (!receiptData) return;
     generatePaymentPdf({
       transactionId: receiptData.transactionId,
       invoiceNumber: invoice?.invoiceNumber,
-      bookingNumber: receiptData.bookingNumber,
+      bookingNumber: bookingNumber || receiptData.bookingNumber,
       amount: receiptData.amount,
       currency: 'BDT',
       method: receiptData.method,
       methodDisplay: receiptData.methodDisplay || receiptData.method,
       customerName: invoice?.customer?.name,
       customerPhone: invoice?.customer?.phone,
-      electricianName: invoice?.electrician?.user?.name,
+      electricianName: providerDisplayName,
+      serviceAddress,
+      serviceDescription,
       paidAt: receiptData.paidAt,
       metadata: receiptData.metadata,
     });
@@ -366,17 +393,31 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   const handleDownloadPaidInvoicePdf = () => {
     if (!invoice) return;
+    const paidMethod = completedPayment?.method || 'ONLINE_PAYMENT';
+    const paidMethodLabel = resolvePaymentMethodLabel(completedPayment);
+    const paidTxnId =
+      completedPayment?.transactionId ||
+      `TXN-INV-${invoice.invoiceNumber.replace(/[^a-zA-Z0-9]/g, '')}`;
+    const paidTimestamp =
+      completedPayment?.metadata?.paidAt ||
+      completedPayment?.acknowledgedAt ||
+      invoice.approvedAt ||
+      invoice.createdAt;
     generatePaymentPdf({
-      transactionId: `TXN-INV-${invoice.invoiceNumber.replace(/[^a-zA-Z0-9]/g, '')}`,
+      transactionId: paidTxnId,
       invoiceNumber: invoice.invoiceNumber,
+      bookingNumber: bookingNumber || undefined,
       amount: invoice.totalAmount,
       currency: 'BDT',
-      method: 'ONLINE_PAYMENT',
-      methodDisplay: 'Paid Online / Verified',
+      method: paidMethod,
+      methodDisplay: paidMethodLabel,
       customerName: invoice.customer?.name,
       customerPhone: invoice.customer?.phone,
-      electricianName: invoice.electrician?.user?.name,
-      paidAt: invoice.approvedAt || invoice.createdAt,
+      electricianName: providerDisplayName,
+      serviceAddress,
+      serviceDescription,
+      paidAt: paidTimestamp,
+      metadata: completedPayment?.metadata,
     });
   };
 
@@ -406,10 +447,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       : t('invoiceTitle')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {receiptData
+                {receiptData || invoice?.status === 'PAID'
                   ? language === 'bn'
-                    ? 'অফিসিয়াল লেনদেন রসিদ'
-                    : 'Official transaction receipt'
+                    ? 'অফিসিয়াল পেমেন্ট রসিদ'
+                    : 'Official payment receipt'
                   : isElectrician && !invoice
                     ? language === 'bn'
                       ? 'শ্রম, যন্ত্রাংশ ও ওয়ারেন্টি নোট লিখুন'
@@ -563,6 +604,26 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         {language === 'bn' ? 'পূর্বের ফি-অন-টপ ইনভয়েস' : 'Original paid amount preserved'}
                       </span>
                     </div>
+                  )}
+                  {bookingNumber && (
+                    <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                      <span>{language === 'bn' ? 'বুকিং নম্বর:' : 'Booking Reference'}</span>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-white">#{bookingNumber}</span>
+                    </div>
+                  )}
+                  {completedPayment && (
+                    <>
+                      <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                        <span>{language === 'bn' ? 'পেমেন্ট মাধ্যম:' : 'Payment Method'}</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{resolvePaymentMethodLabel(completedPayment)}</span>
+                      </div>
+                      {completedPayment.transactionId && (
+                        <div className="flex justify-between text-slate-700 dark:text-slate-300">
+                          <span>Transaction ID</span>
+                          <span className="font-mono font-semibold text-slate-900 dark:text-white">{completedPayment.transactionId}</span>
+                        </div>
+                      )}
+                    </>
                   )}
                   <div className="flex justify-between text-slate-700 dark:text-slate-300">
                     <span>Labor & Service Cost</span>
@@ -1067,7 +1128,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ) : (
           /* SERVICE PROVIDER INVOICE CREATION VIEW */
           <form onSubmit={handleCreateInvoice} className="mt-4 space-y-3">
-            {isDirectBooking && (
+            {showHoursBilling && (
               <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-500/[0.07] border border-amber-500/25 flex items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -1085,7 +1146,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     type="number"
                     min={0}
                     max={240}
-                    step="0.5"
+                    step="any"
                     aria-label="Hours Worked"
                     value={hoursInput}
                     onChange={(e) => handleHoursChange(e.target.value)}

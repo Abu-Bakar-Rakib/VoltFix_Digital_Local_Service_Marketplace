@@ -559,16 +559,35 @@ class BookingBusinessLogicTests(TestCase):
         pro_res = self.client.get(f'/api/bookings/{open_booking.id}/')
         self.assertEqual(pro_res.status_code, 403)
 
-        # Customer owner sees own booking, but unconfirmed PENDING booking masks street/phone until confirmed
+        # Customer owner ALWAYS sees own booking address and phone even while PENDING (provider phone stays protected)
         self.client.force_authenticate(user=self.customer)
         cust_res = self.client.get(f'/api/bookings/{open_booking.id}/')
         self.assertEqual(cust_res.status_code, 200)
-        self.assertEqual(cust_res.json()['data']['customerPhone'], '[Protected]')
-        self.assertNotIn('House 99', cust_res.json()['data'].get('addressStreet', ''))
+        self.assertEqual(cust_res.json()['data']['customerPhone'], '+8801711999888')
+        self.assertEqual(cust_res.json()['data']['addressStreet'], 'House 99, Road 12, Banani')
+        self.assertEqual(cust_res.json()['data']['electricianPhone'], '[Protected]')
 
-        # Direct booking in PENDING status masks exact contact/street from provider until confirmed, OR unconfirmed open_requests_list hides street
-        open_list = self.client.get('/api/bookings/open-requests')
+        # Assigned provider on an unconfirmed PENDING direct booking still sees masked street/phone
+        pending_direct = Booking.objects.create(
+            customer=self.customer,
+            electrician=self.provider,
+            type=BookingType.DIRECT,
+            problemDescription='Unconfirmed direct job',
+            scheduledAt=timezone.now() + timedelta(days=1),
+            addressStreet='House 88, Secret Lane, Banani',
+            addressCity='Banani, Dhaka',
+            addressLat=23.7937,
+            addressLng=90.4066,
+            customerPhone='+8801711999888',
+            status=BookingStatus.PENDING,
+        )
         self.client.force_authenticate(user=self.provider_user)
+        prov_pending_res = self.client.get(f'/api/bookings/{pending_direct.id}/')
+        self.assertEqual(prov_pending_res.status_code, 200)
+        self.assertEqual(prov_pending_res.json()['data']['customerPhone'], '[Protected]')
+        self.assertNotIn('House 88', prov_pending_res.json()['data'].get('addressStreet', ''))
+
+        # Unconfirmed open_requests_list hides street & phone from providers
         open_list_pro = self.client.get('/api/bookings/open-requests')
         self.assertEqual(open_list_pro.status_code, 200)
         open_item = open_list_pro.json()['data'][0]

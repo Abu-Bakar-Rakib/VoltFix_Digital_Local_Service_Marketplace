@@ -1991,3 +1991,71 @@ class PaymentBusinessLogicTests(TestCase):
         self.assertEqual(earn_after_reject['withdrawnTotal'], 3324.0)
         self.assertEqual(earn_after_reject['completedWithdrawalCount'], 2)
         self.assertEqual(earn_after_reject['withdrawableBalance'], 276.0)
+
+    @override_settings(
+        SSLCOMMERZ_STORE_ID='teststore',
+        SSLCOMMERZ_STORE_PASSWD='testpasswd123',
+        SSLCOMMERZ_IS_LIVE=False,
+        PUBLIC_BASE_URL='',
+        FRONTEND_URL='http://localhost:5173',
+        ALLOWED_HOSTS=['localhost', '127.0.0.1', '192.168.22.23', 'testserver'],
+        DEBUG=False,
+    )
+    def test_sslcommerz_lan_proxy_origin_callbacks_and_debug_false_404(self):
+        inv = self._issue_invoice(labor=850.0, parts=0.0)
+        self.client.force_authenticate(user=self.customer)
+
+        captured_reqs = []
+
+        def fake_urlopen(req, timeout=15):
+            if hasattr(req, 'full_url'):
+                captured_reqs.append((req.full_url, req.data.decode('utf-8')))
+                return self._mock_urlopen_json({
+                    'status': 'SUCCESS',
+                    'GatewayPageURL': 'https://sandbox.sslcommerz.com/EasyCheckOut/lan-sess',
+                })
+            url = str(req)
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            return self._mock_urlopen_json({
+                'status': 'VALID',
+                'tran_id': payment_tran_id,
+                'val_id': q['val_id'][0],
+                'amount': '850.00',
+                'currency': 'BDT',
+                'card_type': 'VISA-City Bank',
+                'bank_tran_id': 'BANK-LAN-1',
+                'risk_level': '0',
+            })
+
+        with patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            init_res = self.client.post(
+                '/api/payments/sslcommerz/init',
+                {'bookingId': str(self.booking.id)},
+                format='json',
+                HTTP_HOST='127.0.0.1:8000',
+                HTTP_ORIGIN='https://192.168.22.23:5173',
+            )
+            self.assertEqual(init_res.status_code, 200)
+            payment_tran_id = init_res.json()['data']['tranId']
+
+            parsed_body = urllib.parse.parse_qs(captured_reqs[0][1])
+            self.assertEqual(parsed_body['success_url'][0], 'https://192.168.22.23:5173/api/payments/sslcommerz/success')
+            self.assertEqual(parsed_body['fail_url'][0], 'https://192.168.22.23:5173/api/payments/sslcommerz/fail')
+            self.assertEqual(parsed_body['cancel_url'][0], 'https://192.168.22.23:5173/api/payments/sslcommerz/cancel')
+
+            succ_res = self.client.post(
+                '/api/payments/sslcommerz/success',
+                {'tran_id': payment_tran_id, 'val_id': 'VAL-LAN-1', 'card_type': 'VISA-City Bank', 'bank_tran_id': 'BANK-LAN-1'},
+                HTTP_HOST='127.0.0.1:8000',
+            )
+            self.assertEqual(succ_res.status_code, 302)
+            self.assertTrue(succ_res['Location'].startswith(f'https://192.168.22.23:5173/bookings/{self.booking.id}?paymentStatus=success'))
+
+        inv.refresh_from_db()
+        self.assertEqual(inv.status, InvoiceStatus.PAID)
+
+        # DEBUG=False returns clean JSON 404 without Django route table disclosure
+        not_found = self.client.get('/api/unknown-route-probe-404')
+        self.assertEqual(not_found.status_code, 404)
+        self.assertNotIn('Using the URLconf', not_found.content.decode('utf-8'))
+        self.assertEqual(not_found.json()['error']['code'], 'NOT_FOUND')

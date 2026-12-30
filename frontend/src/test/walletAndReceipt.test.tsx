@@ -404,4 +404,93 @@ describe('WithdrawModal Mobile Banking Popup', () => {
     });
     spy.mockRestore();
   });
+
+  it('allows decimal derived hours (1.44) with step=any and hides hours input for FIXED pricingType', async () => {
+    const createSpy = vi.spyOn(invoiceService, 'createInvoice').mockResolvedValueOnce({} as any);
+    const onSuccess = vi.fn();
+
+    const { rerender } = render(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-dec-650"
+          invoice={null}
+          isElectrician={true}
+          isDirectBooking={true}
+          hourlyRate={450}
+          defaultAmount={650}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={onSuccess}
+        />
+      </LanguageProvider>
+    );
+
+    const hoursInput = screen.getByLabelText('Hours Worked') as HTMLInputElement;
+    expect(hoursInput.value).toBe('1.44');
+    expect(hoursInput.getAttribute('step')).toBe('any');
+
+    fireEvent.click(screen.getByRole('button', { name: /Issue Invoice to Customer/i }));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        'bk-dec-650',
+        expect.objectContaining({ laborCost: 650, partsCost: 0 })
+      );
+    });
+    expect(onSuccess).toHaveBeenCalled();
+
+    rerender(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-fixed-650"
+          pricingType="FIXED"
+          invoice={null}
+          isElectrician={true}
+          isDirectBooking={true}
+          hourlyRate={450}
+          defaultAmount={650}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={onSuccess}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.queryByLabelText('Hours Worked')).not.toBeInTheDocument();
+    createSpy.mockRestore();
+  });
+
+  it('shows real Booking Reference, Method, Transaction ID, and receipt subtitle on PAID invoice view', () => {
+    render(
+      <LanguageProvider>
+        <InvoiceModal
+          bookingId="bk-1200"
+          bookingNumber="VF-2026-3661"
+          serviceAddress="42 Satmasjid Road, Dhaka"
+          serviceDescription="Circuit Breaker Check"
+          invoice={paidInvoice}
+          payments={[
+            {
+              id: 'pay-ssl-1',
+              status: 'COMPLETED',
+              method: 'SSLCOMMERZ',
+              amount: 1200,
+              transactionId: 'VFSSL-ABC12345',
+              metadata: { methodDisplay: 'SSLCommerz (VISA-City Bank)' },
+            },
+          ]}
+          isElectrician={false}
+          canPay={true}
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </LanguageProvider>
+    );
+
+    expect(screen.getByText('Official payment receipt')).toBeInTheDocument();
+    expect(screen.queryByText('Select Payment Method')).not.toBeInTheDocument();
+    expect(screen.getByText('#VF-2026-3661')).toBeInTheDocument();
+    expect(screen.getByText('SSLCommerz (VISA-City Bank)')).toBeInTheDocument();
+    expect(screen.getByText('VFSSL-ABC12345')).toBeInTheDocument();
+  });
 });
