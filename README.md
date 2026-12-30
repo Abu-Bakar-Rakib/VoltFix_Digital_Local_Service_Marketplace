@@ -198,7 +198,7 @@ flowchart LR
   - **Verification Queue:** Inspect pending applicants' profile photo, NID number, Trade License, skills, primary category, and hourly rate — then **Approve** or **Deny** with reason.
   - **User Directory, Dispute Desk, Categories & Audit Logs:** Manage directory users with an interactive **`ROLE`** header dropdown filter (`Customer`, `Service Provider`, `Admin` with per-role counts) and `Suspend`/`Activate` controls, manage bookings, resolve disputes, create/toggle all **17** service categories, and review immutable chronological `AuditLog` entries.
   - **System Settings (placed directly before Django Admin Portal):** Admin-only configuration panel backed by the DB `SystemSettings` singleton to update **Commission Percentage** (default `10%`, locked onto new `Invoice.commissionRate`), **Online Withdraw Minimum** (`৳0`), **Daily Max Online Withdraw** (`৳5,000`), **Single-Pending Withdrawal Lock** (`ON`), **Commission Due Limit** (`৳500`), and **Due Grace Hours** (`168h`) — applied immediately to new bookings/invoices/withdrawals without altering historical ledgers.
-- **Tools & Portal:** Upload admin avatar (`jpg`/`png`/`webp`), preview full-size avatar, or open **Django Admin** (`http://localhost:8000/admin/`).
+- **Tools & Portal:** Preview full-size admin avatar (manage photo in `/settings`), configure **System Settings**, or open **Django Admin** (`http://localhost:8000/admin/`).
 
 ---
 

@@ -21,7 +21,6 @@ import {
   AlertTriangle,
   Clock,
   History,
-  Camera,
   ExternalLink,
   ShieldCheck,
   Check,
@@ -37,14 +36,10 @@ import {
 type AdminTab = 'overview' | 'bookings' | 'commissions' | 'withdrawals' | 'verifications' | 'users' | 'disputes' | 'categories' | 'logs' | 'settings';
 
 export const AdminDashboard: React.FC = () => {
-  const { user, refreshUser } = useAuth();
+  const { user } = useAuth();
   const { t, language } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const isBn = language === 'bn';
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
-  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [showAvatarPreview, setShowAvatarPreview] = useState(false);
 
   const initialTab = (() => {
@@ -255,28 +250,6 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingAvatar(true);
-    setAvatarSuccess(null);
-    setAvatarError(null);
-    try {
-      const formData = new FormData();
-      formData.append('avatar', file);
-      await adminService.updateAvatar(formData);
-      await refreshUser();
-      setAvatarSuccess('Console avatar updated successfully.');
-      setTimeout(() => setAvatarSuccess(null), 4000);
-    } catch (err: any) {
-      setAvatarError(err.response?.data?.error?.message || 'Failed to upload photo.');
-      setTimeout(() => setAvatarError(null), 5000);
-    } finally {
-      setUploadingAvatar(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
   const normalizeUserRole = (r?: string) => (r === 'ELECTRICIAN' ? 'SERVICE_PROVIDER' : (r || 'CUSTOMER'));
 
   const ROLE_OPTIONS: Array<{ value: 'CUSTOMER' | 'SERVICE_PROVIDER' | 'ADMIN'; en: string; bn: string }> = [
@@ -340,16 +313,6 @@ export const AdminDashboard: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pt-2 pb-8 px-4 sm:px-6 lg:px-8 transition-colors">
-      {/* Hidden File Input for Avatar Upload */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleAvatarFileSelect}
-        accept="image/*"
-        className="hidden"
-        hidden
-      />
-
       <div className="max-w-7xl mx-auto space-y-4">
         {/* Modern Clean Admin Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
@@ -380,31 +343,6 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* Notifications / Alerts */}
-        {avatarSuccess && (
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center justify-between">
-            <span className="flex items-center gap-2 font-medium">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-              {avatarSuccess}
-            </span>
-            <button onClick={() => setAvatarSuccess(null)}>
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {avatarError && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs flex items-center justify-between">
-            <span className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              {avatarError}
-            </span>
-            <button onClick={() => setAvatarError(null)}>
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
 
         {/* Two-Column Console Layout: Vertical Left Modules + Main Content */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -517,14 +455,6 @@ export const AdminDashboard: React.FC = () => {
                 {isBn ? 'টুলস ও সেটিংস' : 'Tools & Portal'}
               </p>
               <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Camera className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{isBn ? 'ছবি আপলোড করুন' : 'Upload Avatar'}</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => selectTab('settings')}
@@ -2013,20 +1943,6 @@ export const AdminDashboard: React.FC = () => {
                   avatarUrl={user?.avatarUrl}
                   className="w-64 h-64 sm:w-72 sm:h-72 rounded-2xl text-4xl shadow-md ring-1 ring-slate-200 dark:ring-white/10"
                 />
-              </div>
-
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAvatarPreview(false);
-                    fileInputRef.current?.click();
-                  }}
-                  className="btn-secondary w-full !py-2 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  <span>{isBn ? 'নতুন ছবি আপলোড' : 'Upload Photo'}</span>
-                </button>
               </div>
             </div>
           </div>
