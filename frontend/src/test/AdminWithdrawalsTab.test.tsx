@@ -138,4 +138,18 @@ describe('AdminDashboard Withdrawals Tab Approve & Reject Dialogs', () => {
       expect(screen.getByText(/Pending Approval: 0/)).toBeInTheDocument();
     });
   });
+
+  it('does not show Withdrawal Approval Queue inside the Commission Ledger tab even with PENDING withdrawals', async () => {
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/admin?tab=commissions']}>
+          <AdminDashboard />
+        </MemoryRouter>
+      </LanguageProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText(/Per-Job Commission Records/i)).toBeInTheDocument());
+    expect(screen.queryByText(/Withdrawal Approval Queue/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Payout TrxID/i)).not.toBeInTheDocument();
+  });
 });

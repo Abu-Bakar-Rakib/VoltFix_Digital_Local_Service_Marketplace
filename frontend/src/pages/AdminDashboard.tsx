@@ -67,9 +67,7 @@ export const AdminDashboard: React.FC = () => {
   const [reassignTargetMap, setReassignTargetMap] = useState<Record<string, string>>({});
   const [bookingActionId, setBookingActionId] = useState<string | null>(null);
   const [adminWithdrawals, setAdminWithdrawals] = useState<any[]>([]);
-  const [withdrawalThreshold, setWithdrawalThreshold] = useState<number>(0);
   const [reviewingWithdrawalId, setReviewingWithdrawalId] = useState<string | null>(null);
-  const [withdrawalTrxMap, setWithdrawalTrxMap] = useState<Record<string, string>>({});
   const [withdrawalModal, setWithdrawalModal] = useState<{ item: any; mode: 'APPROVE' | 'REJECT' } | null>(null);
   const [withdrawalModalInput, setWithdrawalModalInput] = useState<string>('');
   const [withdrawalModalError, setWithdrawalModalError] = useState<string | null>(null);
@@ -147,7 +145,6 @@ export const AdminDashboard: React.FC = () => {
       }
       if (wdRes) {
         setAdminWithdrawals(wdRes.withdrawals || []);
-        setWithdrawalThreshold(wdRes.threshold !== undefined ? Number(wdRes.threshold) : 0);
       }
     } catch (err) {
       console.error(err);
@@ -1338,7 +1335,7 @@ export const AdminDashboard: React.FC = () => {
                                         disabled={reviewingWithdrawalId === w.id}
                                         onClick={() => {
                                           setWithdrawalModal({ item: w, mode: 'APPROVE' });
-                                          setWithdrawalModalInput(withdrawalTrxMap[w.id] || '');
+                                          setWithdrawalModalInput('');
                                           setWithdrawalModalError(null);
                                         }}
                                         className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
@@ -1435,84 +1432,6 @@ export const AdminDashboard: React.FC = () => {
                           </span>
                         </div>
                       ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Large Payout Withdrawal Review (> ৳5,000) */}
-                {adminWithdrawals.some((w) => w.status === 'PENDING') && (
-                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-blue-500/35 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-                      <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-                        {withdrawalThreshold <= 0
-                          ? (isBn ? 'উইথড্র অনুমোদন (সব পেআউট)' : 'Withdrawal Approval Queue (All Payouts)')
-                          : (isBn
-                            ? `উইথড্র অনুমোদন (> ৳${withdrawalThreshold.toLocaleString('en-US')})`
-                            : `Withdrawal Approval Queue (> ৳${withdrawalThreshold.toLocaleString('en-US')})`)}
-                      </h3>
-                    </div>
-                    <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                      {adminWithdrawals
-                        .filter((w) => w.status === 'PENDING')
-                        .map((w) => (
-                          <div key={w.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                            <div>
-                              <span className="font-mono font-bold text-slate-900 dark:text-white">#{w.referenceCode}</span>
-                              <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">{w.providerName}</span>
-                              <span className="ml-2 text-slate-500">({w.method} {w.maskedAccount})</span>
-                              {Number(w.nettedDueAmount || 0) > 0 && (
-                                <span className="ml-2 text-[11px] text-blue-600 dark:text-blue-400">
-                                  ({isBn ? 'ডিউ সমন্বয়' : 'Due netted'}: ৳{Number(w.nettedDueAmount).toLocaleString('en-US')})
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                ৳{Number(w.amount || 0).toLocaleString('en-US')}
-                              </span>
-                              <input
-                                type="text"
-                                value={withdrawalTrxMap[w.id] || ''}
-                                onChange={(e) => setWithdrawalTrxMap((prev) => ({ ...prev, [w.id]: e.target.value }))}
-                                placeholder={isBn ? 'Payout TrxID (ঐচ্ছিক)' : 'Payout TrxID (optional)'}
-                                className="input-base !py-1 !px-2 text-[11px] w-36 font-mono"
-                              />
-                              <button
-                                type="button"
-                                disabled={reviewingWithdrawalId === w.id}
-                                onClick={async () => {
-                                  setReviewingWithdrawalId(w.id);
-                                  try {
-                                    await adminService.reviewWithdrawal(
-                                      w.id,
-                                      'APPROVE',
-                                      undefined,
-                                      (withdrawalTrxMap[w.id] || '').trim() || undefined
-                                    );
-                                    await fetchAdminData(false);
-                                  } finally {
-                                    setReviewingWithdrawalId(null);
-                                  }
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                {isBn ? 'অনুমোদন' : 'Approve'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={reviewingWithdrawalId === w.id}
-                                onClick={() => {
-                                  setWithdrawalModal({ item: w, mode: 'REJECT' });
-                                  setWithdrawalModalInput('');
-                                  setWithdrawalModalError(null);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 text-[11px] font-bold cursor-pointer"
-                              >
-                                {isBn ? 'প্রত্যাখ্যান' : 'Reject'}
-                              </button>
-                            </div>
-                          </div>
-                        ))}
                     </div>
                   </div>
                 )}
