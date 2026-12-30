@@ -542,10 +542,7 @@ export const AdminDashboard: React.FC = () => {
             {activeTab === 'overview' && analytics && (
               <div className="space-y-5">
                 <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      {isBn ? 'প্ল্যাটফর্ম ওভারভিউ ও আয়' : 'Platform Overview'}
-                    </h2>
+                  <div className="flex items-center justify-end gap-3">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -678,10 +675,7 @@ export const AdminDashboard: React.FC = () => {
 
               return (
                 <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      {isBn ? 'সকল বুকিং পরিচালনা' : 'All Bookings Control'}
-                    </h2>
+                  <div className="flex items-center justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => fetchAdminData(false)}
@@ -840,14 +834,6 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB 1: Verification Queue */}
             {activeTab === 'verifications' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Service Provider Verification Queue
-                    </h2>
-                  </div>
-                </div>
-
                 {verifications.length === 0 ? (
                   <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
                     <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
@@ -960,12 +946,7 @@ export const AdminDashboard: React.FC = () => {
               };
               return (
                 <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                        User Directory
-                      </h2>
-                    </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
                     <div className="flex items-center gap-2 shrink-0">
                       <div className="relative w-full sm:w-72">
                         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1165,14 +1146,6 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB 3: Disputes Desk */}
             {activeTab === 'disputes' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Dispute Desk
-                    </h2>
-                  </div>
-                </div>
-
                 {disputes.length === 0 ? (
                   <div className="p-12 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
                     <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
@@ -1256,14 +1229,6 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB 4: Security Audit Trail */}
             {activeTab === 'logs' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Audit Logs
-                    </h2>
-                  </div>
-                </div>
-
                 <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] shadow-sm p-3 max-h-[500px] overflow-y-auto space-y-2 font-mono">
                   {auditLogs.length === 0 ? (
                     <div className="text-center py-8 text-xs text-slate-400">No audit events recorded yet.</div>
@@ -1301,12 +1266,6 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB: CATEGORIES MANAGEMENT */}
             {activeTab === 'categories' && (
               <div className="space-y-4">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    {isBn ? 'সার্ভিস ক্যাটাগরি ম্যানেজমেন্ট' : 'Service Category Management'}
-                  </h2>
-                </div>
-
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -1381,16 +1340,11 @@ export const AdminDashboard: React.FC = () => {
               return (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                        {isBn ? 'প্রোভাইডার উইথড্রয়াল অনুমোদন' : 'Provider Withdrawals'}
-                      </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isBn
-                          ? `অপেক্ষমাণ: ${pendingWithdrawals.length} · মোট রেকর্ড: ${adminWithdrawals.length}`
-                          : `Pending Approval: ${pendingWithdrawals.length} · Total Requests: ${adminWithdrawals.length}`}
-                      </p>
-                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isBn
+                        ? `অপেক্ষমাণ: ${pendingWithdrawals.length} · মোট রেকর্ড: ${adminWithdrawals.length}`
+                        : `Pending Approval: ${pendingWithdrawals.length} · Total Requests: ${adminWithdrawals.length}`}
+                    </p>
                     <button
                       type="button"
                       onClick={() => fetchAdminData(false)}
@@ -1514,10 +1468,7 @@ export const AdminDashboard: React.FC = () => {
             {/* TAB: COMMISSION LEDGER */}
             {activeTab === 'commissions' && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    {isBn ? 'অ্যাডমিন কমিশন লেজার (১০%)' : 'Admin Commission Ledger (10%)'}
-                  </h2>
+                <div className="flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => fetchAdminData(false)}
