@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { HomeAssistantWidget } from '../components/home/HomeAssistantWidget';
 
@@ -28,6 +28,61 @@ describe('SystemAssistantWidget (HomeAssistantWidget)', () => {
     sessionStorage.clear();
     mockUser = null;
     mockLanguage = 'en';
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('cycles Welcome to VoltFix then How can I assist you popups in EN and BN and dismisses cleanly', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <MemoryRouter>
+        <HomeAssistantWidget />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('assistant-teaser-bubble')).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByTestId('assistant-teaser-bubble')).toHaveTextContent('Welcome to VoltFix!');
+
+    // Live-switch to Bangla during step 1
+    mockLanguage = 'bn';
+    rerender(
+      <MemoryRouter>
+        <HomeAssistantWidget />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('assistant-teaser-bubble')).toHaveTextContent('VoltFix-এ স্বাগতম!');
+
+    // Fades away after 3.5s
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByTestId('assistant-teaser-bubble')).not.toBeInTheDocument();
+
+    // Shows second prompt at 4.2s in Bangla and English
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(screen.getByTestId('assistant-teaser-bubble')).toHaveTextContent('আমি আপনাকে কীভাবে সাহায্য করতে পারি?');
+
+    mockLanguage = 'en';
+    rerender(
+      <MemoryRouter>
+        <HomeAssistantWidget />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('assistant-teaser-bubble')).toHaveTextContent('How can I assist you?');
+
+    // Disappears automatically at 8.2s
+    act(() => {
+      vi.advanceTimersByTime(4100);
+    });
+    expect(screen.queryByTestId('assistant-teaser-bubble')).not.toBeInTheDocument();
   });
 
   it('shows role-aware starter chips for Service Provider vs Customer', () => {
