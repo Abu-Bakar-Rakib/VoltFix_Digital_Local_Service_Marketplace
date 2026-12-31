@@ -168,7 +168,8 @@ function clampDragOffset(
   rect: DOMRect,
   currentOffset: { x: number; y: number },
   viewportW: number,
-  viewportH: number
+  viewportH: number,
+  bottomMargin = VIEWPORT_PADDING_PX
 ): { x: number; y: number } {
   const baseLeft = rect.left - currentOffset.x;
   const baseRight = rect.right - currentOffset.x;
@@ -181,7 +182,7 @@ function clampDragOffset(
   const maxX = Math.max(rawMinX, rawMaxX);
 
   const rawMinY = VIEWPORT_PADDING_PX - baseTop;
-  const rawMaxY = (viewportH - VIEWPORT_PADDING_PX) - baseBottom;
+  const rawMaxY = (viewportH - bottomMargin) - baseBottom;
   const minY = Math.min(rawMinY, rawMaxY);
   const maxY = Math.max(rawMinY, rawMaxY);
 
@@ -251,19 +252,21 @@ export const HomeAssistantWidget: React.FC = () => {
     }
   }, [dragOffset]);
 
-  // Keep open dialog / launcher cleanly inside viewport on open or resize
+  // Keep open dialog / launcher cleanly inside viewport on open or resize (respecting MobileBottomBar)
   useEffect(() => {
     const syncBounds = () => {
       const el = containerRef.current;
       if (!el || typeof window === 'undefined') return;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
+      const bottomMargin = window.innerWidth < 768 ? 76 : VIEWPORT_PADDING_PX;
       const clamped = clampDragOffset(
         offsetRef.current,
         rect,
         offsetRef.current,
         window.innerWidth,
-        window.innerHeight
+        window.innerHeight,
+        bottomMargin
       );
       if (clamped.x !== offsetRef.current.x || clamped.y !== offsetRef.current.y) {
         setDragOffset(clamped);
@@ -301,12 +304,14 @@ export const HomeAssistantWidget: React.FC = () => {
         setIsDragging(true);
       }
       if (moved) {
+        const bottomMargin = window.innerWidth < 768 ? 76 : VIEWPORT_PADDING_PX;
         const clamped = clampDragOffset(
           { x: origin.x + dx, y: origin.y + dy },
           startRect,
           origin,
           window.innerWidth,
-          window.innerHeight
+          window.innerHeight,
+          bottomMargin
         );
         setDragOffset(clamped);
       }
@@ -498,7 +503,7 @@ export const HomeAssistantWidget: React.FC = () => {
       ref={containerRef}
       data-testid="assistant-widget-root"
       style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
-      className={`fixed bottom-20 md:bottom-5 right-4 sm:right-5 z-50 flex flex-col items-end ${isDragging ? 'select-none' : ''}`}
+      className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-5 right-3 sm:right-5 z-50 flex flex-col items-end max-w-[calc(100vw-1.5rem)] ${isDragging ? 'select-none' : ''}`}
     >
       {showTeaser && (
         <div
@@ -508,7 +513,7 @@ export const HomeAssistantWidget: React.FC = () => {
             setTeaserDismissed(true);
             setIsOpen(true);
           }}
-          className="relative mb-2.5 max-w-[260px] rounded-2xl rounded-br-sm border border-amber-300/90 dark:border-amber-500/40 bg-white dark:bg-slate-900 px-3.5 py-2.5 pr-7 shadow-[0_12px_30px_rgba(15,23,42,0.18)] cursor-pointer hover:border-amber-400 transition-all duration-300"
+          className="relative mb-2.5 max-w-[min(260px,calc(100vw-5rem))] rounded-2xl rounded-br-sm border border-amber-300/90 dark:border-amber-500/40 bg-white dark:bg-slate-900 px-3.5 py-2.5 pr-8 shadow-[0_12px_30px_rgba(15,23,42,0.18)] cursor-pointer hover:border-amber-400 transition-all duration-300"
         >
           <div className="flex items-center gap-2">
             <span className="inline-flex h-2 w-2 rounded-full bg-amber-500 shrink-0 animate-pulse" />
@@ -523,9 +528,9 @@ export const HomeAssistantWidget: React.FC = () => {
               setTeaserDismissed(true);
             }}
             aria-label={isBn ? 'বার্তা বন্ধ করুন' : 'Dismiss greeting'}
-            className="absolute top-1.5 right-1.5 p-0.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="absolute top-1.5 right-1.5 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
-            <X className="w-3 h-3" />
+            <X className="w-3.5 h-3.5" />
           </button>
           <span
             aria-hidden="true"
@@ -538,35 +543,35 @@ export const HomeAssistantWidget: React.FC = () => {
         <div
           role="dialog"
           aria-label={titleLabel}
-          className="mb-3 w-[calc(100vw-2rem)] max-w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(540px,calc(100vh-8rem))]"
+          className="mb-2.5 sm:mb-3 w-[calc(100vw-1.5rem)] sm:w-[385px] max-w-[385px] rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(480px,calc(100dvh-7.5rem))] sm:max-h-[min(540px,calc(100vh-8rem))]"
         >
           {/* Header (drag handle) */}
           <div
             onMouseDown={(e) => handleMouseDragStart(e, true)}
             onTouchStart={(e) => handleTouchDragStart(e, true)}
             title={isBn ? 'টেনে সরান' : 'Drag to move'}
-            className={`flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white select-none touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white select-none touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
           >
-            <div className="flex items-center gap-2.5">
-              <div className="relative w-10 h-10 rounded-full bg-white border border-amber-400/70 flex items-center justify-center shadow-inner">
-                <RobotAvatar className="w-8 h-8" />
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-amber-400/70 flex items-center justify-center shadow-inner shrink-0">
+                <RobotAvatar className="w-7 h-7 sm:w-8 sm:h-8" />
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-slate-900" />
               </div>
-              <div>
-                <p className="text-sm font-semibold leading-tight tracking-tight">{titleLabel}</p>
-                <p className="text-[11px] text-amber-200/90 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" />
-                  {isBn ? 'লাইভ ডেটা ও স্মার্ট সহায়তা' : 'Live Context & Smart Support'}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-tight tracking-tight truncate">{titleLabel}</p>
+                <p className="text-[11px] text-amber-200/90 flex items-center gap-1 truncate">
+                  <Sparkles className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{isBn ? 'লাইভ ডেটা ও স্মার্ট সহায়তা' : 'Live Context & Smart Support'}</span>
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={handleReset}
                 title={isBn ? 'নতুন চ্যাট' : 'Reset chat'}
                 aria-label={isBn ? 'নতুন চ্যাট' : 'Reset chat'}
-                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
+                className="p-2 sm:p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -574,7 +579,7 @@ export const HomeAssistantWidget: React.FC = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label={isBn ? 'চ্যাট বন্ধ করুন' : 'Close assistant'}
-                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
+                className="p-2 sm:p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -582,7 +587,7 @@ export const HomeAssistantWidget: React.FC = () => {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/80 dark:bg-slate-950/60">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-3.5 space-y-3 bg-slate-50/80 dark:bg-slate-950/60">
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -672,15 +677,15 @@ export const HomeAssistantWidget: React.FC = () => {
             <div ref={endRef} />
           </div>
 
-          {/* Suggestions */}
-          <div className="px-3 py-2 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap gap-1.5">
+          {/* Suggestions (horizontal scroll on mobile, wrap on desktop) */}
+          <div className="px-3 py-2 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-nowrap sm:flex-wrap overflow-x-auto gap-1.5">
             {suggestions.slice(0, 3).map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => void sendMessage(s)}
                 disabled={loading}
-                className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:text-amber-800 dark:hover:text-amber-300 transition-colors disabled:opacity-50 cursor-pointer"
+                className="shrink-0 text-[11px] px-2.5 py-1.5 sm:py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:text-amber-800 dark:hover:text-amber-300 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {s}
               </button>
@@ -697,7 +702,7 @@ export const HomeAssistantWidget: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={isBn ? 'আপনার প্রশ্ন লিখুন...' : 'Ask VoltFix AI...'}
-              className="flex-1 text-sm px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="flex-1 min-w-0 text-base sm:text-sm px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
             <button
               type="submit"

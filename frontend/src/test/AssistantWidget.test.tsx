@@ -211,4 +211,37 @@ describe('SystemAssistantWidget (HomeAssistantWidget)', () => {
     expect(root.style.transform).toBe('translate3d(-200px, -200px, 0)');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('clamps touch dragging on mobile viewports so widget stays above MobileBottomBar', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 667, configurable: true });
+
+    render(
+      <MemoryRouter>
+        <HomeAssistantWidget />
+      </MemoryRouter>
+    );
+
+    const root = screen.getByTestId('assistant-widget-root');
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
+      left: 299,
+      right: 363,
+      top: 511,
+      bottom: 583,
+      width: 64,
+      height: 72,
+      x: 299,
+      y: 511,
+      toJSON: () => {},
+    } as DOMRect);
+
+    const launcher = screen.getByRole('button', { name: /Open AI Bot/i });
+    fireEvent.touchStart(launcher, { touches: [{ clientX: 330, clientY: 545 }] });
+    // Attempt dragging way off bottom-left beyond mobile bounds
+    fireEvent.touchMove(window, { touches: [{ clientX: -100, clientY: 900 }] });
+    fireEvent.touchEnd(window);
+
+    // Clamped inside [left>=8, bottom<=667-76] -> x = 8 - 299 = -291, y = 591 - 583 = 8
+    expect(root.style.transform).toBe('translate3d(-291px, 8px, 0)');
+  });
 });
