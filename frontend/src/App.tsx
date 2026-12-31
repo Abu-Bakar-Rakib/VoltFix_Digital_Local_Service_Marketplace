@@ -21,7 +21,7 @@ function LegacyProviderProfileRedirect() {
   return <Navigate to={`/service-providers/${id}${search}`} replace />;
 }
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SocketProvider } from './contexts/SocketContext';
 import { ChatProvider, useChat } from './contexts/ChatContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -32,6 +32,7 @@ import { MobileBottomBar } from './components/common/MobileBottomBar';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 import { ChatDrawer } from './components/chat/ChatDrawer';
+import { SystemAssistantWidget } from './components/home/HomeAssistantWidget';
 
 // Eager load core entry pages
 import { HomePage } from './pages/HomePage';
@@ -74,6 +75,16 @@ const GlobalChatDrawer: React.FC = () => {
       onClose={closeChat}
     />
   );
+};
+
+const GlobalAssistant: React.FC = () => {
+  const { isChatOpen } = useChat();
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  if (isChatOpen || pathname.startsWith('/admin') || user?.role === 'ADMIN') {
+    return null;
+  }
+  return <SystemAssistantWidget />;
 };
 
 export const App: React.FC = () => {
@@ -148,6 +159,7 @@ export const App: React.FC = () => {
                     <Footer />
                     <MobileBottomBar />
                     <GlobalChatDrawer />
+                    <GlobalAssistant />
                   </div>
                 </Router>
               </ChatProvider>

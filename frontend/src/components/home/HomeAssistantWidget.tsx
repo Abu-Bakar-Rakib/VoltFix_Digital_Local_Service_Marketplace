@@ -1,11 +1,21 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Send, Sparkles, ArrowRight, RotateCcw } from 'lucide-react';
+import { X, Send, Sparkles, ArrowRight, RotateCcw, MapPin, FileText } from 'lucide-react';
 import { api } from '../../services/api';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface AssistantAction {
   label: string;
+  to: string;
+}
+
+interface AssistantCard {
+  type: 'specialist' | 'booking';
+  id: string;
+  title: string;
+  subtitle: string;
+  meta: string;
   to: string;
 }
 
@@ -14,45 +24,122 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   actions?: AssistantAction[];
+  cards?: AssistantCard[];
 }
 
-const STARTER_PROMPTS = {
-  en: [
-    'I need an urgent electrician',
-    'How does pricing work?',
-    'How can I pay?',
-    'Join as a specialist',
-  ],
-  bn: [
-    'জরুরি ইলেকট্রিশিয়ান দরকার',
-    'সার্ভিস চার্জ কেমন?',
-    'পেমেন্ট কীভাবে করব?',
-    'কারিগর হিসেবে যোগ দেব',
-  ],
+type RoleKind = 'GUEST' | 'CUSTOMER' | 'SERVICE_PROVIDER';
+
+const STARTER_PROMPTS: Record<RoleKind, { en: string[]; bn: string[] }> = {
+  GUEST: {
+    en: [
+      'How much is AC repair in Mirpur?',
+      'I need an urgent electrician',
+      'How does pricing work?',
+      'Join as a specialist',
+    ],
+    bn: [
+      'মিরপুরে এসি ঠিক করতে কত লাগবে?',
+      'জরুরি ইলেকট্রিশিয়ান দরকার',
+      'পেমেন্ট কীভাবে করব?',
+      'কারিগর হিসেবে যোগ দেব',
+    ],
+  },
+  CUSTOMER: {
+    en: [
+      'Track my latest booking',
+      'How can I pay?',
+      'What is Start Work OTP?',
+      'Urgent repair in Mirpur',
+    ],
+    bn: [
+      'আমার সর্বশেষ বুকিংয়ের অবস্থা কী?',
+      'পেমেন্ট কীভাবে করব?',
+      'Start Work OTP কী?',
+      'মিরপুরে জরুরি কারিগর দরকার',
+    ],
+  },
+  SERVICE_PROVIDER: {
+    en: [
+      'How much can I withdraw today?',
+      'Check my Cash Due status',
+      'How do hourly invoices work?',
+      'Why is my payout pending?',
+    ],
+    bn: [
+      'আজকে কত টাকা উইথড্র করা যাবে?',
+      'বকেয়া কমিশন ও গ্রেস সময় কত?',
+      'ঘণ্টা হিসেবে ইনভয়েস কীভাবে দেব?',
+      'উইথড্র কেন PENDING থাকে?',
+    ],
+  },
 };
+
+function resolveRoleKind(role?: string | null): RoleKind {
+  if (!role) return 'GUEST';
+  if (role === 'SERVICE_PROVIDER' || role === 'ELECTRICIAN') return 'SERVICE_PROVIDER';
+  return 'CUSTOMER';
+}
+
+function makeWelcome(bn: boolean, roleKind: RoleKind): ChatMessage {
+  if (roleKind === 'SERVICE_PROVIDER') {
+    return {
+      id: 'welcome',
+      role: 'assistant',
+      text: bn
+        ? 'হ্যালো! আমি VoltFix Pro সহকারী। অনলাইন উইথড্র, বকেয়া কমিশন, গ্রেস সময় বা ঘণ্টা ভিত্তিক ইনভয়েস নিয়ে যেকোনো প্রশ্ন করুন।'
+        : 'Hi! I am VoltFix Pro Assistant. Ask me about today’s withdrawable limit, Cash Due grace status, or billing & invoices.',
+    };
+  }
+  if (roleKind === 'CUSTOMER') {
+    return {
+      id: 'welcome',
+      role: 'assistant',
+      text: bn
+        ? 'হ্যালো! আমি VoltFix AI সহকারী। আপনার বর্তমান বুকিং ট্র্যাক, ইনভয়েস পেমেন্ট, বা নতুন কারিগর খুঁজতে সাহায্য করতে পারি।'
+        : 'Hi! I am VoltFix AI. Ask me to check your latest booking, payment options, OTP rules, or find a verified specialist.',
+    };
+  }
+  return {
+    id: 'welcome',
+    role: 'assistant',
+    text: bn
+      ? 'হ্যালো! আমি VoltFix AI সহকারী। আপনার বাসা বা অফিসের যেকোনো মেরামত, রেট বা বুকিং সম্পর্কে জিজ্ঞাসা করুন।'
+      : 'Hi! I am VoltFix AI. Ask me about services, upfront pricing by area, urgent dispatch, or booking a specialist.',
+  };
+}
+
+function renderFormattedText(text: string): React.ReactNode {
+  const lines = text.split('\n');
+  return lines.map((line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <React.Fragment key={lineIdx}>
+        {parts.map((part, idx) =>
+          part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+            <strong key={idx} className="font-semibold">
+              {part.slice(2, -2)}
+            </strong>
+          ) : (
+            <React.Fragment key={idx}>{part}</React.Fragment>
+          )
+        )}
+        {lineIdx < lines.length - 1 && <br />}
+      </React.Fragment>
+    );
+  });
+}
 
 const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
   <svg viewBox="0 0 64 76" className={className} fill="none" aria-hidden="true">
-    {/* Antenna */}
     <circle cx="32" cy="6" r="4.2" fill="#F59E0B" />
     <line x1="32" y1="9.5" x2="32" y2="15" stroke="#F59E0B" strokeWidth="2.8" strokeLinecap="round" />
     <path d="M24 16c2.2-2 13.8-2 16 0" fill="#F59E0B" />
-
-    {/* Earpieces */}
     <rect x="6" y="25" width="7" height="12" rx="3.5" fill="#F59E0B" />
     <rect x="51" y="25" width="7" height="12" rx="3.5" fill="#F59E0B" />
-
-    {/* Head */}
     <ellipse cx="32" cy="31" rx="21" ry="16" fill="#F59E0B" />
-
-    {/* White Visor */}
     <rect x="17" y="24" width="30" height="14" rx="7" fill="#FFFFFF" />
-
-    {/* Eyes */}
     <circle cx="25.5" cy="31" r="3" fill="#0F172A" />
     <circle cx="38.5" cy="31" r="3" fill="#0F172A" />
-
-    {/* Floating Torso with AI */}
     <path
       d="M19 52c0-4 5.5-5.5 13-5.5s13 1.5 13 5.5c0 9-6.5 18-13 18s-13-9-13-18z"
       fill="#F59E0B"
@@ -74,43 +161,97 @@ const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }
 
 export const HomeAssistantWidget: React.FC = () => {
   const { language } = useLanguage();
+  const { user } = useAuth();
   const isBn = language === 'bn';
+  const roleKind = resolveRoleKind(user?.role);
+  const storageKey = `voltfix_assistant_v2_${user?.id || 'guest'}`;
 
-  const makeWelcome = (bn: boolean): ChatMessage => ({
-    id: 'welcome',
-    role: 'assistant',
-    text: bn
-      ? 'হ্যালো! আমি VoltFix AI সহকারী। আপনার বাসা বা অফিসের যেকোনো মেরামত, রেট বা বুকিং সম্পর্কে জিজ্ঞাসা করুন।'
-      : 'Hi! I am VoltFix AI. Ask me about services, upfront pricing, urgent dispatch, or booking a specialist.',
-  });
+  const loadStoredMessages = useCallback((): ChatMessage[] => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+    return [makeWelcome(isBn, roleKind)];
+  }, [storageKey, isBn, roleKind]);
 
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([makeWelcome(isBn)]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadStoredMessages());
   const [suggestions, setSuggestions] = useState<string[]>(
-    isBn ? STARTER_PROMPTS.bn : STARTER_PROMPTS.en
+    isBn ? STARTER_PROMPTS[roleKind].bn : STARTER_PROMPTS[roleKind].en
   );
+  const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setSuggestions(isBn ? STARTER_PROMPTS.bn : STARTER_PROMPTS.en);
-  }, [isBn]);
+    setMessages(loadStoredMessages());
+  }, [storageKey, loadStoredMessages]);
+
+  useEffect(() => {
+    setSuggestions(isBn ? STARTER_PROMPTS[roleKind].bn : STARTER_PROMPTS[roleKind].en);
+  }, [isBn, roleKind]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // Ignore storage write issues
+    }
+  }, [messages, storageKey]);
 
   useEffect(() => {
     if (isOpen) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      endRef.current?.scrollIntoView?.({ behavior: 'smooth' });
     }
   }, [messages, isOpen, loading]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen]);
+
   const handleReset = () => {
-    setMessages([makeWelcome(isBn)]);
-    setSuggestions(isBn ? STARTER_PROMPTS.bn : STARTER_PROMPTS.en);
+    const fresh = [makeWelcome(isBn, roleKind)];
+    setMessages(fresh);
+    setSuggestions(isBn ? STARTER_PROMPTS[roleKind].bn : STARTER_PROMPTS[roleKind].en);
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage issues
+    }
   };
 
   const sendMessage = async (textToSend?: string) => {
     const text = (textToSend ?? input).trim();
     if (!text || loading) return;
+
+    const historyPayload = messages
+      .filter((m) => m.id !== 'welcome')
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: m.text }));
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -125,6 +266,7 @@ export const HomeAssistantWidget: React.FC = () => {
       const res = await api.post('/chat/assistant', {
         message: text,
         language,
+        history: historyPayload,
       });
       const data = res.data?.data || {};
       const assistantMsg: ChatMessage = {
@@ -136,6 +278,7 @@ export const HomeAssistantWidget: React.FC = () => {
             ? 'দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না।'
             : 'Sorry, I could not generate a response right now.'),
         actions: Array.isArray(data.actions) ? data.actions : undefined,
+        cards: Array.isArray(data.cards) ? data.cards : undefined,
       };
       setMessages((prev) => [...prev, assistantMsg]);
       if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
@@ -162,10 +305,19 @@ export const HomeAssistantWidget: React.FC = () => {
     void sendMessage();
   };
 
+  const titleLabel =
+    roleKind === 'SERVICE_PROVIDER'
+      ? (isBn ? 'VoltFix প্রো সহকারী' : 'VoltFix Pro AI')
+      : (isBn ? 'VoltFix AI বট' : 'VoltFix AI');
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div ref={containerRef} className="fixed bottom-20 md:bottom-5 right-4 sm:right-5 z-50 flex flex-col items-end">
       {isOpen && (
-        <div className="mb-3 w-[340px] sm:w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(500px,calc(100vh-7rem))]">
+        <div
+          role="dialog"
+          aria-label={titleLabel}
+          className="mb-3 w-[calc(100vw-2rem)] max-w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(540px,calc(100vh-8rem))]"
+        >
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white">
             <div className="flex items-center gap-2.5">
@@ -174,12 +326,10 @@ export const HomeAssistantWidget: React.FC = () => {
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-slate-900" />
               </div>
               <div>
-                <p className="text-sm font-semibold leading-tight tracking-tight">
-                  {isBn ? 'VoltFix AI বট' : 'VoltFix AI'}
-                </p>
+                <p className="text-sm font-semibold leading-tight tracking-tight">{titleLabel}</p>
                 <p className="text-[11px] text-amber-200/90 flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
-                  {isBn ? 'তাৎক্ষণিক স্মার্ট সহায়তা' : 'Instant Smart Support'}
+                  {isBn ? 'লাইভ ডেটা ও স্মার্ট সহায়তা' : 'Live Context & Smart Support'}
                 </p>
               </div>
             </div>
@@ -189,7 +339,7 @@ export const HomeAssistantWidget: React.FC = () => {
                 onClick={handleReset}
                 title={isBn ? 'নতুন চ্যাট' : 'Reset chat'}
                 aria-label={isBn ? 'নতুন চ্যাট' : 'Reset chat'}
-                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -197,7 +347,7 @@ export const HomeAssistantWidget: React.FC = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label={isBn ? 'চ্যাট বন্ধ করুন' : 'Close assistant'}
-                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -209,9 +359,7 @@ export const HomeAssistantWidget: React.FC = () => {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col ${
-                  msg.role === 'user' ? 'items-end' : 'items-start'
-                }`}
+                className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div className={`flex items-end gap-2 max-w-[88%] ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
                   {msg.role === 'assistant' && (
@@ -226,9 +374,44 @@ export const HomeAssistantWidget: React.FC = () => {
                         : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 rounded-bl-sm shadow-sm'
                     }`}
                   >
-                    {msg.text}
+                    {renderFormattedText(msg.text)}
                   </div>
                 </div>
+
+                {/* Structured Preview Cards */}
+                {msg.cards && msg.cards.length > 0 && (
+                  <div className="mt-2 ml-8 space-y-1.5 w-[calc(100%-2.25rem)] max-w-[290px]">
+                    {msg.cards.map((card) => (
+                      <Link
+                        key={card.type + card.id}
+                        to={card.to}
+                        onClick={() => setIsOpen(false)}
+                        className="block rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/90 hover:border-amber-400 dark:hover:border-amber-500/70 px-3 py-2 shadow-xs transition-all group"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-amber-600 dark:group-hover:text-amber-400">
+                              {card.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate mt-0.5">
+                              {card.type === 'booking' ? (
+                                <FileText className="w-3 h-3 shrink-0 text-amber-500" />
+                              ) : (
+                                <MapPin className="w-3 h-3 shrink-0 text-amber-500" />
+                              )}
+                              <span className="truncate">{card.subtitle}</span>
+                            </p>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-500 shrink-0 mt-0.5" />
+                        </div>
+                        <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1">
+                          {card.meta}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
                 {msg.actions && msg.actions.length > 0 && (
                   <div className="mt-2 ml-8 flex flex-wrap gap-1.5">
                     {msg.actions.map((act) => (
@@ -270,7 +453,7 @@ export const HomeAssistantWidget: React.FC = () => {
                 type="button"
                 onClick={() => void sendMessage(s)}
                 disabled={loading}
-                className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:text-amber-800 dark:hover:text-amber-300 transition-colors disabled:opacity-50"
+                className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:text-amber-800 dark:hover:text-amber-300 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {s}
               </button>
@@ -293,7 +476,7 @@ export const HomeAssistantWidget: React.FC = () => {
               type="submit"
               disabled={!input.trim() || loading}
               aria-label={isBn ? 'পাঠান' : 'Send'}
-              className="p-2.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white disabled:opacity-50 shadow-sm transition-all"
+              className="p-2.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white disabled:opacity-50 shadow-sm transition-all cursor-pointer"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -314,3 +497,5 @@ export const HomeAssistantWidget: React.FC = () => {
     </div>
   );
 };
+
+export const SystemAssistantWidget = HomeAssistantWidget;

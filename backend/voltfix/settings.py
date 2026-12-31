@@ -201,6 +201,7 @@ SSLCOMMERZ_IS_LIVE = os.environ.get('SSLCOMMERZ_IS_LIVE', 'False').lower() in ('
 PUBLIC_BASE_URL = os.environ.get('PUBLIC_BASE_URL', '').strip().rstrip('/')
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.0-flash').strip()
 PLATFORM_COMMISSION_RATE = float(os.environ.get('PLATFORM_COMMISSION_RATE', '0.10'))
 COMMISSION_DUE_LIMIT = float(os.environ.get('COMMISSION_DUE_LIMIT', os.environ.get('COMMISSION_DUE_SUSPEND_LIMIT', '500')))
 COMMISSION_DUE_SUSPEND_LIMIT = COMMISSION_DUE_LIMIT
