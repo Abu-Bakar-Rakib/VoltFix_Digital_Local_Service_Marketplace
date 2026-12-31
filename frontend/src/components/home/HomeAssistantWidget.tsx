@@ -726,10 +726,19 @@ export const HomeAssistantWidget: React.FC = () => {
         }}
         title={isBn ? 'খুলতে ক্লিক করুন বা টেনে সরান' : 'Click to chat or drag to move'}
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
-        className={`group relative flex items-center justify-center w-14 h-16 bg-transparent hover:scale-110 transition-transform drop-shadow-[0_6px_14px_rgba(245,158,11,0.35)] touch-none select-none ${isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'}`}
+        className={`group relative flex flex-col items-center justify-center w-16 h-[72px] bg-transparent hover:scale-110 transition-transform touch-none select-none ${isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'}`}
       >
-        <RobotAvatar className="w-12 h-14" />
-        <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 animate-pulse" />
+        <div
+          data-testid="assistant-floating-avatar"
+          className={`relative flex items-center justify-center drop-shadow-[0_6px_14px_rgba(245,158,11,0.35)] ${!isDragging && !isOpen ? 'animate-assistant-float' : ''}`}
+        >
+          <RobotAvatar className="w-12 h-14" />
+          <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 animate-pulse" />
+        </div>
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 h-1.5 w-8 rounded-full bg-slate-900/25 dark:bg-amber-400/25 blur-[1.5px] ${!isDragging && !isOpen ? 'animate-assistant-shadow' : 'opacity-25'}`}
+        />
       </button>
     </div>
   );

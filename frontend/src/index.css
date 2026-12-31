@@ -194,3 +194,38 @@ html:not(.dark) .bg-grid-pattern {
 .animate-step-halo {
   animation: step-halo 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+
+@keyframes assistant-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes assistant-shadow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(0.76);
+    opacity: 0.14;
+  }
+}
+
+.animate-assistant-float {
+  animation: assistant-float 3.2s ease-in-out infinite;
+}
+
+.animate-assistant-shadow {
+  animation: assistant-shadow 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-assistant-float,
+  .animate-assistant-shadow {
+    animation: none;
+  }
+}
