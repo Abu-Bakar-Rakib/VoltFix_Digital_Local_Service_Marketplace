@@ -63,26 +63,26 @@ graph TD
         Query["TanStack Query v5 (Caching & Sync)"]
         Forms["React Hook Form + Zod Resolvers"]
         Maps["Leaflet + OpenStreetMap Integration"]
-        SocketClient["Socket.io Client (Chat & Alerts)"]
+        SocketClient["REST Polling + Socket.io Client Hooks"]
     end
 
     subgraph Gateway ["Reverse Proxy & Web Server"]
-        Nginx["Nginx Reverse Proxy / Static Host (:80)"]
+        Nginx["Nginx / Vite Dev Proxy (:80 / :5173)"]
     end
 
     subgraph API ["Backend Layer (Django 5.2 + Django REST Framework)"]
         Middleware["Security Stack: CORS, Rate-Limit, JWT / Session Auth"]
         RouterLayer["Django REST API Routes (/api/*)"]
         Controllers["Views & Serializers (DRF Validation)"]
-        Services["Business Logic (Disputes, Bookings, Verifications)"]
+        Services["Business Logic (Bookings, Invoices, System Assistant, Payouts)"]
         AdminPortal["Django Admin Portal (/admin/)"]
         Repos["Django ORM / Model Managers"]
-        SocketServer["Real-Time Notification & Messaging Gateway (:8000)"]
+        Assistant["VoltFix System Assistant Engine (chat/assistant.py + Optional Gemini)"]
     end
 
     subgraph Data ["Data & Storage Layer"]
         Database[("Relational Database (SQLite / Relational Schema, 25 Models)")]
-        Cloudinary[("Cloudinary / Local Media Uploads Storage")]
+        MediaStorage[("Local Validated Media Storage (backend/uploads/)")]
     end
 
     UI --> Nginx
@@ -90,23 +90,49 @@ graph TD
     Router --> Query
     Query --> Forms
     Forms --> Maps
-    SocketClient <--> SocketServer
+    SocketClient --> Nginx
 
     Nginx --> Middleware
     Middleware --> RouterLayer
     RouterLayer --> Controllers
     Controllers --> Services
+    Controllers --> Assistant
     Services --> Repos
-    Services --> SocketServer
+    Assistant --> Repos
     AdminPortal --> Repos
     Repos --> Database
-    Services --> Cloudinary
+    Services --> MediaStorage
 ```
 
-### Layered Architecture Structure
-- **Backend Apps (`backend/`):** Modular Django 5.2 + DRF apps (`accounts`, `electricians`, `bookings`, `invoices`, `chat`, `reviews`) plus core settings/routing in `backend/voltfix/`.
+### Layered Architecture & Repository Structure
+- **Backend Apps (`backend/`):** Pure **Django 5.2 + DRF** modular architecture (`accounts`, `electricians`, `bookings`, `invoices`, `chat`, `reviews`) plus core settings/routing/uploads in `backend/voltfix/` (with zero legacy Node/Express/Prisma files).
 - **Frontend Modules (`frontend/src/`):** React 18 + TypeScript pages (`pages/`), role-aware components (`components/`), typed Axios API services (`services/`), contexts (`contexts/`), Bangladesh `Asia/Dhaka` (`GMT+6`) date/time utilities (`utils/dateTime.ts`), and bounded numeric input normalization (`utils/numberInput.ts`).
-- **Real-Time & Admin:** Built-in Django Admin portal (`/admin/`) and WebSocket/Socket.io real-time gateway on port `8000`.
+- **Admin & Real-Time Sync:** Built-in Django Admin portal (`:8000/admin/`) alongside React Admin console (`/admin`) and live background REST polling + optional Socket.io channel hooks.
+
+```text
+VoltFix/
+├── .github/workflows/ci.yml        # GitHub Actions (Django test + Frontend Vite build)
+├── backend/                        # Django 5.2 + DRF API & Admin
+│   ├── accounts/                   # Custom User, JWT cookies, AuditLog, Admin endpoints, seed_voltfix
+│   ├── bookings/                   # Direct/Open bookings, Quotes, Schedule conflict checks
+│   ├── chat/                       # Booking chat, file attachments, Multi-turn AI Assistant (assistant.py)
+│   ├── electricians/               # Categories (17), Profiles, Geo search, Services, Schedule
+│   ├── invoices/                   # Invoices, SSLCommerz gateway, SystemSettings, Payouts, Withdrawals
+│   ├── reviews/                    # Reviews, Verification queue, Disputes, Reports
+│   ├── voltfix/                    # settings.py, urls.py, uploads.py, throttles/response
+│   ├── uploads/                    # Validated user avatars, NIDs, disputes, chat media
+│   ├── package.json                # Root workspace scripts wrapping python manage.py (:8000)
+│   └── requirements.txt            # Python backend dependencies
+├── frontend/                       # React 18 + TypeScript + Tailwind + Vite
+│   └── src/
+│       ├── components/             # BookingWizard, ChatDrawer, HomeAssistantWidget, InvoiceModal, Wallet, Maps
+│       ├── contexts/               # AuthContext, ChatContext, LanguageContext, SocketContext, ThemeContext
+│       ├── pages/                  # Home, Search, Customer/Provider/Admin Dashboards, BookingDetail, Settings
+│       ├── services/               # Typed Axios REST API modules (/api/*)
+│       ├── test/                   # Vitest + React Testing Library suite (20 files / 89 tests)
+│       └── utils/                  # dateTime (Asia/Dhaka + Bangla), bookingUtils, geocoding, numberInput
+└── diagram/                        # Architecture, ERD, DFD, Use Case & Panel diagrams
+```
 
 ---
 
@@ -531,7 +557,7 @@ All backend REST endpoints are served under `/api/*` (check `/api/health` for se
 
 ## 🔌 Real-Time & Live Sync
 
-VoltFix keeps dashboards, quotes, tracking states, notifications, and booking chats updated automatically via background REST polling + window-focus refresh alongside optional Socket.io channels (`SocketContext.tsx` on `/socket.io`):
+VoltFix keeps dashboards, quotes, tracking states, notifications, and booking chats synchronized out-of-the-box via background REST polling + window-focus refresh, alongside optional Socket.io client event hooks (`SocketContext.tsx` on `/socket.io`):
 
 | Channel | Payload | Description |
 |---|---|---|
@@ -609,10 +635,10 @@ High-resolution architectural and workflow diagrams are available in [`diagram/`
 ### 1. Clone, Configure & Install Dependencies
 ```bash
 # Clone the repository
-git clone https://github.com/voltfix/voltfix.git
-cd VoltFix
+git clone https://github.com/Abu-Bakar-Rakib/VoltFix_Digital_Local_Service_Marketplace.git
+cd VoltFix_Digital_Local_Service_Marketplace
 
-# Install root + frontend dependencies
+# Install root workspace tools + frontend dependencies
 npm install
 cd frontend && npm install --legacy-peer-deps && cd ..
 
@@ -661,12 +687,16 @@ cd ..
 ```
 
 ### 3. Start Development Servers
-Launch the Django backend and Vite frontend in separate terminals (or via `npm run dev` from root if configured):
+Launch both servers together from the root workspace or separately in two terminals:
 ```bash
-# Terminal 1 — Django backend (port 8000)
-cd backend && python manage.py runserver
+# Option A — Root workspace (launches Django :8000 + Vite :5173 concurrently)
+npm run dev
 
-# Terminal 2 — Vite frontend (port 5173)
+# Option B — Separate terminals
+# Terminal 1 — Django backend (port 8000)
+cd backend && python manage.py runserver 0.0.0.0:8000
+
+# Terminal 2 — Vite frontend (port 5173; prefix VITE_HTTPS=true for LAN geolocation/HTTPS)
 cd frontend && npm run dev
 ```
 
