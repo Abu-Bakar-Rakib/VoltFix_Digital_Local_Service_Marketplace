@@ -159,6 +159,38 @@ const RobotAvatar: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }
   </svg>
 );
 
+const POSITION_STORAGE_KEY = 'voltfix_assistant_pos_v1';
+const DRAG_THRESHOLD_PX = 5;
+const VIEWPORT_PADDING_PX = 8;
+
+function clampDragOffset(
+  candidate: { x: number; y: number },
+  rect: DOMRect,
+  currentOffset: { x: number; y: number },
+  viewportW: number,
+  viewportH: number
+): { x: number; y: number } {
+  const baseLeft = rect.left - currentOffset.x;
+  const baseRight = rect.right - currentOffset.x;
+  const baseTop = rect.top - currentOffset.y;
+  const baseBottom = rect.bottom - currentOffset.y;
+
+  const rawMinX = VIEWPORT_PADDING_PX - baseLeft;
+  const rawMaxX = (viewportW - VIEWPORT_PADDING_PX) - baseRight;
+  const minX = Math.min(rawMinX, rawMaxX);
+  const maxX = Math.max(rawMinX, rawMaxX);
+
+  const rawMinY = VIEWPORT_PADDING_PX - baseTop;
+  const rawMaxY = (viewportH - VIEWPORT_PADDING_PX) - baseBottom;
+  const minY = Math.min(rawMinY, rawMaxY);
+  const maxY = Math.max(rawMinY, rawMaxY);
+
+  return {
+    x: Math.round(Math.max(minX, Math.min(maxX, candidate.x))),
+    y: Math.round(Math.max(minY, Math.min(maxY, candidate.y))),
+  };
+}
+
 export const HomeAssistantWidget: React.FC = () => {
   const { language } = useLanguage();
   const { user } = useAuth();
@@ -184,6 +216,21 @@ export const HomeAssistantWidget: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [teaserStep, setTeaserStep] = useState<0 | 1 | 2>(0);
   const [teaserDismissed, setTeaserDismissed] = useState(false);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>(() => {
+    try {
+      const raw = sessionStorage.getItem(POSITION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+          return { x: parsed.x, y: parsed.y };
+        }
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+    return { x: 0, y: 0 };
+  });
+  const [isDragging, setIsDragging] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadStoredMessages());
@@ -192,6 +239,122 @@ export const HomeAssistantWidget: React.FC = () => {
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const offsetRef = useRef(dragOffset);
+  const justDraggedRef = useRef(false);
+
+  useEffect(() => {
+    offsetRef.current = dragOffset;
+    try {
+      sessionStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(dragOffset));
+    } catch {
+      // Ignore storage write issues
+    }
+  }, [dragOffset]);
+
+  // Keep open dialog / launcher cleanly inside viewport on open or resize
+  useEffect(() => {
+    const syncBounds = () => {
+      const el = containerRef.current;
+      if (!el || typeof window === 'undefined') return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const clamped = clampDragOffset(
+        offsetRef.current,
+        rect,
+        offsetRef.current,
+        window.innerWidth,
+        window.innerHeight
+      );
+      if (clamped.x !== offsetRef.current.x || clamped.y !== offsetRef.current.y) {
+        setDragOffset(clamped);
+      }
+    };
+    const frame = requestAnimationFrame(syncBounds);
+    window.addEventListener('resize', syncBounds);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', syncBounds);
+    };
+  }, [isOpen, teaserStep]);
+
+  const beginDrag = (
+    startX: number,
+    startY: number,
+    kind: 'mouse' | 'touch',
+    target: EventTarget | null,
+    ignoreChildButtons = false
+  ) => {
+    if (ignoreChildButtons && target instanceof HTMLElement && target.closest('button')) return;
+
+    const el = containerRef.current;
+    if (!el) return;
+    const origin = offsetRef.current;
+    const startRect = el.getBoundingClientRect();
+    let moved = false;
+
+    const applyMove = (clientX: number, clientY: number) => {
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      if (!moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+        moved = true;
+        justDraggedRef.current = true;
+        setIsDragging(true);
+      }
+      if (moved) {
+        const clamped = clampDragOffset(
+          { x: origin.x + dx, y: origin.y + dy },
+          startRect,
+          origin,
+          window.innerWidth,
+          window.innerHeight
+        );
+        setDragOffset(clamped);
+      }
+    };
+
+    const onMouseMove = (ev: MouseEvent) => applyMove(ev.clientX, ev.clientY);
+    const onTouchMove = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (t) applyMove(t.clientX, t.clientY);
+    };
+
+    const cleanup = () => {
+      if (kind === 'mouse') {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', cleanup);
+      } else {
+        window.removeEventListener('touchmove', onTouchMove);
+        window.removeEventListener('touchend', cleanup);
+        window.removeEventListener('touchcancel', cleanup);
+      }
+      setIsDragging(false);
+      if (moved) {
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 0);
+      }
+    };
+
+    if (kind === 'mouse') {
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', cleanup);
+    } else {
+      window.addEventListener('touchmove', onTouchMove, { passive: true });
+      window.addEventListener('touchend', cleanup);
+      window.addEventListener('touchcancel', cleanup);
+    }
+  };
+
+  const handleMouseDragStart = (e: React.MouseEvent<HTMLElement>, ignoreChildButtons = false) => {
+    if (e.button !== 0) return;
+    beginDrag(e.clientX, e.clientY, 'mouse', e.target, ignoreChildButtons);
+  };
+
+  const handleTouchDragStart = (e: React.TouchEvent<HTMLElement>, ignoreChildButtons = false) => {
+    const t = e.touches[0];
+    if (!t) return;
+    beginDrag(t.clientX, t.clientY, 'touch', e.target, ignoreChildButtons);
+  };
 
   useEffect(() => {
     setMessages(loadStoredMessages());
@@ -331,7 +494,12 @@ export const HomeAssistantWidget: React.FC = () => {
   const showTeaser = !isOpen && !teaserDismissed && teaserStep !== 0 && Boolean(teaserText);
 
   return (
-    <div ref={containerRef} className="fixed bottom-20 md:bottom-5 right-4 sm:right-5 z-50 flex flex-col items-end">
+    <div
+      ref={containerRef}
+      data-testid="assistant-widget-root"
+      style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
+      className={`fixed bottom-20 md:bottom-5 right-4 sm:right-5 z-50 flex flex-col items-end ${isDragging ? 'select-none' : ''}`}
+    >
       {showTeaser && (
         <div
           data-testid="assistant-teaser-bubble"
@@ -372,8 +540,13 @@ export const HomeAssistantWidget: React.FC = () => {
           aria-label={titleLabel}
           className="mb-3 w-[calc(100vw-2rem)] max-w-[385px] rounded-3xl border border-slate-200/80 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden flex flex-col max-h-[min(540px,calc(100vh-8rem))]"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white">
+          {/* Header (drag handle) */}
+          <div
+            onMouseDown={(e) => handleMouseDragStart(e, true)}
+            onTouchStart={(e) => handleTouchDragStart(e, true)}
+            title={isBn ? 'টেনে সরান' : 'Drag to move'}
+            className={`flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-amber-600 text-white select-none touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+          >
             <div className="flex items-center gap-2.5">
               <div className="relative w-10 h-10 rounded-full bg-white border border-amber-400/70 flex items-center justify-center shadow-inner">
                 <RobotAvatar className="w-8 h-8" />
@@ -538,15 +711,22 @@ export const HomeAssistantWidget: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Launcher */}
+      {/* Floating Launcher (click to toggle, drag to move) */}
       <button
         type="button"
+        onMouseDown={(e) => handleMouseDragStart(e, false)}
+        onTouchStart={(e) => handleTouchDragStart(e, false)}
         onClick={() => {
+          if (justDraggedRef.current) {
+            justDraggedRef.current = false;
+            return;
+          }
           setTeaserDismissed(true);
           setIsOpen((v) => !v);
         }}
+        title={isBn ? 'খুলতে ক্লিক করুন বা টেনে সরান' : 'Click to chat or drag to move'}
         aria-label={isBn ? 'AI বট খুলুন' : 'Open AI Bot'}
-        className="group relative flex items-center justify-center w-14 h-16 bg-transparent hover:scale-110 transition-transform drop-shadow-[0_6px_14px_rgba(245,158,11,0.35)] cursor-pointer"
+        className={`group relative flex items-center justify-center w-14 h-16 bg-transparent hover:scale-110 transition-transform drop-shadow-[0_6px_14px_rgba(245,158,11,0.35)] touch-none select-none ${isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'}`}
       >
         <RobotAvatar className="w-12 h-14" />
         <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 animate-pulse" />

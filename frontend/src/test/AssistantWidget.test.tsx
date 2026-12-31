@@ -178,4 +178,37 @@ describe('SystemAssistantWidget (HomeAssistantWidget)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reset chat/i }));
     expect(screen.queryByText('Mirpur AC Pro')).not.toBeInTheDocument();
   });
+
+  it('moves chatbot position smoothly on pointer drag without accidentally opening chat', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+
+    render(
+      <MemoryRouter>
+        <HomeAssistantWidget />
+      </MemoryRouter>
+    );
+
+    const root = screen.getByTestId('assistant-widget-root');
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
+      left: 1120,
+      right: 1176,
+      top: 716,
+      bottom: 780,
+      width: 56,
+      height: 64,
+      x: 1120,
+      y: 716,
+      toJSON: () => {},
+    } as DOMRect);
+
+    const launcher = screen.getByRole('button', { name: /Open AI Bot/i });
+    fireEvent.mouseDown(launcher, { clientX: 1140, clientY: 740, button: 0 });
+    fireEvent.mouseMove(window, { clientX: 940, clientY: 540 });
+    fireEvent.mouseUp(window);
+    fireEvent.click(launcher);
+
+    expect(root.style.transform).toBe('translate3d(-200px, -200px, 0)');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
