@@ -1,112 +1,173 @@
 import React from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { ShieldCheck, Zap, Star, Sparkles } from 'lucide-react';
+import {
+  ShieldCheck,
+  CalendarClock,
+  CreditCard,
+  Briefcase,
+  CalendarCheck2,
+  Wallet,
+} from 'lucide-react';
 
-export const AuthServiceMissionAnimation: React.FC = () => {
+export type AuthShowcaseMode = 'login' | 'register_customer' | 'register_provider';
+
+interface AuthServiceMissionAnimationProps {
+  mode?: AuthShowcaseMode;
+}
+
+interface FeaturePillar {
+  icon: React.FC<{ className?: string }>;
+  iconBg: string;
+  iconColor: string;
+  titleEn: string;
+  titleBn: string;
+  descEn: string;
+  descBn: string;
+}
+
+const CUSTOMER_PILLARS: FeaturePillar[] = [
+  {
+    icon: ShieldCheck,
+    iconBg: 'bg-emerald-500/15 border-emerald-400/25',
+    iconColor: 'text-emerald-400',
+    titleEn: 'NID & Trade Verified Specialists',
+    titleBn: 'এনআইডি ও ট্রেড যাচাইকৃত কারিগর',
+    descEn: 'Every provider is admin-reviewed with verified identity before appearing in search.',
+    descBn: 'অ্যাডমিন দ্বারা এনআইডি ও দক্ষতা যাচাইয়ের পরই কারিগর সার্চে যুক্ত হন।',
+  },
+  {
+    icon: CalendarClock,
+    iconBg: 'bg-sky-500/15 border-sky-400/25',
+    iconColor: 'text-sky-400',
+    titleEn: 'Exact Time Slots & Live Tracking',
+    titleBn: 'নির্ধারিত সময় ও লাইভ আপডেট',
+    descEn: 'Choose your preferred slot with automatic conflict guards and real-time booking chat.',
+    descBn: 'সময়ের সংঘাত এড়িয়ে পছন্দের স্লটে বুকিং দিন এবং সরাসরি চ্যাট ও ট্র্যাক করুন।',
+  },
+  {
+    icon: CreditCard,
+    iconBg: 'bg-amber-500/15 border-amber-400/25',
+    iconColor: 'text-amber-400',
+    titleEn: 'Zero Markup — Pay Online or Cash',
+    titleBn: 'কোনো বাড়তি ফি ছাড়াই সহজ পেমেন্ট',
+    descEn: 'Pay locked invoices securely via SSLCommerz (bKash, Nagad, Card) or Cash.',
+    descBn: 'কাজ শেষে SSLCommerz (বিকাশ, নগদ, কার্ড) বা ক্যাশে স্বচ্ছভাবে পেমেন্ট করুন।',
+  },
+];
+
+const PROVIDER_PILLARS: FeaturePillar[] = [
+  {
+    icon: Briefcase,
+    iconBg: 'bg-amber-500/15 border-amber-400/25',
+    iconColor: 'text-amber-400',
+    titleEn: 'Direct Hourly & Open-Bid Jobs',
+    titleBn: 'ডাইরেক্ট বুকিং ও ওপেন বিড কাজ',
+    descEn: 'Set your own hourly rates across 17 categories or quote on nearby customer requests.',
+    descBn: '১৭টি ক্যাটাগরিতে আপনার ঘণ্টা প্রতি রেট সেট করুন অথবা ওপেন জবে বিড পাঠান।',
+  },
+  {
+    icon: CalendarCheck2,
+    iconBg: 'bg-sky-500/15 border-sky-400/25',
+    iconColor: 'text-sky-400',
+    titleEn: 'Confirmed Schedule Protection',
+    titleBn: 'কনফার্মড শিডিউল ও স্লট সুরক্ষা',
+    descEn: 'Accepted bookings lock future time slots automatically so jobs never overlap.',
+    descBn: 'গৃহীত বুকিংয়ের সময় স্বয়ংক্রিয়ভাবে লক থাকে — ডাবল-বুকিংয়ের ঝামেলা নেই।',
+  },
+  {
+    icon: Wallet,
+    iconBg: 'bg-emerald-500/15 border-emerald-400/25',
+    iconColor: 'text-emerald-400',
+    titleEn: 'Clear Wallet & Mobile Withdrawals',
+    titleBn: 'স্বচ্ছ ওয়ালেট ও মোবাইল উইথড্র',
+    descEn: 'Keep cash earnings in hand and withdraw online earnings via bKash, Nagad & Rocket.',
+    descBn: 'ক্যাশ আয় হাতেই রাখুন এবং অনলাইন ব্যালেন্স বিকাশ, নগদ বা রকেটে উইথড্র করুন।',
+  },
+];
+
+export const AuthServiceMissionAnimation: React.FC<AuthServiceMissionAnimationProps> = ({
+  mode = 'login',
+}) => {
   const { language } = useLanguage();
   const isBn = language === 'bn';
+  const isProvider = mode === 'register_provider';
+  const pillars = isProvider ? PROVIDER_PILLARS : CUSTOMER_PILLARS;
+
+  const badgeText = isProvider
+    ? (isBn ? 'ভেরিফায়েড সার্ভিস প্রোভাইডার নেটওয়ার্ক' : 'Verified Service Provider Network')
+    : (isBn ? 'ভেরিফায়েড লোকাল সার্ভিস মার্কেটপ্লেস · ঢাকা' : 'Verified Local Marketplace · Dhaka');
+
+  const headline = isProvider
+    ? (isBn ? 'দক্ষ কাজ ও সরাসরি বুকিংয়ে আপনার সার্ভিস ব্যবসা বাড়ান।' : 'Grow your trade with direct bookings and verified customers.')
+    : mode === 'register_customer'
+      ? (isBn ? 'মিনিটেই যাচাইকৃত কারিগর বুক করুন — স্বচ্ছ রেটে।' : 'Book verified local specialists in minutes with upfront clarity.')
+      : (isBn ? 'আপনার সময়মতো বিশ্বস্ত বাসা ও অফিসের সার্ভিস স্পেশালিস্ট।' : 'Trusted home and office specialists, right on your schedule.');
+
+  const subtitle = isProvider
+    ? (isBn
+      ? 'আপনার দক্ষতা, এলাকা ও সময় অনুযায়ী কাজ নিন — সম্পূর্ণ স্বচ্ছ কমিশন ও ইনভয়েস সিস্টেমের সাথে।'
+      : 'Manage direct jobs, quotes, confirmed schedules, and mobile payouts from one clean dashboard.')
+    : (isBn
+      ? 'ইলেকট্রিক্যাল, প্লাম্বিং, এসি ও অ্যাপ্লায়েন্সসহ ১৭টি ক্যাটাগরিতে দ্রুত ও নিরাপদ সমাধান।'
+      : 'Electrical, plumbing, AC repair, and 14 more household categories — tracked from booking to receipt.');
 
   return (
-    <div className="w-full max-w-md select-none">
-      <div className="relative rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-slate-950/95 p-6 shadow-2xl overflow-hidden">
-        {/* Animated ambient background orbs */}
-        <div className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-500/20 blur-3xl animate-pulse" />
-        <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-cyan-500/20 blur-3xl animate-pulse" />
+    <div className="w-full max-w-md select-none space-y-6">
+      {/* Top Context Pill */}
+      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-xs font-semibold text-amber-300 tracking-wide">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+        <span>{badgeText}</span>
+      </div>
 
-        {/* Header badge */}
-        <div className="relative flex items-center justify-between mb-4">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-            {isBn ? 'স্মার্ট সার্ভিস নেটওয়ার্ক' : 'Smart Service Network'}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-            {isBn ? 'অনলাইন' : 'Online'}
-          </span>
-        </div>
+      {/* Editorial Heading */}
+      <div className="space-y-2.5">
+        <h2 className="text-2xl xl:text-[28px] font-bold font-heading tracking-tight text-white leading-[1.22]">
+          {headline}
+        </h2>
+        <p className="text-[13px] text-slate-300/85 leading-relaxed">
+          {subtitle}
+        </p>
+      </div>
 
-        {/* Animated Orbital Hub */}
-        <div className="relative h-56 flex items-center justify-center">
-          {/* Outer rotating ring */}
-          <div className="absolute h-48 w-48 rounded-full border border-dashed border-amber-400/30 animate-[spin_20s_linear_infinite]" />
-          {/* Inner counter-rotating ring */}
-          <div className="absolute h-36 w-36 rounded-full border border-dashed border-cyan-400/35 animate-[spin_14s_linear_infinite_reverse]" />
-          {/* Expanding radar ping */}
-          <div className="absolute h-24 w-24 rounded-full border border-amber-400/40 animate-ping" />
-
-          {/* Animated SVG energy paths */}
-          <svg
-            viewBox="0 0 320 200"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              id="vf-arc-left"
-              d="M 44 148 Q 100 60 160 100"
-              stroke="#F59E0B"
-              strokeOpacity="0.45"
-              strokeWidth="2"
-              strokeDasharray="5 5"
-            />
-            <path
-              id="vf-arc-right"
-              d="M 276 52 Q 220 140 160 100"
-              stroke="#38BDF8"
-              strokeOpacity="0.45"
-              strokeWidth="2"
-              strokeDasharray="5 5"
-            />
-            {/* Moving glowing pulse along left arc */}
-            <circle r="4" fill="#FBBF24">
-              <animateMotion dur="2.6s" repeatCount="indefinite" path="M 44 148 Q 100 60 160 100" />
-            </circle>
-            {/* Moving glowing pulse along right arc */}
-            <circle r="4" fill="#38BDF8">
-              <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path="M 276 52 Q 220 140 160 100" />
-            </circle>
-          </svg>
-
-          {/* Center glowing VoltFix Core */}
-          <div className="relative z-10 h-16 w-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 p-[2px] shadow-[0_0_30px_rgba(245,158,11,0.45)]">
-            <div className="h-full w-full rounded-[14px] bg-slate-950 flex items-center justify-center">
-              <Zap className="w-7 h-7 text-amber-400 fill-amber-400/20 animate-pulse" />
-            </div>
-          </div>
-
-          {/* Floating Live Match Card (Top-Right) */}
-          <div className="absolute top-2 right-1 z-20 rounded-xl bg-slate-900/90 border border-white/15 px-3 py-2 shadow-lg backdrop-blur-md animate-[bounce_4s_ease-in-out_infinite]">
-            <div className="flex items-center gap-2">
-              <span className="h-6 w-6 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center text-[11px] font-bold">
-                RH
-              </span>
-              <div>
-                <p className="text-[11px] font-semibold text-white leading-none">
-                  {isBn ? 'রফিকুল • ৮ মিনিট' : 'Rafiqul • 8 min'}
+      {/* Structured Value Pillars */}
+      <div className="space-y-3">
+        {pillars.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.titleEn}
+              className="flex items-start gap-3.5 p-3.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] hover:border-white/15 transition-colors"
+            >
+              <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${item.iconBg}`}>
+                <Icon className={`w-4 h-4 ${item.iconColor}`} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-white leading-snug">
+                  {isBn ? item.titleBn : item.titleEn}
                 </p>
-                <p className="text-[10px] text-amber-400 flex items-center gap-0.5 mt-0.5">
-                  <Star className="w-2.5 h-2.5 fill-amber-400" /> 4.9 • {isBn ? 'ভেরিফায়েড' : 'Verified'}
+                <p className="text-xs text-slate-400 leading-relaxed mt-0.5">
+                  {isBn ? item.descBn : item.descEn}
                 </p>
               </div>
             </div>
-          </div>
+          );
+        })}
+      </div>
 
-          {/* Floating Verified Badge (Bottom-Left) */}
-          <div className="absolute bottom-2 left-1 z-20 rounded-xl bg-slate-900/90 border border-emerald-400/25 px-3 py-1.5 shadow-lg backdrop-blur-md flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span className="text-[11px] font-medium text-slate-200">
-              {isBn ? 'নিরাপদ পেমেন্ট ও বিডিং' : 'Secure Pay & Bidding'}
-            </span>
-          </div>
-        </div>
-
-        {/* Bottom Caption */}
-        <p className="mt-3 text-center text-xs text-slate-400">
-          {isBn
-            ? 'নিকটস্থ দক্ষ কারিগর খুঁজুন এবং রিয়েল-টাইমে ট্র্যাক করুন'
-            : 'Match with nearby verified pros & track arrival in real time'}
-        </p>
+      {/* Clean Capability Strip */}
+      <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-300">
+        <span className="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+          {isBn ? '১৭+ ক্যাটাগরি' : '17+ Categories'}
+        </span>
+        <span className="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+          {isBn ? 'English / বাংলা' : 'EN / বাংলা'}
+        </span>
+        <span className="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+          {isBn ? '২৪/৭ জরুরি সেবা' : '24/7 Emergency'}
+        </span>
       </div>
     </div>
   );
 };
+
+export const AuthBrandShowcase = AuthServiceMissionAnimation;

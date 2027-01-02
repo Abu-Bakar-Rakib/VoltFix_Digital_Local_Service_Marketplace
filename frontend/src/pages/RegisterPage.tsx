@@ -191,28 +191,19 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white dark:bg-[#090D16] text-slate-900 dark:text-slate-100 grid grid-cols-1 lg:grid-cols-12 transition-colors">
       {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-5 bg-slate-900 dark:bg-[#0E1525] text-slate-50 p-8 xl:p-10 flex-col justify-start gap-8 border-r border-slate-800/80 relative overflow-hidden">
+      <aside className="hidden lg:flex lg:col-span-5 bg-[#0B1120] dark:bg-[#0B1120] text-slate-50 px-8 py-10 xl:px-12 flex-col justify-start pt-14 border-r border-slate-800/80 relative overflow-hidden">
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 0% 0%, rgba(245, 158, 11, 0.12), transparent 55%), radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.08), transparent 50%)',
+              'radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.10), transparent 50%), radial-gradient(circle at 85% 85%, rgba(14, 165, 233, 0.08), transparent 48%)',
           }}
         />
 
-        <div className="relative z-10">
-          <Link to="/" className="inline-flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center transition-transform group-hover:scale-105">
-              <Zap className="w-5 h-5 fill-current" />
-            </div>
-            <span className="text-xl font-bold font-heading tracking-tight text-white">
-              Volt<span className="text-amber-400">Fix</span>
-            </span>
-          </Link>
-        </div>
-
-        <div className="relative z-10 mt-6 flex items-start justify-center">
-          <AuthServiceMissionAnimation />
+        <div className="relative z-10 flex items-start justify-center">
+          <AuthServiceMissionAnimation
+            mode={role === 'SERVICE_PROVIDER' ? 'register_provider' : 'register_customer'}
+          />
         </div>
       </aside>
 
