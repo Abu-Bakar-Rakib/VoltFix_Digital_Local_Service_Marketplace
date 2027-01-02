@@ -71,7 +71,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-white dark:bg-[#090D16] text-slate-900 dark:text-slate-100 grid grid-cols-1 lg:grid-cols-12 transition-colors">
       {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-5 bg-[#0B1120] dark:bg-[#0B1120] text-slate-50 px-8 py-10 xl:px-12 flex-col justify-center border-r border-slate-800/80 relative overflow-hidden">
+      <aside className="hidden lg:flex lg:col-span-5 bg-[#0B1120] dark:bg-[#0B1120] text-slate-50 px-8 pt-8 pb-10 xl:px-12 flex-col justify-start border-r border-slate-800/80 relative overflow-hidden">
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -80,7 +80,7 @@ export const LoginPage: React.FC = () => {
           }}
         />
 
-        <div className="relative z-10 flex items-center justify-center">
+        <div className="relative z-10 flex items-start justify-center">
           <AuthServiceMissionAnimation mode="login" />
         </div>
       </aside>
