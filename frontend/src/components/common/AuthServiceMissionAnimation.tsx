@@ -97,19 +97,17 @@ export const AuthServiceMissionAnimation: React.FC<AuthServiceMissionAnimationPr
     ? (isBn ? 'ভেরিফায়েড সার্ভিস প্রোভাইডার নেটওয়ার্ক' : 'Verified Service Provider Network')
     : (isBn ? 'ভেরিফায়েড লোকাল সার্ভিস মার্কেটপ্লেস · ঢাকা' : 'Verified Local Marketplace · Dhaka');
 
-  const headline = isProvider
-    ? (isBn ? 'দক্ষ কাজ ও সরাসরি বুকিংয়ে আপনার সার্ভিস ব্যবসা বাড়ান।' : 'Grow your trade with direct bookings and verified customers.')
+  const headlineLead = isProvider
+    ? (isBn ? 'আপনার কাজের দক্ষতায়' : 'Turn Your Trade Skills')
     : mode === 'register_customer'
-      ? (isBn ? 'মিনিটেই যাচাইকৃত কারিগর বুক করুন — স্বচ্ছ রেটে।' : 'Book verified local specialists in minutes with upfront clarity.')
-      : (isBn ? 'আপনার সময়মতো বিশ্বস্ত বাসা ও অফিসের সার্ভিস স্পেশালিস্ট।' : 'Trusted home and office specialists, right on your schedule.');
+      ? (isBn ? 'কাছাকাছি দক্ষ কারিগর খুঁজুন,' : 'Find Trusted Pros Near You,')
+      : (isBn ? 'বিশ্বস্ত হোম সার্ভিস,' : 'Verified Home Services,');
 
-  const subtitle = isProvider
-    ? (isBn
-      ? 'আপনার দক্ষতা, এলাকা ও সময় অনুযায়ী কাজ নিন — সম্পূর্ণ স্বচ্ছ কমিশন ও ইনভয়েস সিস্টেমের সাথে।'
-      : 'Manage direct jobs, quotes, confirmed schedules, and mobile payouts from one clean dashboard.')
-    : (isBn
-      ? 'ইলেকট্রিক্যাল, প্লাম্বিং, এসি ও অ্যাপ্লায়েন্সসহ ১৭টি ক্যাটাগরিতে দ্রুত ও নিরাপদ সমাধান।'
-      : 'Electrical, plumbing, AC repair, and 14 more household categories — tracked from booking to receipt.');
+  const headlineAccent = isProvider
+    ? (isBn ? 'গড়ে তুলুন নিয়মিত আয়।' : 'Into Steady Income.')
+    : mode === 'register_customer'
+      ? (isBn ? 'ন্যায্য ও স্বচ্ছ রেটে।' : 'At Upfront Prices.')
+      : (isBn ? 'মিনিটেই বুকিং।' : 'Booked in Minutes.');
 
   return (
     <div className="w-full max-w-md select-none space-y-6">
@@ -120,14 +118,10 @@ export const AuthServiceMissionAnimation: React.FC<AuthServiceMissionAnimationPr
       </div>
 
       {/* Editorial Heading */}
-      <div className="space-y-2.5">
-        <h2 className="text-2xl xl:text-[28px] font-bold font-heading tracking-tight text-white leading-[1.22]">
-          {headline}
-        </h2>
-        <p className="text-[13px] text-slate-300/85 leading-relaxed">
-          {subtitle}
-        </p>
-      </div>
+      <h2 className="text-2xl xl:text-[28px] font-bold font-heading tracking-tight text-white leading-[1.24]">
+        <span className="block">{headlineLead}</span>
+        <span className="block text-amber-400">{headlineAccent}</span>
+      </h2>
 
       {/* Structured Value Pillars */}
       <div className="space-y-3">
