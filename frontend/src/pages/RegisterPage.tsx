@@ -70,7 +70,7 @@ export const RegisterPage: React.FC = () => {
   const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    electricianService.getCategories().then(setCategories).catch(() => {});
+    electricianService.getCategories().then(setCategories).catch(() => { });
   }, []);
 
   const showError = (msg: string) => {
@@ -324,24 +324,6 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 </button>
               </div>
-
-              {role === 'SERVICE_PROVIDER' && (
-                <div className="mb-5 p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-xs space-y-1.5">
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    {isBn ? 'সার্ভিস প্রোভাইডারদের জন্য কার্যপ্রণালী' : 'How it works for service providers'}
-                  </p>
-                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {isBn
-                      ? 'আবেদন → অ্যাডমিন এনআইডি যাচাই → অনুমোদন → সার্চে প্রোফাইল প্রকাশ → কাজের অনুরোধ ও কোট পাঠানো → গ্রাহকের সাথে চ্যাট → কাজ সম্পন্ন ও রিভিউ।'
-                      : 'Apply → Admin verifies NID/identity → Approval → Profile appears in search → Receive requests → Send quotes → Chat with customer → Complete job → Get reviews.'}
-                  </p>
-                  <p className="font-semibold text-amber-700 dark:text-amber-300">
-                    {isBn
-                      ? 'ভোল্টফিক্স সম্পন্ন কাজের উপর ১০% কমিশন নেয়। আপনি নিজেই আপনার মূল্য নির্ধারণ করবেন; যেমন ৳১,২০০ কোট করলে আপনি পাবেন ৳১,০৮০।'
-                      : 'VoltFix charges 10% commission on completed jobs. You set your price; if you quote ৳1,200, you receive ৳1,080.'}
-                  </p>
-                </div>
-              )}
 
               {error && (
                 <div ref={errorRef} className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
